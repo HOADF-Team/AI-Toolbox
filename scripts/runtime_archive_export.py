@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from runtime_run_archive import create_runtime_archive
+from strict_json import StrictJSONError, loads_strict
 
 
 class RuntimeArchiveExportError(ValueError):
@@ -62,8 +63,8 @@ def _json_file(root: Path, files: dict[str, str], archive_path: str) -> Any:
     if not isinstance(source_name, str):
         raise RuntimeArchiveExportError(f"required_export_file_missing:{archive_path}")
     try:
-        return json.loads(_source_file(root, source_name).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return loads_strict(_source_file(root, source_name).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveExportError(f"invalid_export_json:{archive_path}") from exc
 
 
