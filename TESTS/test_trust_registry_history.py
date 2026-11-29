@@ -581,5 +581,140 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
 
 
+    def _strict_snapshot_history(self, event_specs):
+        records = []
+        snapshots = {}
+        previous_hash = None
+        for index, (event_data, snapshot) in enumerate(event_specs, start=1):
+            event = {
+                "event_id": f"strict-event-{index}",
+                "effective_at": f"2026-06-0{index}T12:00:00Z",
+                **event_data,
+                "registry_sha256": registry_snapshot_sha256(snapshot),
+            }
+            record = build_history_record(event, index, previous_hash)
+            records.append(record)
+            snapshots[event["registry_sha256"]] = snapshot
+            previous_hash = record["event_sha256"]
+        return records, build_history_checkpoint(records), snapshots
+
+    def test_strict_snapshot_transition_accepts_unrelated_unchanged_keys(self) -> None:
+        key_a = {"key_id": "key-a", "status": "active", "public_key_sha256": "a" * 64}
+        key_b = {"key_id": "key-b", "status": "active", "public_key_sha256": "b" * 64}
+        retired_a = {**key_a, "status": "retired", "retired_at": "2026-06-03T12:00:00Z"}
+        first = {"registry_version": "1.0", "keys": [key_a]}
+        second = {"registry_version": "1.0", "keys": [key_a, key_b]}
+        third = {"registry_version": "1.0", "keys": [retired_a, key_b]}
+        records, checkpoint, snapshots = self._strict_snapshot_history([
+            ({"action": "key_added", "key_id": "key-a"}, first),
+            ({"action": "key_added", "key_id": "key-b"}, second),
+            ({"action": "key_retired", "key_id": "key-a"}, third),
+        ])
+        report = verify_registry_history(records, checkpoint, snapshots)
+        self.assertEqual(report["snapshot_verification"]["snapshot_count"], 3)
+
+    def test_strict_snapshot_rejects_unrelated_entry_mutation(self) -> None:
+        key_a = {"key_id": "key-a", "status": "active", "public_key_sha256": "a" * 64}
+        key_b = {"key_id": "key-b", "status": "active", "public_key_sha256": "b" * 64}
+        changed_b = {**key_b, "allowed_producers": ["attacker"]}
+        retired_a = {**key_a, "status": "retired", "retired_at": "2026-06-03T12:00:00Z"}
+        first = {"registry_version": "1.0", "keys": [key_a]}
+        second = {"registry_version": "1.0", "keys": [key_a, key_b]}
+        third = {"registry_version": "1.0", "keys": [retired_a, changed_b]}
+        records, checkpoint, snapshots = self._strict_snapshot_history([
+            ({"action": "key_added", "key_id": "key-a"}, first),
+            ({"action": "key_added", "key_id": "key-b"}, second),
+            ({"action": "key_retired", "key_id": "key-a"}, third),
+        ])
+        with self.assertRaisesRegex(RegistryHistoryError, "history_unrelated_key_entry_changed"):
+            verify_registry_history(records, checkpoint, snapshots)
+
+    def test_strict_snapshot_rejects_unrelated_fingerprint_substitution(self) -> None:
+        key_a = {"key_id": "key-a", "status": "active", "public_key_sha256": "a" * 64}
+        key_b = {"key_id": "key-b", "status": "active", "public_key_sha256": "b" * 64}
+        changed_b = {**key_b, "public_key_sha256": "c" * 64}
+        retired_a = {**key_a, "status": "retired", "retired_at": "2026-06-03T12:00:00Z"}
+        first = {"registry_version": "1.0", "keys": [key_a]}
+        second = {"registry_version": "1.0", "keys": [key_a, key_b]}
+        third = {"registry_version": "1.0", "keys": [retired_a, changed_b]}
+        records, checkpoint, snapshots = self._strict_snapshot_history([
+            ({"action": "key_added", "key_id": "key-a"}, first),
+            ({"action": "key_added", "key_id": "key-b"}, second),
+            ({"action": "key_retired", "key_id": "key-a"}, third),
+        ])
+        with self.assertRaisesRegex(RegistryHistoryError, "history_unrelated_key_entry_changed"):
+            verify_registry_history(records, checkpoint, snapshots)
+
+    def test_strict_snapshot_rejects_key_deletion_during_lifecycle_transition(self) -> None:
+        key_a = {"key_id": "key-a", "status": "active", "public_key_sha256": "a" * 64}
+        key_b = {"key_id": "key-b", "status": "active", "public_key_sha256": "b" * 64}
+        first = {"registry_version": "1.0", "keys": [key_a]}
+        second = {"registry_version": "1.0", "keys": [key_a, key_b]}
+        third = {"registry_version": "1.0", "keys": [
+            {**key_a, "status": "retired", "retired_at": "2026-06-03T12:00:00Z"}
+        ]}
+        records, checkpoint, snapshots = self._strict_snapshot_history([
+            ({"action": "key_added", "key_id": "key-a"}, first),
+            ({"action": "key_added", "key_id": "key-b"}, second),
+            ({"action": "key_retired", "key_id": "key-a"}, third),
+        ])
+        with self.assertRaisesRegex(RegistryHistoryError, "history_snapshot_key_set_transition_mismatch"):
+            verify_registry_history(records, checkpoint, snapshots)
+
+    def test_strict_snapshot_rejects_retirement_timestamp_drift(self) -> None:
+        active = {"key_id": "key-a", "status": "active", "public_key_sha256": "a" * 64}
+        retired = {**active, "status": "retired", "retired_at": "2026-06-09T12:00:00Z"}
+        first = {"registry_version": "1.0", "keys": [active]}
+        second = {"registry_version": "1.0", "keys": [retired]}
+        records, checkpoint, snapshots = self._strict_snapshot_history([
+            ({"action": "key_added", "key_id": "key-a"}, first),
+            ({"action": "key_retired", "key_id": "key-a"}, second),
+        ])
+        with self.assertRaisesRegex(RegistryHistoryError, "history_key_retirement_snapshot_time_mismatch"):
+            verify_registry_history(records, checkpoint, snapshots)
+
+    def test_strict_snapshot_rejects_initial_unregistered_entries(self) -> None:
+        first = {"registry_version": "1.0", "keys": [
+            {"key_id": "key-a", "status": "active", "public_key_sha256": "a" * 64},
+            {"key_id": "injected", "status": "active", "public_key_sha256": "b" * 64},
+        ]}
+        records, checkpoint, snapshots = self._strict_snapshot_history([
+            ({"action": "key_added", "key_id": "key-a"}, first),
+        ])
+        with self.assertRaisesRegex(RegistryHistoryError, "history_initial_snapshot_contains_unregistered_keys"):
+            verify_registry_history(records, checkpoint, snapshots)
+
+    def test_strict_snapshot_rejects_unreferenced_snapshot_material(self) -> None:
+        active = {"registry_version": "1.0", "keys": [
+            {"key_id": "key-a", "status": "active", "public_key_sha256": "a" * 64}
+        ]}
+        records, checkpoint, snapshots = self._strict_snapshot_history([
+            ({"action": "key_added", "key_id": "key-a"}, active),
+        ])
+        snapshots["f" * 64] = {"registry_version": "1.0", "keys": []}
+        with self.assertRaisesRegex(RegistryHistoryError, "history_snapshot_set_mismatch"):
+            verify_registry_history(records, checkpoint, snapshots)
+
+    def test_strict_rotation_rejects_unrelated_registry_changes(self) -> None:
+        old = {"key_id": "old", "status": "active", "public_key_sha256": "a" * 64}
+        unrelated = {"key_id": "other", "status": "active", "public_key_sha256": "b" * 64}
+        changed_unrelated = {**unrelated, "public_key_sha256": "c" * 64}
+        replacement = {"key_id": "new", "status": "active", "public_key_sha256": "d" * 64}
+        initial = {"registry_version": "1.0", "keys": [old]}
+        added = {"registry_version": "1.0", "keys": [old, unrelated]}
+        rotated = {"registry_version": "1.0", "keys": [
+            {**old, "status": "retired", "retired_at": "2026-06-03T12:00:00Z"},
+            changed_unrelated,
+            replacement,
+        ]}
+        records, checkpoint, snapshots = self._strict_snapshot_history([
+            ({"action": "key_added", "key_id": "old"}, initial),
+            ({"action": "key_added", "key_id": "other"}, added),
+            ({"action": "key_rotated", "key_id": "old", "replacement_key_id": "new", "reason": "planned rotation"}, rotated),
+        ])
+        with self.assertRaisesRegex(RegistryHistoryError, "history_unrelated_key_entry_changed"):
+            verify_registry_history(records, checkpoint, snapshots)
+
+
 if __name__ == "__main__":
     unittest.main()
