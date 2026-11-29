@@ -185,13 +185,20 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
 
     def test_runtime_rejects_duplicate_output_ref_before_next_stage(self) -> None:
         adapter, calls = self.adapter_for()
+        first_output_ref: str | None = None
+
         def duplicate(envelope: dict[str, Any]) -> dict[str, Any]:
+            nonlocal first_output_ref
             result = adapter(envelope)
-            if envelope["stage"]["id"] == "code-audit":
-                result["output_ref"] = "stage-output:crypto-security"
+            if envelope["stage"]["id"] == "crypto-security":
+                first_output_ref = result["output_ref"]
+            elif envelope["stage"]["id"] == "code-audit":
+                assert first_output_ref is not None
+                result["output_ref"] = first_output_ref
                 result["artifact_provenance"]["payload"]["output_ref"] = result["output_ref"]
                 result["artifact_provenance"]["payload"]["stage_result_sha256"] = stage_result_sha256(result)
             return result
+
         report = execute_with_adapter(self.contract, self.plan(), duplicate)
         self.assertIn("duplicate_stage_output_ref", report["stages"][1]["errors"])
         self.assertEqual(calls, ["crypto-security", "code-audit"])
