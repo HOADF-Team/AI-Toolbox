@@ -38,6 +38,16 @@ class StrictJSONTests(unittest.TestCase):
     def test_large_finite_float_is_accepted(self) -> None:
         self.assertEqual(loads_strict('{"value":1e300}'), {"value": 1e300})
 
+    def test_float_underflow_is_rejected(self) -> None:
+        for value in ("1e-9999", "-1e-9999", "0.0001e-9999"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(StrictJSONError, "underflow_json_number"):
+                    loads_strict('{"value":' + value + '}')
+
+    def test_exact_zero_with_large_exponent_is_accepted(self) -> None:
+        self.assertEqual(loads_strict('{"value":0e-9999}'), {"value": 0.0})
+        self.assertEqual(loads_strict('{"value":-0.0}'), {"value": -0.0})
+
     def test_oversized_integer_is_normalized(self) -> None:
         value = "9" * 5000
         with self.assertRaisesRegex(StrictJSONError, "invalid_json_integer"):
