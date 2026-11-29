@@ -164,7 +164,31 @@ jobs:
           fi
 
       - name: Scan repository for exposed secrets
-        run: gitleaks dir --redact --exit-code 1 .
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$(mktemp)"
+          trap 'rm -f "$report"' EXIT
+          if gitleaks dir --redact --report-format json --report-path "$report" --exit-code 1 .; then
+            echo "Gitleaks found no exposed secrets."
+          else
+            python - "$report" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          findings = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          for finding in findings:
+              print(
+                  "Gitleaks finding: "
+                  f"{finding.get('File', '<unknown>')}:"
+                  f"{finding.get('StartLine', '?')} "
+                  f"rule={finding.get('RuleID', '<unknown>')} "
+                  f"description={finding.get('Description', '<no description>')}"
+              )
+          raise SystemExit(1)
+          PY
+          fi
 
       - name: Scan repository dependencies, secrets and configuration
         # The training fixture intentionally pins a vulnerable package; test it separately below.
