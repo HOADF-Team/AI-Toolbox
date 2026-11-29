@@ -180,7 +180,34 @@ Create `host-trust/trust-config.json`:
 
 Trust file paths may be absolute or relative to the trust configuration file. The CLI rejects missing files, symlinks, unknown configuration fields, invalid policy types, and private-key PEM material. The TSA intermediate chain is optional; the anchor public key and TSA CA bundle are required.
 
-### 3. Transfer and verify offline
+### 3. Compute the version-2 host pins
+
+Before configuring a version-2 verifier, compute the three pins from independently authenticated files. The registry input must be a trusted copy obtained through a separate authenticated channel and confirmed to be byte-for-byte identical to the registry that the verifier will audit. Do not treat a registry copied only from an unverified archive as trusted.
+
+Run on the verifier host (or another trusted provisioning workstation):
+
+```bash
+python scripts/runtime_archive_cli.py pins \\\
+  --registry-file ./trusted-source/registry.json \\\
+  --timestamp-ca-file ./host-trust/tsa-roots.pem \\\
+  --history-anchor-public-key ./host-trust/history-anchor-public.pem
+```
+
+The command prints JSON fields ready to copy into `trust-config.json`. The registry and TSA pins cover exact file bytes; the history-anchor pin covers the SHA-256 digest of the public key's DER SubjectPublicKeyInfo (SPKI). The command accepts public trust material only and never exports or reads a private key. It performs local hashing and uses the existing OpenSSL executable for SPKI conversion; it makes no network requests.
+
+Add the resulting fields to `trust-config.json`:
+
+```json
+{
+  "registry_sha256": "<computed registry pin>",
+  "timestamp_ca_sha256": "<computed TSA bundle pin>",
+  "history_anchor_public_key_spki_sha256": "<computed SPKI pin>"
+}
+```
+
+Keep the provisioning source and the verifier's actual trust files under the same change-control process. Recompute and review pins whenever a trust root, TSA bundle, or registry version is intentionally rotated.
+
+### 4. Transfer and verify offline
 
 Transfer only the completed archive directory and the independently provisioned verifier trust material. On the verifier machine run:
 
@@ -199,7 +226,7 @@ Exit code `0` means the requested operation completed and the report was written
 - The export request's file map is an explicit allowlist, not a discovery pattern.
 - Trust roots come from the verifier host, never from the archive.
 - Successful cryptographic verification is retrospective `offline_audit_only`; it does not authorize Skill execution, live runtime handoff, or external actions.
-- This CLI is an initial local interface. It does not yet provide automatic run-staging discovery, trust-root rotation, or a full revocation/expiry policy manager.
+- The CLI provides explicit export, pin-computation, and offline verification commands. It does not provide automatic run-staging discovery, trust-root rotation, or a full revocation/expiry policy manager.
 
 
 ## RFC 3161 TSA certificate-time validation

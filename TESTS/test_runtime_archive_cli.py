@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from runtime_archive_cli import (
     RuntimeArchiveCLIError,
+    compute_trust_pins,
     export_from_request,
     load_trust_policy,
     main,
@@ -103,6 +104,55 @@ class RuntimeArchiveCLITests(unittest.TestCase):
                 RuntimeArchiveCLIError, "history_anchor_public_key_private_key_material"
             ):
                 load_trust_policy(config)
+
+    def test_compute_trust_pins_uses_raw_files_and_public_key_spki(self) -> None:
+        import hashlib
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            registry = root / "registry.json"
+            tsa = root / "tsa.pem"
+            private_key = root / "anchor-private.pem"
+            public_key = root / "anchor-public.pem"
+            registry.write_bytes(b'{"keys":[]}\\n')
+            tsa.write_bytes(b"-----BEGIN CERTIFICATE-----\\nfixture\\n")
+            subprocess.run(
+                ["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(private_key)],
+                check=True, capture_output=True, timeout=15,
+            )
+            subprocess.run(
+                ["openssl", "pkey", "-in", str(private_key), "-pubout", "-out", str(public_key)],
+                check=True, capture_output=True, timeout=15,
+            )
+            der = subprocess.run(
+                ["openssl", "pkey", "-pubin", "-in", str(public_key), "-outform", "DER"],
+                check=True, capture_output=True, timeout=15,
+            ).stdout
+            pins = compute_trust_pins(registry, tsa, public_key)
+            self.assertEqual(pins["registry_sha256"], hashlib.sha256(registry.read_bytes()).hexdigest())
+            self.assertEqual(pins["timestamp_ca_sha256"], hashlib.sha256(tsa.read_bytes()).hexdigest())
+            self.assertEqual(
+                pins["history_anchor_public_key_spki_sha256"],
+                hashlib.sha256(der).hexdigest(),
+            )
+            self.assertTrue(all(len(value) == 64 for value in pins.values()))
+
+    def test_compute_trust_pins_rejects_private_history_anchor_key(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            registry = root / "registry.json"
+            tsa = root / "tsa.pem"
+            private_key = root / "anchor.pem"
+            registry.write_text("{}", encoding="utf-8")
+            tsa.write_text("certificate", encoding="utf-8")
+            private_key.write_text(
+                "-----BEGIN PRIVATE KEY-----\\nsecret\\n", encoding="utf-8"
+            )
+            with self.assertRaisesRegex(
+                RuntimeArchiveCLIError, "history_anchor_public_key_private_key_material"
+            ):
+                compute_trust_pins(registry, tsa, private_key)
 
     def test_export_request_requires_exact_explicit_file_map_fields(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
