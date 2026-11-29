@@ -646,7 +646,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
 
 
     def test_content_bound_live_handoff_resolves_and_delivers_exact_bytes(self) -> None:
-        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario:", "handoff:"))
+        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:"))
         root_data = b'{"task":"root"}'
         root_ref = self.contract.get("root_input_ref", "scenario:demo")
         root = resolver.put(root_ref, root_data, media_type="application/json", storage_version="root-v1")
@@ -685,7 +685,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         self.assertEqual(observed[1][1], resolver.resolve("handoff:crypto-security").data)
 
     def test_content_bound_live_handoff_rejects_output_byte_substitution(self) -> None:
-        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario:", "handoff:"))
+        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:"))
         root_ref = self.contract.get("root_input_ref", "scenario:demo")
         root = resolver.put(root_ref, b"root", media_type="text/plain", storage_version="root-v1")
         base_adapter, _ = self.adapter_for()
