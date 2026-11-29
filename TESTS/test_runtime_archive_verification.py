@@ -54,6 +54,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             "integrity_bundle": {
                 "key_id": "test-key",
                 "statement": {
+                    "evidence": [{"path": "proof.txt"}],
                     "execution_context": {
                         "run_id": "run-001",
                         "workflow_id": "archive-test",
@@ -81,7 +82,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         source_files = {
             "workflow/contract.json": contract,
             "workflow/stages/alpha.json": result,
-            "trust/registry.json": {"registry_version": "1.0", "keys": []},
+            "trust/registry.json": {"registry_version": "1.0", "keys": [{"public_key_file": "test.pub"}]},
             "trust/history.json": [],
             "trust/history-checkpoint.json": {"event_count": 0, "head_sha256": "0" * 64},
             "trust/history-anchor.json": {"anchor_version": "1.0", "signature": "fixture"},
@@ -188,6 +189,31 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         self.assertEqual(anchor_verifier.call_args.args[2], anchor_key)
         self.assertEqual(stage_verifier.call_count, 1)
         self.assertTrue(report["limitations"])
+
+    def test_unreferenced_file_cannot_be_authorized_by_rewriting_manifest(self) -> None:
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            extra = archive / "unreferenced" / "payload.txt"
+            extra.parent.mkdir()
+            extra.write_text("not referenced by the runtime archive schema", encoding="utf-8")
+            manifest_path = archive / "MANIFEST.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            data = extra.read_bytes()
+            manifest["entries"].append({
+                "path": "unreferenced/payload.txt",
+                "size": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "media_type": "application/octet-stream",
+            })
+            manifest["entries"].sort(key=lambda item: item["path"])
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError, "archive_schema_file_set_mismatch"
+            ):
+                self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
 
     def test_external_trust_anchor_is_mandatory(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
