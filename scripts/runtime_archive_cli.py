@@ -38,6 +38,9 @@ _OPTIONAL_TRUST_FIELDS = {
     "current_tsa_crl_file",
     "require_trusted_timestamps",
     "require_tsa_revocation",
+    "registry_sha256",
+    "timestamp_ca_sha256",
+    "history_anchor_public_key_spki_sha256",
 }
 
 
@@ -103,6 +106,19 @@ def load_trust_policy(config_path: Path) -> dict[str, Any]:
     ):
         raise RuntimeArchiveCLIError("trust_config_historical_and_current_crls_must_be_paired")
 
+    for field in (
+        "registry_sha256",
+        "timestamp_ca_sha256",
+        "history_anchor_public_key_spki_sha256",
+    ):
+        value = config.get(field)
+        if value is not None and (
+            not isinstance(value, str)
+            or len(value) != 64
+            or any(char not in "0123456789abcdef" for char in value)
+        ):
+            raise RuntimeArchiveCLIError(f"trust_config_invalid_sha256_pin:{field}")
+
     base = config_path.resolve(strict=True).parent
     policy: dict[str, Any] = {
         "history_anchor_public_key": _validate_trust_file(
@@ -117,6 +133,13 @@ def load_trust_policy(config_path: Path) -> dict[str, Any]:
         "require_trusted_timestamps": require_timestamps,
         "require_tsa_revocation": require_revocation,
     }
+    for field in (
+        "registry_sha256",
+        "timestamp_ca_sha256",
+        "history_anchor_public_key_spki_sha256",
+    ):
+        if field in config:
+            policy[field] = config[field]
     for field in ("historical_tsa_crl_file", "current_tsa_crl_file"):
         value = config.get(field)
         if value is not None:
