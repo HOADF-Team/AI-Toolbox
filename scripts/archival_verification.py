@@ -135,7 +135,7 @@ def verify_archived_bundle(
     if require_history:
         if history_records is None or history_checkpoint is None or registry_snapshots is None:
             raise RegistryHistoryError("authenticated_registry_history_and_snapshots_required")
-        history_report = verify_registry_history(history_records, history_checkpoint)
+        history_report = verify_registry_history(history_records, history_checkpoint, registry_snapshots)
         key_id = resolved["trusted_key_id"]
         key_events = [
             event for event in history_report["events"]

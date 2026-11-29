@@ -70,6 +70,91 @@ def registry_snapshot_sha256(registry: dict[str, Any]) -> str:
     return sha256_bytes(canonical_json_bytes(registry))
 
 
+
+def verify_registry_history_snapshots(
+    events: list[dict[str, Any]],
+    registry_snapshots: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """Bind every lifecycle event to its exact post-event registry snapshot."""
+    if not isinstance(events, list) or not isinstance(registry_snapshots, dict):
+        raise RegistryHistoryError("history_snapshots_must_be_objects")
+
+    previous_entries: dict[str, dict[str, Any]] | None = None
+    verified = 0
+    for event in events:
+        digest = event["registry_sha256"]
+        snapshot = registry_snapshots.get(digest)
+        if not isinstance(snapshot, dict) or registry_snapshot_sha256(snapshot) != digest:
+            raise RegistryHistoryError("registry_history_snapshot_digest_mismatch")
+        if snapshot.get("registry_version") != "1.0":
+            raise RegistryHistoryError("unsupported_historical_registry_version")
+        keys = snapshot.get("keys")
+        if not isinstance(keys, list):
+            raise RegistryHistoryError("historical_registry_keys_must_be_array")
+        entries: dict[str, dict[str, Any]] = {}
+        for entry in keys:
+            if not isinstance(entry, dict):
+                raise RegistryHistoryError("historical_registry_entry_must_be_object")
+            key_id = entry.get("key_id")
+            if not isinstance(key_id, str) or not key_id.strip() or key_id in entries:
+                raise RegistryHistoryError("historical_registry_key_id_missing_or_duplicated")
+            if entry.get("status") not in {"active", "retired", "revoked"}:
+                raise RegistryHistoryError("historical_registry_key_status_invalid")
+            entries[key_id] = entry
+
+        key_id = event["key_id"]
+        current = entries.get(key_id)
+        previous = previous_entries.get(key_id) if previous_entries is not None else None
+        action = event["action"]
+        if current is None:
+            raise RegistryHistoryError("history_event_key_missing_from_snapshot")
+
+        if action == "key_added":
+            if current.get("status") != "active":
+                raise RegistryHistoryError("history_key_added_snapshot_not_active")
+            if previous_entries is not None and previous is not None:
+                raise RegistryHistoryError("history_key_added_but_key_already_existed")
+        elif action == "key_retired":
+            if previous is None or previous.get("status") != "active":
+                raise RegistryHistoryError("history_key_retirement_without_active_snapshot")
+            if current.get("status") != "retired":
+                raise RegistryHistoryError("history_key_retirement_snapshot_not_retired")
+            if current.get("retired_at") != event["effective_at"]:
+                raise RegistryHistoryError("history_key_retirement_snapshot_time_mismatch")
+            if current.get("public_key_sha256") != previous.get("public_key_sha256"):
+                raise RegistryHistoryError("history_key_fingerprint_changed")
+        elif action == "key_revoked":
+            if previous is None or previous.get("status") not in {"active", "retired"}:
+                raise RegistryHistoryError("history_key_revocation_without_live_snapshot")
+            if current.get("status") != "revoked":
+                raise RegistryHistoryError("history_key_revocation_snapshot_not_revoked")
+            if current.get("public_key_sha256") != previous.get("public_key_sha256"):
+                raise RegistryHistoryError("history_key_fingerprint_changed")
+            if current.get("revoked_at") != event["effective_at"]:
+                raise RegistryHistoryError("history_key_revocation_snapshot_time_mismatch")
+        elif action == "key_rotated":
+            replacement_id = event["replacement_key_id"]
+            replacement = entries.get(replacement_id)
+            previous_replacement = (
+                previous_entries.get(replacement_id) if previous_entries is not None else None
+            )
+            if previous is None or previous.get("status") != "active":
+                raise RegistryHistoryError("history_key_rotation_without_active_snapshot")
+            if current.get("status") != "retired":
+                raise RegistryHistoryError("history_key_rotation_old_key_not_retired")
+            if current.get("retired_at") != event["effective_at"]:
+                raise RegistryHistoryError("history_key_rotation_retirement_time_mismatch")
+            if current.get("public_key_sha256") != previous.get("public_key_sha256"):
+                raise RegistryHistoryError("history_key_fingerprint_changed")
+            if replacement is None or replacement.get("status") != "active":
+                raise RegistryHistoryError("history_key_rotation_replacement_not_active")
+            if previous_replacement is not None:
+                raise RegistryHistoryError("history_key_rotation_replacement_already_existed")
+        previous_entries = entries
+        verified += 1
+
+    return {"status": "verified", "snapshot_count": verified}
+
 def build_history_record(
     event: dict[str, Any],
     sequence: int,
@@ -536,6 +621,7 @@ def _parse_history_event_time(value: str) -> datetime:
 def verify_registry_history(
     records: list[dict[str, Any]],
     checkpoint: dict[str, Any],
+    registry_snapshots: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Verify event ordering, lifecycle transitions, hash links, and external checkpoint."""
     if not isinstance(records, list) or not isinstance(checkpoint, dict):
@@ -610,12 +696,16 @@ def verify_registry_history(
 
     if previous != expected_head:
         raise RegistryHistoryError("history_head_checkpoint_mismatch")
+    snapshot_report = None
+    if registry_snapshots is not None:
+        snapshot_report = verify_registry_history_snapshots(events, registry_snapshots)
     return {
         "status": "verified",
         "event_count": len(records),
         "head_sha256": previous,
         "events": events,
         "key_lifecycle": lifecycle,
+        "snapshot_verification": snapshot_report,
         "limitations": [
             "The history is tamper-evident only relative to an independently authenticated checkpoint.",
             "The helper does not enforce append-only storage or authenticate the registry snapshot.",

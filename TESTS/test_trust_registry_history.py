@@ -436,5 +436,150 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             verify_registry_history(records, build_history_checkpoint(records))
 
 
+    def test_strict_history_verifies_every_snapshot_and_transition(self) -> None:
+        first_snapshot = {
+            "registry_version": "1.0",
+            "keys": [{
+                "key_id": "old-key", "status": "active",
+                "public_key_sha256": "1" * 64,
+            }],
+        }
+        second_snapshot = {
+            "registry_version": "1.0",
+            "keys": [{
+                "key_id": "old-key", "status": "retired",
+                "retired_at": "2026-06-02T12:00:00Z",
+                "public_key_sha256": "1" * 64,
+            }],
+        }
+        events = [
+            {
+                "event_id": "add-old", "action": "key_added", "key_id": "old-key",
+                "effective_at": "2026-06-01T12:00:00Z",
+                "registry_sha256": registry_snapshot_sha256(first_snapshot),
+            },
+            {
+                "event_id": "retire-old", "action": "key_retired", "key_id": "old-key",
+                "effective_at": "2026-06-02T12:00:00Z",
+                "registry_sha256": registry_snapshot_sha256(second_snapshot),
+            },
+        ]
+        records = [
+            build_history_record(events[0], 1),
+            build_history_record(events[1], 2),
+        ]
+        # Rebuild the second record with the correct previous link.
+        records[1] = build_history_record(events[1], 2, records[0]["event_sha256"])
+        report = verify_registry_history(
+            records, build_history_checkpoint(records),
+            {
+                events[0]["registry_sha256"]: first_snapshot,
+                events[1]["registry_sha256"]: second_snapshot,
+            },
+        )
+        self.assertEqual(report["snapshot_verification"]["snapshot_count"], 2)
+
+    def test_strict_history_rejects_snapshot_digest_substitution(self) -> None:
+        snapshot = {
+            "registry_version": "1.0",
+            "keys": [{
+                "key_id": "signing-key-2026", "status": "active",
+                "public_key_sha256": "1" * 64,
+            }],
+        }
+        event = {
+            "event_id": "add-key", "action": "key_added",
+            "key_id": "signing-key-2026", "effective_at": "2026-06-01T12:00:00Z",
+            "registry_sha256": "a" * 64,
+        }
+        record = build_history_record(event, 1)
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "registry_history_snapshot_digest_mismatch"
+        ):
+            verify_registry_history(
+                [record], build_history_checkpoint([record]), {"a" * 64: snapshot}
+            )
+
+    def test_strict_history_rejects_missing_retirement_transition(self) -> None:
+        active = {
+            "registry_version": "1.0",
+            "keys": [{
+                "key_id": "old-key", "status": "active",
+                "public_key_sha256": "1" * 64,
+            }],
+        }
+        added_event = {
+            "event_id": "add-old", "action": "key_added", "key_id": "old-key",
+            "effective_at": "2026-06-01T12:00:00Z",
+            "registry_sha256": registry_snapshot_sha256(active),
+        }
+        retirement_event = {
+            "event_id": "retire-old", "action": "key_retired", "key_id": "old-key",
+            "effective_at": "2026-06-02T12:00:00Z",
+            # The digest is valid, but the post-retirement snapshot still says active.
+            "registry_sha256": registry_snapshot_sha256(active),
+        }
+        first = build_history_record(added_event, 1)
+        second = build_history_record(retirement_event, 2, first["event_sha256"])
+        records = [first, second]
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "history_key_retirement_snapshot_not_retired"
+        ):
+            verify_registry_history(
+                records, build_history_checkpoint(records),
+                {added_event["registry_sha256"]: active},
+            )
+
+    def test_strict_history_rejects_inconsistent_rotation_snapshot(self) -> None:
+        first = {
+            "registry_version": "1.0",
+            "keys": [{
+                "key_id": "old-key", "status": "active",
+                "public_key_sha256": "1" * 64,
+            }],
+        }
+        after_rotation = {
+            "registry_version": "1.0",
+            "keys": [
+                {
+                    "key_id": "old-key", "status": "retired",
+                    "retired_at": "2026-06-02T12:00:00Z",
+                    "public_key_sha256": "1" * 64,
+                },
+                {
+                    "key_id": "new-key", "status": "revoked",
+                    "public_key_sha256": "2" * 64,
+                },
+            ],
+        }
+        events = [
+            {
+                "event_id": "add-old", "action": "key_added", "key_id": "old-key",
+                "effective_at": "2026-06-01T12:00:00Z",
+                "registry_sha256": registry_snapshot_sha256(first),
+            },
+            {
+                "event_id": "rotate-old", "action": "key_rotated", "key_id": "old-key",
+                "replacement_key_id": "new-key", "reason": "planned rotation",
+                "effective_at": "2026-06-02T12:00:00Z",
+                "registry_sha256": registry_snapshot_sha256(after_rotation),
+            },
+        ]
+        first_record = build_history_record(events[0], 1)
+        second_record = build_history_record(events[1], 2, first_record["event_sha256"])
+        records = [first_record, second_record]
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "history_key_rotation_replacement_not_active"
+        ):
+            verify_registry_history(
+                records, build_history_checkpoint(records),
+                {
+                    events[0]["registry_sha256"]: first,
+                    events[1]["registry_sha256"]: after_rotation,
+                },
+            )
+
+
+
 if __name__ == "__main__":
     unittest.main()
