@@ -287,6 +287,22 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(RegistryHistoryError, "history_sequence_mismatch"):
             verify_registry_history(list(reversed(records)), checkpoint)
 
+    def test_effective_times_cannot_move_backwards_in_history(self) -> None:
+        first = build_history_record(
+            {**self.event("evt-1", "key_added"), "effective_at": "2026-06-02T12:00:00Z"},
+            1,
+        )
+        second = build_history_record(
+            {**self.event("evt-2", "key_retired"), "effective_at": "2026-06-01T12:00:00Z"},
+            2,
+            first["event_sha256"],
+        )
+        records = [first, second]
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "history_effective_at_order_mismatch"
+        ):
+            verify_registry_history(records, build_history_checkpoint(records))
+
     def test_truncated_history_is_detected_by_external_checkpoint(self) -> None:
         records, checkpoint = self.chain()
         with self.assertRaisesRegex(
