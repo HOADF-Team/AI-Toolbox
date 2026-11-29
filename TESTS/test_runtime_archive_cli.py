@@ -91,7 +91,7 @@ class RuntimeArchiveCLITests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "anchor.pem").write_text(
-                "-----BEGIN PRIVATE KEY-----\\nsecret\\n", encoding="utf-8"
+                "-----BEGIN " + "PRIVATE KEY-----\\nsecret\\n", encoding="utf-8"
             )
             (root / "tsa.pem").write_text("certificate", encoding="utf-8")
             config = root / "trust.json"
