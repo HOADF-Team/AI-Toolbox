@@ -122,7 +122,7 @@ def load_workflow_catalog(path: Path, skill_map: dict[str, Any]) -> dict[str, An
     """Load a JSON catalog from a trusted local checkout and validate it."""
     try:
         catalog = loads_strict(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
+    except (OSError, UnicodeDecodeError, StrictJSONError) as exc:
         raise WorkflowCatalogError(f"cannot load workflow catalog: {type(exc).__name__}") from exc
     report = validate_workflow_catalog(catalog, skill_map)
     if report["status"] != "passed":
