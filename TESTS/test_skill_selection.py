@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "TESTS" / "fixtures" / "inter-skill-demo"
 sys.path.insert(0, str(ROOT / "scripts"))
 from skill_selection import validate_skill_selection  # noqa: E402
+from validate_skill_selection import load_object  # noqa: E402
 
 
 class SkillSelectionTests(unittest.TestCase):
@@ -27,6 +29,13 @@ class SkillSelectionTests(unittest.TestCase):
 
     def validate(self, selection: dict[str, Any] | None = None):
         return validate_skill_selection(selection or self.selection, self.contract, self.skill_map)
+
+    def test_cli_loader_rejects_duplicate_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "selection.json"
+            path.write_text('{"decision":"select","decision":"abstain"}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate_json_object_key"):
+                load_object(path)
 
     def test_valid_selection_passes(self) -> None:
         self.assertEqual(self.validate()["status"], "passed")
