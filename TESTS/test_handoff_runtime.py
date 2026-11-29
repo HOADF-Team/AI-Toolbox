@@ -172,6 +172,17 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         report = execute_with_adapter(self.contract, self.plan(), missing)
         self.assertIn("missing_artifact_provenance_envelope", report["stages"][0]["errors"])
 
+    def test_artifact_provenance_cannot_add_unbound_input_reference(self) -> None:
+        adapter, _ = self.adapter_for()
+        def extra_input(envelope: dict[str, Any]) -> dict[str, Any]:
+            result = adapter(envelope)
+            result["artifact_provenance"]["inputs"].append(
+                {"ref": "unbound:artifact", "artifact_type": "workflow.stage_input"}
+            )
+            return result
+        report = execute_with_adapter(self.contract, self.plan(), extra_input)
+        self.assertIn("artifact_provenance_input_ref_mismatch", report["stages"][0]["errors"])
+
     def test_artifact_provenance_cannot_claim_different_output_ref(self) -> None:
         adapter, _ = self.adapter_for()
         def mismatched(envelope: dict[str, Any]) -> dict[str, Any]:

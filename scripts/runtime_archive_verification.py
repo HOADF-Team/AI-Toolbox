@@ -332,7 +332,7 @@ def verify_runtime_archive_cryptographically(
         provenance_inputs = envelope.get("inputs")
         if (
             not isinstance(provenance_inputs, list)
-            or not provenance_inputs
+            or len(provenance_inputs) != 1
             or not isinstance(provenance_inputs[0], dict)
             or provenance_inputs[0].get("ref") != result.get("input_ref")
         ):

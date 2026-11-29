@@ -248,7 +248,11 @@ def _validate_stage_result(
                 if payload.get("stage_result_sha256") != expected_stage_digest:
                     errors.append("artifact_provenance_stage_result_digest_mismatch")
             inputs = artifact_provenance.get("inputs", [])
-            if not inputs or inputs[0].get("ref") != envelope["input_ref"]:
+            if (
+                len(inputs) != 1
+                or not isinstance(inputs[0], dict)
+                or inputs[0].get("ref") != envelope["input_ref"]
+            ):
                 errors.append("artifact_provenance_input_ref_mismatch")
     if integrity_policy is not None and isinstance(artifact_provenance, dict):
         bundle = result.get("integrity_bundle")
