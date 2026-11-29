@@ -521,7 +521,11 @@ def execute_with_adapter(
             assert artifact_resolver is not None
             provenance_envelope = result.get("artifact_provenance")
             payload = provenance_envelope.get("payload") if isinstance(provenance_envelope, dict) else None
-            if not isinstance(payload, dict) or provenance_envelope.get("envelope_version") != "2.0":
+            if (
+                not isinstance(provenance_envelope, dict)
+                or not isinstance(payload, dict)
+                or provenance_envelope.get("envelope_version") != "2.0"
+            ):
                 errors.append("content_bound_handoff_requires_provenance_v2")
             else:
                 output_binding = {
