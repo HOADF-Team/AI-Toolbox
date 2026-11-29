@@ -382,7 +382,11 @@ def execute_with_adapter(
     granted = approvals if approvals is not None else {}
     artifacts: list[dict[str, Any]] = []
     stage_reports: list[dict[str, Any]] = []
-    root_input_ref = contract.get("root_input_ref", "root")
+    root_input_ref = (
+        plan[0]["envelope"].get("input_ref")
+        if plan and isinstance(plan[0].get("envelope"), dict)
+        else contract.get("root_input_ref", "root")
+    )
     seen_output_refs = {root_input_ref} if isinstance(root_input_ref, str) and root_input_ref else set()
     stopped_reason: str | None = None
 
