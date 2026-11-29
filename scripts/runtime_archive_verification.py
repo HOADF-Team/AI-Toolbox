@@ -248,6 +248,34 @@ def verify_runtime_archive_cryptographically(
     if not isinstance(history, list) or not isinstance(checkpoint, dict):
         raise RuntimeArchiveVerificationError("registry_history_package_invalid")
 
+    # The package manifest proves byte integrity, but it is not itself a
+    # cryptographic trust anchor. Enforce the verifier's schema-derived file
+    # allowlist so an attacker cannot append an unrelated file and simply
+    # rewrite MANIFEST.json to make the expanded package self-consistent.
+    registry = _read_json(root, "trust/registry.json")
+    registry_keys = registry.get("keys") if isinstance(registry, dict) else None
+    if not isinstance(registry_keys, list):
+        raise RuntimeArchiveVerificationError("trust_registry_package_invalid")
+    expected_archive_paths = {
+        "archive.json",
+        "workflow/contract.json",
+        "trust/registry.json",
+        "trust/history.json",
+        "trust/history-checkpoint.json",
+        "trust/history-anchor.json",
+    }
+    if require_timestamps:
+        expected_archive_paths.add("trust/history-anchor.tsr")
+    for entry in registry_keys:
+        if not isinstance(entry, dict) or not isinstance(entry.get("public_key_file"), str):
+            raise RuntimeArchiveVerificationError("trust_registry_key_reference_invalid")
+        key_path = entry["public_key_file"]
+        if not key_path or chr(92) in key_path or Path(key_path).is_absolute() or any(
+            part in {"", ".", ".."} for part in Path(key_path).parts
+        ):
+            raise RuntimeArchiveVerificationError("trust_registry_key_reference_invalid")
+        expected_archive_paths.add(f"trust/keys/{key_path}")
+
     anchor_timestamp = None
     if require_timestamps:
         anchor_timestamp = _safe_file(root, "trust/history-anchor.tsr")
@@ -275,8 +303,10 @@ def verify_runtime_archive_cryptographically(
         if isinstance(digest, str) and digest not in snapshots:
             if not re.fullmatch(r"[0-9a-f]{64}", digest):
                 raise RuntimeArchiveVerificationError("invalid_registry_snapshot_reference")
-            snapshot = _read_json(root, f"trust/registry-snapshots/{digest}.json")
+            snapshot_path = f"trust/registry-snapshots/{digest}.json"
+            snapshot = _read_json(root, snapshot_path)
             snapshots[digest] = snapshot
+            expected_archive_paths.add(snapshot_path)
 
     stage_results: list[dict[str, Any]] = []
     stage_reports: list[dict[str, Any]] = []
@@ -316,9 +346,29 @@ def verify_runtime_archive_cryptographically(
             or payload.get("stage_result_sha256") != stage_result_sha256(result)
         ):
             raise RuntimeArchiveVerificationError(f"signed_stage_result_binding_mismatch:{stage_id}")
-        timestamp_response = None
+        stage_result_path = f"workflow/stages/{stage_id}.json"
+        expected_archive_paths.add(stage_result_path)
         if require_timestamps:
-            timestamp_response = _safe_file(root, f"workflow/stages/{stage_id}/timestamp.tsr")
+            stage_timestamp_path = f"workflow/stages/{stage_id}/timestamp.tsr"
+            timestamp_response = _safe_file(root, stage_timestamp_path)
+            expected_archive_paths.add(stage_timestamp_path)
+        else:
+            timestamp_response = None
+        evidence_entries = bundle.get("statement", {}).get("evidence")
+        if not isinstance(evidence_entries, list) or not evidence_entries:
+            raise RuntimeArchiveVerificationError(f"stage_evidence_manifest_invalid:{stage_id}")
+        for evidence_entry in evidence_entries:
+            evidence_name = evidence_entry.get("path") if isinstance(evidence_entry, dict) else None
+            if not isinstance(evidence_name, str) or not evidence_name or chr(92) in evidence_name:
+                raise RuntimeArchiveVerificationError(f"stage_evidence_reference_invalid:{stage_id}")
+            evidence_parts = Path(evidence_name).parts
+            if Path(evidence_name).is_absolute() or any(
+                part in {"", ".", ".."} for part in evidence_parts
+            ):
+                raise RuntimeArchiveVerificationError(f"stage_evidence_reference_invalid:{stage_id}")
+            expected_archive_paths.add(
+                f"workflow/stages/{stage_id}/evidence/{Path(*evidence_parts).as_posix()}"
+            )
         report = verify_archived_bundle(
             envelope, bundle, registry_path, key_root,
             _safe_directory(root, f"workflow/stages/{stage_id}/evidence"),
@@ -341,6 +391,16 @@ def verify_runtime_archive_cryptographically(
             raise RuntimeArchiveVerificationError(f"stage_timestamp_not_verified:{stage_id}")
         stage_results.append(result)
         stage_reports.append({"stage": stage_id, "verification": report})
+
+    actual_archive_paths = {item["path"] for item in package_report["files"]}
+    if actual_archive_paths != expected_archive_paths:
+        missing = sorted(expected_archive_paths - actual_archive_paths)
+        unexpected = sorted(actual_archive_paths - expected_archive_paths)
+        raise RuntimeArchiveVerificationError(
+            "archive_schema_file_set_mismatch:"
+            + ("missing=" + ",".join(missing) if missing else "")
+            + (";unexpected=" + ",".join(unexpected) if unexpected else "")
+        )
 
     chain_report = validate_handoff_chain(contract, stage_results)
     if chain_report.get("status") != "passed":
