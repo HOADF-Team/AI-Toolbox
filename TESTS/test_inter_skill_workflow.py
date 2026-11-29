@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "TESTS" / "fixtures" / "inter-skill-demo"
 sys.path.insert(0, str(ROOT / "scripts"))
 from check_skill_tools import check_skill  # noqa: E402
-from validate_inter_skill_workflow import validate  # noqa: E402
+from validate_inter_skill_workflow import load_json, validate  # noqa: E402
 
 
 class InterSkillWorkflowTests(unittest.TestCase):
@@ -31,6 +32,13 @@ class InterSkillWorkflowTests(unittest.TestCase):
 
     def report(self, handoffs: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         return validate(self.scenario, copy.deepcopy(handoffs or self.handoffs))
+
+    def test_fixture_loader_rejects_duplicate_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "scenario.json"
+            path.write_text('{"scenario_id":"one","scenario_id":"two"}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate_json_object_key"):
+                load_json(path)
 
     def test_all_expected_skills_exist_in_the_catalog_map(self) -> None:
         expected = self.scenario["expected_skill_order"]
