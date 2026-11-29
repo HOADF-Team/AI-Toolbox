@@ -535,7 +535,6 @@ def execute_with_adapter(
                     if normalized_output_binding.get("ref") != result.get("output_ref"):
                         raise ArtifactResolutionError("output_content_binding_ref_mismatch")
                     resolved_output = verify_resolved_artifact(artifact_resolver, normalized_output_binding)
-                    result["verified_output_content_binding"] = dict(resolved_output.content_binding())
                     previous_content_binding = dict(resolved_output.content_binding())
                 except (ArtifactResolutionError, TypeError, ValueError):
                     errors.append("output_artifact_content_verification_failed")
