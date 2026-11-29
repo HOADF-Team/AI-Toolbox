@@ -178,7 +178,7 @@ def main() -> int:
             print(f" - {error}")
         return 1
 
-    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    catalog = loads_strict(catalog_path.read_text(encoding="utf-8"))
     print(f"Catalog validation passed: {len(catalog['tools'])} tool records checked.")
     return 0
 
