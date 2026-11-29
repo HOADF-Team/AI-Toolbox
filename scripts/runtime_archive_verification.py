@@ -5,8 +5,10 @@ are bundled with the archive. This module is audit-only and cannot authorize han
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -24,6 +26,43 @@ class RuntimeArchiveVerificationError(ValueError):
 
 
 _STAGE_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}$")
+
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_TRUST_PIN_FIELDS = (
+    "registry_sha256",
+    "timestamp_ca_sha256",
+    "history_anchor_public_key_spki_sha256",
+)
+
+
+def _file_sha256(path: Path, label: str) -> str:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError as exc:
+        raise RuntimeArchiveVerificationError(f"{label}_unreadable") from exc
+
+
+def _public_key_spki_sha256(path: Path) -> str:
+    try:
+        completed = subprocess.run(
+            ["openssl", "pkey", "-pubin", "-in", str(path), "-outform", "DER"],
+            check=False, capture_output=True, timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeArchiveVerificationError("history_anchor_spki_export_failed") from exc
+    if completed.returncode != 0 or not completed.stdout:
+        raise RuntimeArchiveVerificationError("history_anchor_spki_export_failed")
+    return hashlib.sha256(completed.stdout).hexdigest()
+
+
+def _verify_trust_pin(policy: dict[str, Any], field: str, actual: str) -> None:
+    expected = policy.get(field)
+    if not isinstance(expected, str) or not _SHA256.fullmatch(expected):
+        raise RuntimeArchiveVerificationError(f"strict_trust_pin_required:{field}")
+    if not __import__("hmac").compare_digest(expected, actual):
+        raise RuntimeArchiveVerificationError(f"trust_pin_mismatch:{field}")
+
+
 
 
 def _safe_file(root: Path, relative: str) -> Path:
@@ -184,7 +223,23 @@ def verify_runtime_archive_cryptographically(
         raise RuntimeArchiveVerificationError("tsa_revocation_crls_required")
     use_tsa_crls = historical_crl is not None
 
+    strict_pins = policy_version == 2
+    if strict_pins:
+        _verify_trust_pin(
+            trust_policy, "timestamp_ca_sha256",
+            _file_sha256(tsa_ca, "external_tsa_trust_bundle"),
+        )
+        _verify_trust_pin(
+            trust_policy, "history_anchor_public_key_spki_sha256",
+            _public_key_spki_sha256(anchor_key),
+        )
+
     registry_path = _safe_file(root, "trust/registry.json")
+    if strict_pins:
+        _verify_trust_pin(
+            trust_policy, "registry_sha256",
+            _file_sha256(registry_path, "archived_trust_registry"),
+        )
     key_root = _safe_directory(root, "trust/keys")
     history = _read_json(root, "trust/history.json")
     checkpoint = _read_json(root, "trust/history-checkpoint.json")
