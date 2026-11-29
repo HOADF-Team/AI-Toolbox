@@ -521,6 +521,18 @@ def verify_history_anchor(
     }
 
 
+
+
+def _parse_history_event_time(value: str) -> datetime:
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise RegistryHistoryError("invalid_effective_at") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise RegistryHistoryError("effective_at_must_include_timezone")
+    return parsed
+
+
 def verify_registry_history(
     records: list[dict[str, Any]],
     checkpoint: dict[str, Any],
@@ -543,6 +555,7 @@ def verify_registry_history(
     event_ids: set[str] = set()
     lifecycle: dict[str, str] = {}
     events: list[dict[str, Any]] = []
+    previous_effective_at: datetime | None = None
     for index, record in enumerate(records, start=1):
         if not isinstance(record, dict) or set(record) != {
             "sequence", "previous_event_sha256", "event", "event_sha256"
@@ -553,6 +566,10 @@ def verify_registry_history(
         if record.get("previous_event_sha256") != previous:
             raise RegistryHistoryError("history_previous_hash_mismatch")
         event = _validate_event(record.get("event"))
+        effective_at = _parse_history_event_time(event["effective_at"])
+        if previous_effective_at is not None and effective_at < previous_effective_at:
+            raise RegistryHistoryError("history_effective_at_order_mismatch")
+        previous_effective_at = effective_at
         event_id = event["event_id"]
         if event_id in event_ids:
             raise RegistryHistoryError("duplicate_history_event_id")
