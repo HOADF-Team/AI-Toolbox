@@ -46,7 +46,7 @@ class CatalogPathSecurityTests(unittest.TestCase):
             catalog_path = catalog_dir / "tools.json"
             catalog_path.write_text('{"schema_version":"1.0","schema_version":"2.0","tools":[]}', encoding="utf-8")
             errors = validate(root, catalog_path)
-            self.assertTrue(any("StrictJSONError" in error for error in errors))
+            self.assertTrue(any("duplicate_json_object_key" in error for error in errors))
 
     def test_rejects_record_symlink_escaping_repository(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
