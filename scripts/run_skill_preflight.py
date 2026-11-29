@@ -14,10 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from check_skill_tools import check_skill  # noqa: E402
 from match_inventory import match_catalog  # noqa: E402
+from strict_json import loads_strict  # noqa: E402
 
 
 def load_json(path: Path) -> dict[str, Any]:
-    value = json.loads(path.read_text(encoding="utf-8"))
+    value = loads_strict(path.read_text(encoding="utf-8"))
     if not isinstance(value, dict):
         raise ValueError(f"{path} must contain a JSON object")
     return value
@@ -39,7 +40,9 @@ def run_preflight(
         raise RuntimeError(
             f"inventory.py exited {completed.returncode}: {completed.stderr.strip()}"
         )
-    inventory = json.loads(completed.stdout)
+    inventory = loads_strict(completed.stdout)
+    if not isinstance(inventory, dict):
+        raise ValueError("inventory output must contain a JSON object")
     matches = match_catalog(catalog, inventory)
     skill_map = {
         item["id"]: item for item in mapping.get("skills", [])
