@@ -84,7 +84,7 @@ def verify_registry_history_snapshots(
         for event in events
         if isinstance(event, dict)
     }
-    if len(referenced_digests) != len(events) or set(registry_snapshots) != referenced_digests:
+    if set(registry_snapshots) != referenced_digests:
         raise RegistryHistoryError("history_snapshot_set_mismatch")
 
     previous_snapshot: dict[str, Any] | None = None
