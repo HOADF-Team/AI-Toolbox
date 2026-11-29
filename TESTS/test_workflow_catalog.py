@@ -41,6 +41,13 @@ class WorkflowCatalogTests(unittest.TestCase):
             loaded = load_workflow_catalog(path, self.skill_map)
         self.assertEqual(loaded["catalog_id"], "hoadf-reviewed-workflows")
 
+    def test_catalog_loader_rejects_duplicate_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "workflows.json"
+            path.write_text('{"catalog_id":"first","catalog_id":"second"}', encoding="utf-8")
+            with self.assertRaisesRegex(WorkflowCatalogError, "cannot load workflow catalog"):
+                load_workflow_catalog(path, self.skill_map)
+
     def test_exact_ordered_match_returns_workflow(self) -> None:
         workflow = self.catalog["workflows"][0]
         selected = [stage["skill_id"] for stage in workflow["stages"]]
