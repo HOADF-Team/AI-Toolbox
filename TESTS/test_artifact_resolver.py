@@ -6,8 +6,17 @@ import unittest
 from scripts.artifact_resolver import (
     ArtifactResolutionError,
     InMemoryArtifactResolver,
+    ResolvedArtifact,
     verify_resolved_artifact,
 )
+
+
+class FixedResolver:
+    def __init__(self, artifact: ResolvedArtifact) -> None:
+        self.artifact = artifact
+
+    def resolve(self, ref: str) -> ResolvedArtifact:
+        return self.artifact
 
 
 class InMemoryArtifactResolverTests(unittest.TestCase):
@@ -68,6 +77,30 @@ class InMemoryArtifactResolverTests(unittest.TestCase):
         del binding["storage_version"]
         resolved = verify_resolved_artifact(self.resolver, binding)
         self.assertEqual(resolved.data, self.payload)
+
+    def test_verify_rejects_mutable_bytearray_from_host_resolver(self) -> None:
+        artifact = ResolvedArtifact(
+            "artifact:report-1",
+            bytearray(self.payload),  # type: ignore[arg-type]
+            "application/json",
+            "generation-1",
+        )
+        with self.assertRaisesRegex(ArtifactResolutionError, "immutable_bytes"):
+            verify_resolved_artifact(FixedResolver(artifact), self.binding())
+
+    def test_verify_rejects_mutable_storage_alias_from_host_resolver(self) -> None:
+        artifact = ResolvedArtifact(
+            "artifact:report-1", self.payload, "application/json", "latest"
+        )
+        with self.assertRaisesRegex(ArtifactResolutionError, "invalid_binding"):
+            verify_resolved_artifact(FixedResolver(artifact), self.binding())
+
+    def test_verify_rejects_invalid_media_type_from_host_resolver(self) -> None:
+        artifact = ResolvedArtifact(
+            "artifact:report-1", self.payload, "not-a-media-type", "generation-1"
+        )
+        with self.assertRaisesRegex(ArtifactResolutionError, "invalid_binding"):
+            verify_resolved_artifact(FixedResolver(artifact), self.binding())
 
     def test_ref_cannot_be_overwritten(self) -> None:
         with self.assertRaisesRegex(ArtifactResolutionError, "already_registered"):
