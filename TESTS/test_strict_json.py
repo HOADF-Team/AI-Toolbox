@@ -29,6 +29,15 @@ class StrictJSONTests(unittest.TestCase):
                 with self.assertRaisesRegex(StrictJSONError, "non_standard_json_constant"):
                     loads_strict('{"value":' + value + '}')
 
+    def test_float_overflow_is_rejected(self) -> None:
+        for value in ("1e999", "-1e999", "1.0e9999"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(StrictJSONError, "non_finite_json_number"):
+                    loads_strict('{"value":' + value + '}')
+
+    def test_large_finite_float_is_accepted(self) -> None:
+        self.assertEqual(loads_strict('{"value":1e300}'), {"value": 1e300})
+
     def test_invalid_json_is_normalized(self) -> None:
         with self.assertRaisesRegex(StrictJSONError, "invalid_json"):
             loads_strict('{"unterminated":')
