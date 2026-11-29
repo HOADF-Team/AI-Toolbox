@@ -617,7 +617,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         key_a = {"key_id": "key-a", "status": "active", "public_key_sha256": "a" * 64}
         key_b = {"key_id": "key-b", "status": "active", "public_key_sha256": "b" * 64}
         changed_b = {**key_b, "allowed_producers": ["attacker"]}
-        retired_a = {**key_a, "status": "retired", "retired_at": "2026-06-02T12:00:00Z"}
+        retired_a = {**key_a, "status": "retired", "retired_at": "2026-06-03T12:00:00Z"}
         first = {"registry_version": "1.0", "keys": [key_a]}
         second = {"registry_version": "1.0", "keys": [key_a, key_b]}
         third = {"registry_version": "1.0", "keys": [retired_a, changed_b]}
@@ -633,7 +633,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         key_a = {"key_id": "key-a", "status": "active", "public_key_sha256": "a" * 64}
         key_b = {"key_id": "key-b", "status": "active", "public_key_sha256": "b" * 64}
         changed_b = {**key_b, "public_key_sha256": "c" * 64}
-        retired_a = {**key_a, "status": "retired", "retired_at": "2026-06-02T12:00:00Z"}
+        retired_a = {**key_a, "status": "retired", "retired_at": "2026-06-03T12:00:00Z"}
         first = {"registry_version": "1.0", "keys": [key_a]}
         second = {"registry_version": "1.0", "keys": [key_a, key_b]}
         third = {"registry_version": "1.0", "keys": [retired_a, changed_b]}
