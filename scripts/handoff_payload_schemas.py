@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from strict_json import loads_strict
+
 _TYPES = {"object", "array", "string", "boolean", "integer", "number", "null"}
 _ARTIFACT_TOKEN = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
 _SCHEMA_KEYS = {"type", "enum", "items", "properties", "required"}
@@ -206,4 +208,7 @@ def validate_stage_payloads(
 
 
 def load_json(path: Path) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8"))
+    value = loads_strict(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError(f"{path} must contain a JSON object")
+    return value
