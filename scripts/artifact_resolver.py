@@ -62,14 +62,22 @@ def verify_resolved_artifact(
     resolved = resolver.resolve(str(expected["ref"]))
     if not isinstance(resolved, ResolvedArtifact):
         raise ArtifactResolutionError("resolver_returned_invalid_result")
+    # A frozen dataclass does not freeze a mutable object stored in one of its
+    # fields. Require exact bytes before hashing or exposing the payload.
+    if type(resolved.data) is not bytes:
+        raise ArtifactResolutionError("resolver_payload_must_be_immutable_bytes")
 
-    actual = resolved.content_binding()
-    # storage_version is optional in the profile. The resolver must still
-    # provide an immutable version, but compare it only when the caller bound it.
+    try:
+        actual = validate_content_binding(resolved.content_binding())
+    except ArtifactContentBindingError as exc:
+        raise ArtifactResolutionError(f"resolver_returned_invalid_binding:{exc}") from exc
+
     fields = ("ref", "sha256", "size_bytes", "media_type")
     for field in fields:
         if actual[field] != expected[field]:
             raise ArtifactResolutionError(f"content_binding_mismatch:{field}")
+    # The resolver must always identify an immutable version, even when the
+    # negotiated binding profile does not include that optional field.
     if "storage_version" in expected and (
         actual["storage_version"] != expected["storage_version"]
     ):
@@ -112,7 +120,7 @@ class InMemoryArtifactResolver:
         self._check_ref(ref)
         if ref in self._objects:
             raise ArtifactResolutionError("immutable_ref_already_registered")
-        if not isinstance(data, bytes):
+        if type(data) is not bytes:
             raise ArtifactResolutionError("artifact_payload_must_be_bytes")
         if len(data) > self._max_size_bytes:
             raise ArtifactResolutionError("artifact_size_limit_exceeded")
