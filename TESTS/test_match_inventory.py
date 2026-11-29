@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from typing import Any
 
-from match_inventory import match_catalog
+from match_inventory import load_json, match_catalog
 
 
 class MatchInventoryTests(unittest.TestCase):
@@ -30,6 +31,13 @@ class MatchInventoryTests(unittest.TestCase):
             "python_modules": {"playwright": {"available": False}, "pip_audit": {"available": True}},
             "node_packages": {"playwright": {"available": True}},
         }
+
+    def test_json_loader_rejects_duplicate_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "inventory.json"
+            path.write_text('{"scope":"local","scope":"remote"}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate_json_object_key"):
+                load_json(path)
 
     def test_matches_detected_tool(self) -> None:
         result = match_catalog(self.catalog, self.report)
