@@ -5,9 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from pathlib import Path
 
 from strict_json import StrictJSONError, loads_strict
-from pathlib import Path
 
 
 SKILL_ROW = re.compile(r"^\|\s*`([^ `][^ `]*)`\s*\|")
