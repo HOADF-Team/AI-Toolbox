@@ -19,11 +19,12 @@ _VERIFICATION_STATES = {"unverified", "structurally_validated", "independently_v
 def _is_timestamp(value: Any) -> bool:
     if not isinstance(value, str) or not value:
         return False
+    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
     try:
-        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(normalized)
     except ValueError:
         return False
-    return True
+    return parsed.tzinfo is not None and parsed.utcoffset() is not None
 
 
 def validate_provenance_envelope(envelope: Any) -> dict[str, Any]:
