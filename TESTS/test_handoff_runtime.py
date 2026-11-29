@@ -203,6 +203,24 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         self.assertIn("duplicate_stage_output_ref", report["stages"][1]["errors"])
         self.assertEqual(calls, ["crypto-security", "code-audit"])
 
+    def test_runtime_rejects_duplicate_artifact_id_before_next_stage(self) -> None:
+        adapter, calls = self.adapter_for()
+        first_artifact_id: str | None = None
+
+        def duplicate(envelope: dict[str, Any]) -> dict[str, Any]:
+            nonlocal first_artifact_id
+            result = adapter(envelope)
+            if envelope["stage"]["id"] == "crypto-security":
+                first_artifact_id = result["artifact_provenance"]["artifact_id"]
+            elif envelope["stage"]["id"] == "code-audit":
+                assert first_artifact_id is not None
+                result["artifact_provenance"]["artifact_id"] = first_artifact_id
+            return result
+
+        report = execute_with_adapter(self.contract, self.plan(), duplicate)
+        self.assertIn("duplicate_stage_artifact_id", report["stages"][1]["errors"])
+        self.assertEqual(calls, ["crypto-security", "code-audit"])
+
     def test_artifact_provenance_cannot_claim_different_output_ref(self) -> None:
         adapter, _ = self.adapter_for()
         def mismatched(envelope: dict[str, Any]) -> dict[str, Any]:
