@@ -601,7 +601,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
     def test_strict_snapshot_transition_accepts_unrelated_unchanged_keys(self) -> None:
         key_a = {"key_id": "key-a", "status": "active", "public_key_sha256": "a" * 64}
         key_b = {"key_id": "key-b", "status": "active", "public_key_sha256": "b" * 64}
-        retired_a = {**key_a, "status": "retired", "retired_at": "2026-06-02T12:00:00Z"}
+        retired_a = {**key_a, "status": "retired", "retired_at": "2026-06-03T12:00:00Z"}
         first = {"registry_version": "1.0", "keys": [key_a]}
         second = {"registry_version": "1.0", "keys": [key_a, key_b]}
         third = {"registry_version": "1.0", "keys": [retired_a, key_b]}
