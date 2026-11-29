@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -296,6 +297,10 @@ class RuntimeArchiveEndToEndTests(unittest.TestCase):
         shutil.copyfile(tsa.tsa_cert, host_tsa_chain)
         shutil.copyfile(tsa.historical_crl, host_historical_crl)
         shutil.copyfile(current_tsa_crl, host_current_crl)
+        spki = subprocess.run(
+            ["openssl", "pkey", "-pubin", "-in", str(host_anchor_public), "-outform", "DER"],
+            check=True, capture_output=True, timeout=15,
+        ).stdout
         host_trust = {
             "history_anchor_public_key": host_anchor_public,
             "history_anchor_key_id": anchor_key_id,
@@ -305,6 +310,11 @@ class RuntimeArchiveEndToEndTests(unittest.TestCase):
             "current_tsa_crl_file": host_current_crl,
             "require_trusted_timestamps": True,
             "require_tsa_revocation": True,
+            "registry_sha256": hashlib.sha256(
+                (transferred_archive / "trust" / "registry.json").read_bytes()
+            ).hexdigest(),
+            "timestamp_ca_sha256": hashlib.sha256(host_tsa_ca.read_bytes()).hexdigest(),
+            "history_anchor_public_key_spki_sha256": hashlib.sha256(spki).hexdigest(),
         }
         self.temp.cleanup()
         return transferred_archive, host_anchor_public, host_tsa_ca, {
@@ -327,6 +337,35 @@ class RuntimeArchiveEndToEndTests(unittest.TestCase):
         self.assertTrue(anchor_public.is_file())
         self.assertTrue(tsa_ca.is_file())
         self.assertEqual(report["tsa_revocation_policy"], "historical_and_current_crl_verified")
+
+    def test_version_2_rejects_each_substituted_trust_source(self) -> None:
+        archive, _, _, context = self._run_and_export()
+        policy = dict(context["trust_policy"])
+        for field in (
+            "registry_sha256",
+            "timestamp_ca_sha256",
+            "history_anchor_public_key_spki_sha256",
+        ):
+            substituted = dict(policy)
+            substituted[field] = "0" * 64
+            with self.subTest(field=field), self.assertRaisesRegex(
+                ValueError, f"trust_pin_mismatch:{field}"
+            ):
+                verify_runtime_archive_cryptographically(archive, substituted)
+
+    def test_version_2_requires_all_host_trust_pins(self) -> None:
+        archive, _, _, context = self._run_and_export()
+        for field in (
+            "registry_sha256",
+            "timestamp_ca_sha256",
+            "history_anchor_public_key_spki_sha256",
+        ):
+            policy = dict(context["trust_policy"])
+            policy.pop(field)
+            with self.subTest(field=field), self.assertRaisesRegex(
+                ValueError, f"strict_trust_pin_required:{field}"
+            ):
+                verify_runtime_archive_cryptographically(archive, policy)
 
     def test_version_2_policy_cannot_be_downgraded_by_host_flags(self) -> None:
         archive, _, _, context = self._run_and_export()
