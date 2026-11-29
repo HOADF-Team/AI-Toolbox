@@ -6,9 +6,9 @@ import argparse
 import json
 import os
 import re
+from pathlib import Path
 
 from strict_json import StrictJSONError, loads_strict
-from pathlib import Path
 
 ALLOWED_STATUSES = {
     "discovered", "reviewed", "tested", "ready", "blocked", "deprecated"
