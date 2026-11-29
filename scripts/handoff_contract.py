@@ -90,7 +90,7 @@ def validate_handoff_chain(
         unique_output = valid_output and output_ref not in seen_output_refs
         check(f"{stage_id}.output_ref_unique", unique_output,
               "output_ref must not reuse the root input or an earlier stage output")
-        if valid_output:
+        if valid_output and isinstance(output_ref, str):
             seen_output_refs.add(output_ref)
             previous_ref = output_ref
         indexed[stage_id] = artifact
