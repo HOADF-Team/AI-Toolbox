@@ -8,10 +8,11 @@ from pathlib import Path
 from typing import Any
 
 from handoff_contract import validate_handoff_chain
+from strict_json import loads_strict
 
 
 def read_object(path: Path) -> dict[str, Any]:
-    value = json.loads(path.read_text(encoding="utf-8"))
+    value = loads_strict(path.read_text(encoding="utf-8"))
     if not isinstance(value, dict):
         raise ValueError(f"{path} must contain a JSON object")
     return value
