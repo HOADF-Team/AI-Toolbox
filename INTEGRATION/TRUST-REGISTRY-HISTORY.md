@@ -70,8 +70,7 @@ The audit-only `verify_archived_bundle(..., require_history=True)` option requir
 This is still not an authorization path for live workflow stages. The host must authenticate the checkpoint and retain the relevant registry snapshots; a valid hash chain alone does not establish that the lifecycle action was authorized.
 
 
-Strict archival verification also requires the retained registry snapshots referenced by the key-add and key-retirement/rotation events. Pass them as a mapping from each canonical `registry_sha256` to the corresponding parsed registry snapshot using `registry_snapshots=...`. The verifier recalculates each snapshot digest, checks that the key's public-key fingerprint is unchanged, and confirms the snapshot status and `retired_at` agree with the lifecycle event. Missing or altered snapshots block strict archival verification.
-
+Strict archival verification also requires the retained registry snapshots referenced by every lifecycle event. Pass them as a mapping from each canonical `registry_sha256` to the corresponding parsed registry snapshot using `registry_snapshots=...`. The verifier recalculates every snapshot digest and validates the exact transition across the complete registry state. The first snapshot must contain only the key registered by the first event. A later addition may add exactly one active key; retirement and revocation may change only the named key's documented lifecycle fields; rotation may retire the named key and add exactly one active replacement. Every unrelated key entry and all non-key registry metadata must remain unchanged. Key deletion, fingerprint or policy-field drift, timestamp drift, extra entries, and unreferenced snapshot material are rejected. Revocation requires `revocation_reason` to match the event's `reason`. Missing or altered snapshots block strict archival verification.
 
 ## Signed external checkpoint anchors
 
