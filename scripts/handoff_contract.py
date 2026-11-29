@@ -73,6 +73,9 @@ def validate_handoff_chain(
           f"expected={expected_ids}; actual={actual_ids}")
 
     previous_ref = contract.get("root_input_ref", "root")
+    seen_output_refs: set[str] = set()
+    if isinstance(previous_ref, str) and previous_ref:
+        seen_output_refs.add(previous_ref)
     indexed: dict[str, dict[str, Any]] = {}
     for index, stage_spec in enumerate(stages):
         stage_id = stage_spec.get("id", f"stage-{index}")
@@ -84,7 +87,11 @@ def validate_handoff_chain(
         valid_output = isinstance(output_ref, str) and bool(output_ref.strip())
         check(f"{stage_id}.output_ref", valid_output,
               "output_ref must be a non-empty artifact identifier")
-        if valid_output:
+        unique_output = valid_output and output_ref not in seen_output_refs
+        check(f"{stage_id}.output_ref_unique", unique_output,
+              "output_ref must not reuse the root input or an earlier stage output")
+        if valid_output and isinstance(output_ref, str):
+            seen_output_refs.add(output_ref)
             previous_ref = output_ref
         indexed[stage_id] = artifact
 

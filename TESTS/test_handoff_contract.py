@@ -53,6 +53,19 @@ class GenericHandoffContractTests(unittest.TestCase):
         bad[0], bad[1] = bad[1], bad[0]
         self.assertIn("stage_sequence", self.report(bad)["errors"])
 
+    def test_duplicate_stage_output_reference_fails(self) -> None:
+        bad = copy.deepcopy(self.artifacts)
+        bad[1]["output_ref"] = bad[0]["output_ref"]
+        bad[2]["input_ref"] = bad[1]["output_ref"]
+        report = self.report(bad)
+        self.assertIn("code-audit.output_ref_unique", report["errors"])
+
+    def test_stage_output_cannot_reuse_root_input_reference(self) -> None:
+        bad = copy.deepcopy(self.artifacts)
+        bad[0]["output_ref"] = self.contract.get("root_input_ref", "root")
+        bad[1]["input_ref"] = bad[0]["output_ref"]
+        self.assertIn("crypto-security.output_ref_unique", self.report(bad)["errors"])
+
     def test_broken_handoff_reference_fails(self) -> None:
         bad = copy.deepcopy(self.artifacts)
         bad[2]["input_ref"] = "disconnected"
