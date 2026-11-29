@@ -130,7 +130,7 @@ def verify_registry_history_snapshots(
                 raise RegistryHistoryError("history_key_revocation_snapshot_not_revoked")
             if current.get("public_key_sha256") != previous.get("public_key_sha256"):
                 raise RegistryHistoryError("history_key_fingerprint_changed")
-            if "revoked_at" in current and current["revoked_at"] != event["effective_at"]:
+            if current.get("revoked_at") != event["effective_at"]:
                 raise RegistryHistoryError("history_key_revocation_snapshot_time_mismatch")
         elif action == "key_rotated":
             replacement_id = event["replacement_key_id"]
