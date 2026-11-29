@@ -30,6 +30,8 @@ def _validate_event(event: Any) -> dict[str, Any]:
         raise RegistryHistoryError("history_event_must_be_object")
     required = {"event_id", "action", "key_id", "effective_at", "registry_sha256"}
     action = event.get("action")
+    if not isinstance(action, str):
+        raise RegistryHistoryError("invalid_history_action")
     action_fields = {
         "key_added": required,
         "key_retired": required,
