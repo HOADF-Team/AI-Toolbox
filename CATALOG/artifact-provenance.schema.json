@@ -1,18 +1,69 @@
 {
-  "envelope_version": "1.0",
-  "description": "Standard envelope for Skill/runtime artifacts. Structural contract only; values and references remain caller-supplied.",
-  "required": ["artifact_id", "artifact_type", "producer", "source", "created_at", "inputs", "payload", "evidence", "verification"],
-  "fields": {
+  "schema_id": "artifact-provenance",
+  "supported_envelope_versions": ["1.0", "2.0"],
+  "description": "Versioned provenance envelope. v1 preserves reference-only inputs; opt-in v2 requires content bindings. Structural validation does not resolve references or prove delivered bytes.",
+  "versions": {
+    "1.0": {
+      "required": ["artifact_id", "artifact_type", "producer", "source", "created_at", "inputs", "payload", "evidence", "verification"],
+      "fields": {
+        "inputs": [{"ref": "Input artifact/reference ID", "artifact_type": "Input type"}],
+        "payload_sha256": "Optional SHA-256 of canonical payload bytes"
+      },
+      "security_notes": [
+        "Input and evidence references are caller-supplied and are not fetched or verified.",
+        "A structurally_validated status is not independent verification."
+      ]
+    },
+    "2.0": {
+      "required": ["artifact_id", "artifact_type", "producer", "source", "created_at", "inputs", "payload", "evidence", "verification", "content_binding_version"],
+      "content_binding_version": "1",
+      "input_fields": {
+        "ref": "Must equal content_binding.ref",
+        "artifact_type": "Input artifact type",
+        "content_binding": {
+          "required": ["ref", "sha256", "size_bytes", "media_type"],
+          "optional": ["storage_version"],
+          "sha256": "64 lowercase hexadecimal SHA-256 characters calculated over exact artifact bytes",
+          "size_bytes": "Non-negative integer byte length; booleans are not integers for this contract",
+          "media_type": "Lowercase type/subtype media type",
+          "storage_version": "Optional immutable storage generation; mutable latest aliases are forbidden"
+        }
+      },
+      "payload_output_binding_fields": {
+        "required": ["output_ref", "output_sha256", "output_size_bytes", "output_media_type"],
+        "optional": ["output_storage_version"],
+        "description": "These fields are part of the signed provenance payload and bind the produced output reference to its byte digest, exact size, media type, and optional immutable storage generation."
+      },
+      "security_notes": [
+        "Every v2 input must carry a content_binding; every output must carry the required output binding fields.",
+        "The validator checks structure only. The host resolver must compute digest and size from exact immutable bytes and deliver those same bytes downstream.",
+        "A signature protects the declared binding fields but does not prove semantic correctness or host integrity."
+      ]
+    }
+  },
+  "common_fields": {
     "artifact_id": "Stable artifact identifier",
     "artifact_type": "Namespaced artifact type",
-    "producer": {"kind": ["skill", "runtime", "tool", "human", "system"], "id": "Producer identifier", "version": "Producer/Skill version", "revision": "Full 40-character Git commit SHA"},
-    "source": {"repository": "Canonical source repository", "revision": "Full 40-character Git commit SHA"},
+    "producer": {
+      "kind": ["skill", "runtime", "tool", "human", "system"],
+      "id": "Producer identifier",
+      "version": "Producer/Skill version",
+      "revision": "Full 40-character Git commit SHA"
+    },
+    "source": {
+      "repository": "Canonical source repository",
+      "revision": "Full 40-character Git commit SHA"
+    },
     "created_at": "ISO 8601 timestamp with timezone",
-    "inputs": [{"ref": "Input artifact/reference ID", "artifact_type": "Input type"}],
     "payload": "Object containing artifact data",
     "evidence": ["Evidence reference; not proof by itself"],
-    "verification": {"status": ["unverified", "structurally_validated", "independently_verified"], "method": "How the result was checked", "checked_at": "ISO 8601 timestamp with timezone", "limitations": ["Known verification limitations"], "verifier": "Required when status is independently_verified"},
-    "payload_sha256": "Optional SHA-256 of canonical payload bytes"
+    "verification": {
+      "status": ["unverified", "structurally_validated", "independently_verified"],
+      "method": "How the result was checked",
+      "checked_at": "ISO 8601 timestamp with timezone",
+      "limitations": ["Known verification limitations"],
+      "verifier": "Required when status is independently_verified"
+    }
   },
   "security_notes": [
     "Never put secrets or raw credentials in envelopes, payloads, logs, or evidence references.",
