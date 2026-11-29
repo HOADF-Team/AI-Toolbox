@@ -508,18 +508,26 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "public_key_sha256": "1" * 64,
             }],
         }
-        event = {
-            "event_id": "retire-old", "action": "key_retired", "key_id": "old-key",
-            "effective_at": "2026-06-02T12:00:00Z",
+        added_event = {
+            "event_id": "add-old", "action": "key_added", "key_id": "old-key",
+            "effective_at": "2026-06-01T12:00:00Z",
             "registry_sha256": registry_snapshot_sha256(active),
         }
-        record = build_history_record(event, 1)
+        retirement_event = {
+            "event_id": "retire-old", "action": "key_retired", "key_id": "old-key",
+            "effective_at": "2026-06-02T12:00:00Z",
+            # The digest is valid, but the post-retirement snapshot still says active.
+            "registry_sha256": registry_snapshot_sha256(active),
+        }
+        first = build_history_record(added_event, 1)
+        second = build_history_record(retirement_event, 2, first["event_sha256"])
+        records = [first, second]
         with self.assertRaisesRegex(
-            RegistryHistoryError, "history_key_retirement_without_active_snapshot"
+            RegistryHistoryError, "history_key_retirement_snapshot_not_retired"
         ):
             verify_registry_history(
-                [record], build_history_checkpoint([record]),
-                {event["registry_sha256"]: active},
+                records, build_history_checkpoint(records),
+                {added_event["registry_sha256"]: active},
             )
 
     def test_strict_history_rejects_inconsistent_rotation_snapshot(self) -> None:
@@ -539,7 +547,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     "public_key_sha256": "1" * 64,
                 },
                 {
-                    "key_id": "new-key", "status": "pending",
+                    "key_id": "new-key", "status": "revoked",
                     "public_key_sha256": "2" * 64,
                 },
             ],
