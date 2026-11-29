@@ -13,9 +13,8 @@ CONTENT_BINDING_VERSION = "1"
 _REQUIRED_FIELDS = {"ref", "sha256", "size_bytes", "media_type"}
 _OPTIONAL_FIELDS = {"storage_version"}
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
-_MIME_TYPE = re.compile(
-    r"^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$"
-)
+_MIME_TOKEN = r"[a-z0-9!#$%&'*+.^_`|~-]+"
+_MIME_TYPE = re.compile(rf"^{_MIME_TOKEN}/{_MIME_TOKEN}$")
 
 
 class ArtifactContentBindingError(ValueError):
@@ -49,7 +48,7 @@ def validate_content_binding(
         )
 
     ref = binding["ref"]
-    if not isinstance(ref, str) or not ref.strip():
+    if not isinstance(ref, str) or not ref or ref != ref.strip():
         raise ArtifactContentBindingError("content_binding_invalid_ref")
 
     digest = binding["sha256"]
@@ -66,7 +65,11 @@ def validate_content_binding(
 
     if "storage_version" in binding:
         storage_version = binding["storage_version"]
-        if not isinstance(storage_version, str) or not storage_version.strip():
+        if (
+            not isinstance(storage_version, str)
+            or not storage_version
+            or storage_version != storage_version.strip()
+        ):
             raise ArtifactContentBindingError("content_binding_invalid_storage_version")
         if storage_version.casefold() == "latest":
             raise ArtifactContentBindingError("content_binding_mutable_storage_version")
