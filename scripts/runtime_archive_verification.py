@@ -329,6 +329,14 @@ def verify_runtime_archive_cryptographically(
             raise RuntimeArchiveVerificationError(f"stage_provenance_invalid:{stage_id}")
         if result.get("stage") != stage_id or result.get("skill_id") != stage_spec.get("skill_id", stage_id):
             raise RuntimeArchiveVerificationError(f"stage_identity_mismatch:{stage_id}")
+        provenance_inputs = envelope.get("inputs")
+        if (
+            not isinstance(provenance_inputs, list)
+            or not provenance_inputs
+            or not isinstance(provenance_inputs[0], dict)
+            or provenance_inputs[0].get("ref") != result.get("input_ref")
+        ):
+            raise RuntimeArchiveVerificationError(f"stage_provenance_input_ref_mismatch:{stage_id}")
         context = bundle.get("statement", {}).get("execution_context")
         expected_context = {
             "run_id": metadata["run_id"],
