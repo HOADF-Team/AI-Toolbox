@@ -5,6 +5,7 @@ Rejects ambiguous object members and non-standard numeric constants.
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 
@@ -25,10 +26,22 @@ def _reject_constant(value: str) -> None:
     raise StrictJSONError("non_standard_json_constant")
 
 
+def _finite_float(value: str) -> float:
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise StrictJSONError("non_finite_json_number")
+    return parsed
+
+
 def loads_strict(value: str) -> Any:
-    """Decode RFC 8259 JSON, rejecting duplicate keys at every nesting level."""
+    """Decode RFC 8259 JSON, rejecting duplicate keys and non-finite numbers."""
     try:
-        return json.loads(value, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+        return json.loads(
+            value,
+            object_pairs_hook=_unique_object,
+            parse_constant=_reject_constant,
+            parse_float=_finite_float,
+        )
     except StrictJSONError:
         raise
     except (json.JSONDecodeError, TypeError) as exc:
