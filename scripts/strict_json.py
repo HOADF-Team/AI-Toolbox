@@ -47,7 +47,8 @@ def loads_strict(value: str) -> Any:
             value,
             object_pairs_hook=_unique_object,
             parse_constant=_reject_constant,
-            parse_float=_finite_float,\n            parse_int=_parse_integer,
+            parse_float=_finite_float,
+            parse_int=_parse_integer,
         )
     except StrictJSONError:
         raise
