@@ -30,6 +30,9 @@ def _finite_float(value: str) -> float:
     parsed = float(value)
     if not math.isfinite(parsed):
         raise StrictJSONError("non_finite_json_number")
+    mantissa = value.lower().split("e", 1)[0]
+    if parsed == 0.0 and any(digit in "123456789" for digit in mantissa):
+        raise StrictJSONError("underflow_json_number")
     return parsed
 
 
