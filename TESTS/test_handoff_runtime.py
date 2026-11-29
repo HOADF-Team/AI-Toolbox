@@ -138,7 +138,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         values = [dict(x) for x in self.source_artifacts]
         scope = {"target_ref": "vps://prod-1", "operation": "read-only-diagnostics", "resource": "journal"}
         values[0]["actions_taken"] = [{"stage_id": "crypto-security", "action": "remote_access", "approval_id": "forged", "scope": scope}]
-        approval = {"stage_id": "crypto-security", "action": "remote_access", "approval_id": "approved-1", "scope": scope, "expires_at": "2026-11-28T23:59:59Z"}
+        approval = {"stage_id": "crypto-security", "action": "remote_access", "approval_id": "approved-1", "scope": scope, "expires_at": "2099-12-31T23:59:59Z"}
         approvals = {"crypto-security": {"remote_access": approval}}
         adapter, _ = self.adapter_for(values)
         report = execute_with_adapter(self.contract, self.plan(approvals), adapter, approvals)
@@ -491,7 +491,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             {"action": "remote_access", "approval_id": "approved-remote"}
         ]
         scope = {"target_ref": "vps://prod-1", "operation": "read-only-diagnostics"}
-        approval = {"stage_id": "code-audit", "action": "remote_access", "approval_id": "approved-remote", "scope": scope, "expires_at": "2026-11-28T23:59:59Z"}
+        approval = {"stage_id": "code-audit", "action": "remote_access", "approval_id": "approved-remote", "scope": scope, "expires_at": "2099-12-31T23:59:59Z"}
         approvals = {"code-audit": {"remote_access": approval}}
         plan = build_workflow_plan(contract, self.skill_map, self.make_root(), "task", "ref", SKILLS_REVISION, approvals)
         adapter, calls = self.adapter_for(values)
@@ -504,7 +504,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
 
 
 
-    def _approval(self, expires_at: str = "2026-11-28T23:59:59Z") -> dict[str, Any]:
+    def _approval(self, expires_at: str = "2099-12-31T23:59:59Z") -> dict[str, Any]:
         return {
             "stage_id": "crypto-security",
             "action": "remote_access",
