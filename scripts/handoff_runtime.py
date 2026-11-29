@@ -262,7 +262,9 @@ def _validate_stage_result(
                 errors.append("artifact_provenance_input_ref_mismatch")
             expected_input_binding = envelope.get("input_content_binding")
             if expected_input_binding is not None and (
-                artifact_provenance.get("envelope_version") != "2.0"
+                not isinstance(inputs, list) or len(inputs) != 1
+                or not isinstance(inputs[0], dict)
+                or artifact_provenance.get("envelope_version") != "2.0"
                 or inputs[0].get("content_binding") != expected_input_binding
             ):
                 errors.append("artifact_provenance_input_content_binding_mismatch")
