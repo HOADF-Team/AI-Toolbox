@@ -273,7 +273,8 @@ def verify_runtime_archive_cryptographically(
         key_parts = Path(key_path)
         if (
             not key_path or chr(92) in key_path or key_parts.is_absolute()
-            or key_parts.as_posix() != key_path or ":" in key_parts.parts[0]
+            or not key_parts.parts or key_parts.as_posix() != key_path
+            or ":" in key_parts.parts[0]
             or any(part in {"", ".", ".."} for part in key_parts.parts)
         ):
             raise RuntimeArchiveVerificationError("trust_registry_key_reference_invalid")
@@ -360,6 +361,7 @@ def verify_runtime_archive_cryptographically(
         evidence_entries = bundle.get("statement", {}).get("evidence")
         if not isinstance(evidence_entries, list) or not evidence_entries:
             raise RuntimeArchiveVerificationError(f"stage_evidence_manifest_invalid:{stage_id}")
+        seen_evidence_paths: set[str] = set()
         for evidence_entry in evidence_entries:
             evidence_name = evidence_entry.get("path") if isinstance(evidence_entry, dict) else None
             if not isinstance(evidence_name, str) or not evidence_name or chr(92) in evidence_name:
@@ -367,11 +369,15 @@ def verify_runtime_archive_cryptographically(
             evidence_parts = Path(evidence_name).parts
             evidence_path = Path(evidence_name)
             if (
-                evidence_path.is_absolute() or evidence_path.as_posix() != evidence_name
+                evidence_path.is_absolute() or not evidence_path.parts
+                or evidence_path.as_posix() != evidence_name
                 or ":" in evidence_path.parts[0]
                 or any(part in {"", ".", ".."} for part in evidence_parts)
             ):
                 raise RuntimeArchiveVerificationError(f"stage_evidence_reference_invalid:{stage_id}")
+            if evidence_name in seen_evidence_paths:
+                raise RuntimeArchiveVerificationError(f"stage_evidence_reference_duplicate:{stage_id}")
+            seen_evidence_paths.add(evidence_name)
             expected_archive_paths.add(
                 f"workflow/stages/{stage_id}/evidence/{Path(*evidence_parts).as_posix()}"
             )
