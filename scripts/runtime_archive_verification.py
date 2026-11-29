@@ -270,8 +270,11 @@ def verify_runtime_archive_cryptographically(
         if not isinstance(entry, dict) or not isinstance(entry.get("public_key_file"), str):
             raise RuntimeArchiveVerificationError("trust_registry_key_reference_invalid")
         key_path = entry["public_key_file"]
-        if not key_path or chr(92) in key_path or Path(key_path).is_absolute() or any(
-            part in {"", ".", ".."} for part in Path(key_path).parts
+        key_parts = Path(key_path)
+        if (
+            not key_path or chr(92) in key_path or key_parts.is_absolute()
+            or key_parts.as_posix() != key_path or ":" in key_parts.parts[0]
+            or any(part in {"", ".", ".."} for part in key_parts.parts)
         ):
             raise RuntimeArchiveVerificationError("trust_registry_key_reference_invalid")
         expected_archive_paths.add(f"trust/keys/{key_path}")
@@ -362,8 +365,11 @@ def verify_runtime_archive_cryptographically(
             if not isinstance(evidence_name, str) or not evidence_name or chr(92) in evidence_name:
                 raise RuntimeArchiveVerificationError(f"stage_evidence_reference_invalid:{stage_id}")
             evidence_parts = Path(evidence_name).parts
-            if Path(evidence_name).is_absolute() or any(
-                part in {"", ".", ".."} for part in evidence_parts
+            evidence_path = Path(evidence_name)
+            if (
+                evidence_path.is_absolute() or evidence_path.as_posix() != evidence_name
+                or ":" in evidence_path.parts[0]
+                or any(part in {"", ".", ".."} for part in evidence_parts)
             ):
                 raise RuntimeArchiveVerificationError(f"stage_evidence_reference_invalid:{stage_id}")
             expected_archive_paths.add(
