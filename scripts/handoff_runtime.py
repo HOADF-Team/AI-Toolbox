@@ -382,6 +382,8 @@ def execute_with_adapter(
     granted = approvals if approvals is not None else {}
     artifacts: list[dict[str, Any]] = []
     stage_reports: list[dict[str, Any]] = []
+    root_input_ref = contract.get("root_input_ref", "root")
+    seen_output_refs = {root_input_ref} if isinstance(root_input_ref, str) and root_input_ref else set()
     stopped_reason: str | None = None
 
     if not contract_stages:
@@ -461,6 +463,10 @@ def execute_with_adapter(
             stopped_reason = f"invalid_adapter_response:{envelope['stage']['id']}"
             break
         errors = _validate_stage_result(result, envelope, stage_approvals, integrity_policy)
+        output_ref = result.get("output_ref")
+        if isinstance(output_ref, str) and output_ref.strip():
+            if output_ref in seen_output_refs:
+                errors.append("duplicate_stage_output_ref")
         if errors:
             stopped_reason = f"invalid_stage_result:{envelope['stage']['id']}"
             stage_reports.append({"stage": envelope["stage"]["id"], "status": "invalid", "errors": errors})
@@ -470,6 +476,7 @@ def execute_with_adapter(
             "status": result["status"], "output_ref": result["output_ref"],
         })
         artifacts.append(result)
+        seen_output_refs.add(result["output_ref"])
         if result["status"] != "completed":
             stopped_reason = f"stage_{result['status']}:{result['stage']}"
             break
