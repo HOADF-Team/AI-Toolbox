@@ -649,30 +649,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario:", "handoff:"))
         root_data = b'{"task":"root"}'
         root = resolver.put("scenario:demo", root_data, media_type="application/json", storage_version="root-v1")
-        base_adapter, calls = self.adapter_for()
-
-        def v2_adapter(envelope: dict[str, Any]) -> dict[str, Any]:
-            self.assertEqual(envelope["input_artifact_bytes"], root_data if not calls else calls[-1][1])
-            result = base_adapter(envelope)
-            output_data = json.dumps(result, sort_keys=True).encode("utf-8")
-            output_ref = result["output_ref"]
-            stored = resolver.put(output_ref, output_data, media_type="application/json",
-                                  storage_version=f"{envelope['stage']['id']}-v1")
-            provenance = result["artifact_provenance"]
-            provenance["envelope_version"] = "2.0"
-            provenance["content_binding_version"] = "1"
-            provenance["inputs"][0]["content_binding"] = dict(envelope["input_content_binding"])
-            payload = provenance["payload"]
-            payload.update({
-                "output_sha256": hashlib.sha256(output_data).hexdigest(),
-                "output_size_bytes": len(output_data),
-                "output_media_type": "application/json",
-                "output_storage_version": stored.storage_version,
-            })
-            payload["stage_result_sha256"] = stage_result_sha256(result)
-            calls[-1] = (calls[-1], output_data)
-            return result
-
+        base_adapter, _ = self.adapter_for()
         # Preserve adapter call tracking while recording each exact output byte sequence.
         observed: list[tuple[str, bytes]] = []
         original_adapter = base_adapter
