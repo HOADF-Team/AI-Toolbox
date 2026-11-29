@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "profile": "artifact-content-binding",
+  "profile_version": "1",
+  "status": "proposed-implementation",
+  "description": "Structural contract for host-computed artifact content bindings. This schema does not resolve references or establish immutability.",
+  "required": ["ref", "sha256", "size_bytes", "media_type"],
+  "optional": ["storage_version"],
+  "fields": {
+    "ref": "Non-empty opaque artifact reference; resolution and immutability are host responsibilities.",
+    "sha256": "Lowercase SHA-256 digest of the exact artifact bytes.",
+    "size_bytes": "Non-negative integer byte length of the exact artifact bytes; booleans are not integers.",
+    "media_type": "Lowercase MIME type including a non-empty type and subtype.",
+    "storage_version": "Optional non-empty immutable object generation/version supplied by the configured resolver when the backing store uses versioned objects."
+  },
+  "security_notes": [
+    "The host MUST compute sha256 and size_bytes from the exact bytes that it will deliver to the stage.",
+    "A caller-supplied digest or size is not evidence that the referenced object has those bytes.",
+    "A reference is not assumed immutable by this structural validator; the configured resolver policy must establish immutability.",
+    "Mutable aliases such as latest must be rejected by the resolver under the strict content-binding profile.",
+    "A valid binding proves byte identity only, not semantic correctness, truthfulness, safety, or producer identity.",
+    "This profile is separate from artifact-provenance envelope v1 and does not change v1 behavior."
+  ]
+}
