@@ -206,5 +206,16 @@ class TrustRegistryTests(unittest.TestCase):
             )
 
 
+    def test_duplicate_registry_object_key_is_rejected(self) -> None:
+        self.registry_path.write_text(
+            '{"registry_version":"1.0","registry_version":"1.0","keys":[]}',
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(
+            TrustRegistryError, "trust_registry_unavailable_or_invalid_json"
+        ):
+            self.resolve()
+
+
 if __name__ == "__main__":
     unittest.main()
