@@ -67,12 +67,14 @@ jobs:
           set -euo pipefail
           syft dir:"$GITHUB_WORKSPACE" -o cyclonedx-json="$RUNNER_TEMP/AI-Toolbox.sbom.cdx.json"
           python - "$RUNNER_TEMP/AI-Toolbox.sbom.cdx.json" <<'PY'
-          import json
           import sys
           from pathlib import Path
 
+          sys.path.insert(0, "scripts")
+          from strict_json import loads_strict
+
           path = Path(sys.argv[1])
-          document = json.loads(path.read_text(encoding="utf-8"))
+          document = loads_strict(path.read_text(encoding="utf-8"))
           components = document.get("components")
           assert isinstance(components, list) and components, "SBOM is empty or invalid"
           assert document.get("bomFormat") == "CycloneDX", "Unexpected SBOM format"
