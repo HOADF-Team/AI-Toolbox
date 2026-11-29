@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
+
+from strict_json import StrictJSONError, loads_strict
 from pathlib import Path
 
 
@@ -77,8 +79,8 @@ def validate(skills_root: Path, map_path: Path, tool_mapping_path: Path, catalog
         errors.append(f"No {SKILL_FILE} files found under {skills_root}")
 
     try:
-        tool_mapping = json.loads(tool_mapping_path.read_text(encoding="utf-8"))
-        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        tool_mapping = loads_strict(tool_mapping_path.read_text(encoding="utf-8"))
+        catalog = loads_strict(catalog_path.read_text(encoding="utf-8"))
         tool_skills = tool_mapping.get("skills", [])
         tool_skill_ids = [
             item["id"] for item in tool_skills
@@ -105,7 +107,7 @@ def validate(skills_root: Path, map_path: Path, tool_mapping_path: Path, catalog
             for tool_id in skill.get("recommended", []):
                 if tool_id not in catalog_ids:
                     errors.append(f"{skill.get('id')}: unknown recommended tool ID {tool_id}")
-    except (OSError, UnicodeError, json.JSONDecodeError, AttributeError, TypeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError, StrictJSONError, AttributeError, TypeError) as exc:
         errors.append(f"Cannot validate machine-readable Skill tool map: {exc}")
 
     return errors
