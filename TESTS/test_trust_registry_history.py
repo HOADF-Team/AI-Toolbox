@@ -86,7 +86,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             records, anchor, public_key = self._signed_anchor(Path(temp_dir))
             changed = copy.deepcopy(records)
-            changed[0]["event"]["reason"] = "tampered"
+            changed[0]["event"]["event_id"] = "tampered-event-id"
             with self.assertRaisesRegex(RegistryHistoryError, "history_event_hash_mismatch"):
                 verify_history_anchor(changed, anchor, public_key, "external-anchor-2026")
 
