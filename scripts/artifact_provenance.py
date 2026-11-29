@@ -1,13 +1,18 @@
 """Validation for versioned artifact provenance envelopes.
 
-This validates envelope structure and references only; it does not authenticate
-the producer, verify source checkouts, inspect payload semantics, or prove evidence.
+Structural validation does not resolve references, authenticate producers, or
+prove that the bytes described by a content binding were delivered downstream.
 """
 from __future__ import annotations
 
 import re
 from datetime import datetime
 from typing import Any
+
+from artifact_content_binding import (
+    ArtifactContentBindingError,
+    validate_content_binding,
+)
 
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -27,10 +32,8 @@ def _is_timestamp(value: Any) -> bool:
     return parsed.tzinfo is not None and parsed.utcoffset() is not None
 
 
-def validate_provenance_envelope(envelope: Any) -> dict[str, Any]:
+def _validate_v1(envelope: dict[str, Any]) -> dict[str, Any]:
     errors: list[str] = []
-    if not isinstance(envelope, dict):
-        return {"status": "failed", "errors": ["envelope_must_be_object"]}
     if envelope.get("envelope_version") != "1.0":
         errors.append("unsupported_envelope_version")
 
@@ -123,6 +126,88 @@ def validate_provenance_envelope(envelope: Any) -> dict[str, Any]:
             "Structural validation does not authenticate producer identity or prove Git revisions exist.",
             "Input and evidence references are caller-supplied and are not fetched or verified.",
             "Payload semantics, completeness, truthfulness, and secret safety are not established.",
-            "A structurally_validated status is not independent verification."
-        ]
+            "A structurally_validated status is not independent verification.",
+        ],
+    }
+
+
+def _validate_v2_content_bindings(envelope: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if envelope.get("content_binding_version") != "1":
+        errors.append("unsupported_content_binding_version")
+
+    inputs = envelope.get("inputs")
+    if isinstance(inputs, list):
+        for index, item in enumerate(inputs):
+            if not isinstance(item, dict):
+                continue
+            try:
+                binding = validate_content_binding(item.get("content_binding"))
+            except ArtifactContentBindingError as exc:
+                errors.append(f"inputs_{index}_invalid_content_binding:{exc}")
+                continue
+            if binding.get("ref") != item.get("ref"):
+                errors.append(f"inputs_{index}_content_binding_ref_mismatch")
+
+    payload = envelope.get("payload")
+    if isinstance(payload, dict):
+        required = {
+            "output_ref": "output_ref",
+            "output_sha256": "output_sha256",
+            "output_size_bytes": "output_size_bytes",
+            "output_media_type": "output_media_type",
+        }
+        missing = [key for key in required if key not in payload]
+        if missing:
+            errors.append("payload_missing_output_content_binding_fields:" + ",".join(sorted(missing)))
+        else:
+            binding = {
+                "ref": payload.get("output_ref"),
+                "sha256": payload.get("output_sha256"),
+                "size_bytes": payload.get("output_size_bytes"),
+                "media_type": payload.get("output_media_type"),
+            }
+            if "output_storage_version" in payload:
+                binding["storage_version"] = payload["output_storage_version"]
+            try:
+                validate_content_binding(binding)
+            except ArtifactContentBindingError as exc:
+                errors.append(f"payload_invalid_output_content_binding:{exc}")
+
+    return errors
+
+
+def validate_provenance_envelope(envelope: Any) -> dict[str, Any]:
+    """Validate v1 or opt-in v2 envelope structure; never resolve artifact bytes."""
+    if not isinstance(envelope, dict):
+        return {"status": "failed", "errors": ["envelope_must_be_object"]}
+
+    version = envelope.get("envelope_version")
+    if version == "1.0":
+        return _validate_v1(envelope)
+    if version != "2.0":
+        return {
+            "envelope_version": version,
+            "artifact_id": envelope.get("artifact_id"),
+            "status": "failed",
+            "errors": ["unsupported_envelope_version"],
+            "limitations": ["No artifact references or payload bytes are resolved by structural validation."],
+        }
+
+    # Reuse the unchanged v1 common-field rules, then enforce the v2 additions.
+    common = dict(envelope)
+    common["envelope_version"] = "1.0"
+    report = _validate_v1(common)
+    errors = list(report["errors"])
+    errors.extend(_validate_v2_content_bindings(envelope))
+    return {
+        "envelope_version": "2.0",
+        "content_binding_version": envelope.get("content_binding_version"),
+        "artifact_id": envelope.get("artifact_id"),
+        "status": "passed" if not errors else "failed",
+        "errors": errors,
+        "limitations": report["limitations"] + [
+            "Content bindings are structurally checked only; no resolver is called and no bytes are hashed here.",
+            "The host must hash the exact immutable bytes delivered to the stage and preserve that same byte sequence.",
+        ],
     }
