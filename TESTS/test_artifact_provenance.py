@@ -43,6 +43,25 @@ class ArtifactProvenanceTests(unittest.TestCase):
         bad["created_at"] = "not-a-date"
         self.assertIn("created_at_must_be_iso8601_timestamp", validate_provenance_envelope(bad)["errors"])
 
+    def test_naive_created_at_is_rejected(self):
+        bad = copy.deepcopy(VALID)
+        bad["created_at"] = "2026-11-28T10:00:00"
+        self.assertIn("created_at_must_be_iso8601_timestamp", validate_provenance_envelope(bad)["errors"])
+
+    def test_naive_verification_timestamp_is_rejected(self):
+        bad = copy.deepcopy(VALID)
+        bad["verification"]["checked_at"] = "2026-11-28T10:01:00"
+        self.assertIn(
+            "verification_checked_at_must_be_iso8601_timestamp",
+            validate_provenance_envelope(bad)["errors"],
+        )
+
+    def test_explicit_utc_offset_is_accepted(self):
+        valid = copy.deepcopy(VALID)
+        valid["created_at"] = "2026-11-28T12:00:00+02:00"
+        valid["verification"]["checked_at"] = "2026-11-28T10:01:00Z"
+        self.assertEqual(validate_provenance_envelope(valid)["status"], "passed")
+
     def test_duplicate_input_refs_fail(self):
         bad = copy.deepcopy(VALID)
         bad["inputs"].append(copy.deepcopy(bad["inputs"][0]))
