@@ -388,6 +388,7 @@ def execute_with_adapter(
         else contract.get("root_input_ref", "root")
     )
     seen_output_refs = {root_input_ref} if isinstance(root_input_ref, str) and root_input_ref else set()
+    seen_artifact_ids: set[str] = set()
     stopped_reason: str | None = None
 
     if not contract_stages:
@@ -471,6 +472,11 @@ def execute_with_adapter(
         if isinstance(output_ref, str) and output_ref.strip():
             if output_ref in seen_output_refs:
                 errors.append("duplicate_stage_output_ref")
+        artifact_provenance = result.get("artifact_provenance")
+        artifact_id = artifact_provenance.get("artifact_id") if isinstance(artifact_provenance, dict) else None
+        if isinstance(artifact_id, str) and artifact_id:
+            if artifact_id in seen_artifact_ids:
+                errors.append("duplicate_stage_artifact_id")
         if errors:
             stopped_reason = f"invalid_stage_result:{envelope['stage']['id']}"
             stage_reports.append({"stage": envelope["stage"]["id"], "status": "invalid", "errors": errors})
@@ -481,6 +487,8 @@ def execute_with_adapter(
         })
         artifacts.append(result)
         seen_output_refs.add(result["output_ref"])
+        if isinstance(artifact_id, str) and artifact_id:
+            seen_artifact_ids.add(artifact_id)
         if result["status"] != "completed":
             stopped_reason = f"stage_{result['status']}:{result['stage']}"
             break
