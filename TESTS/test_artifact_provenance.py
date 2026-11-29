@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from artifact_provenance import validate_provenance_envelope  # noqa: E402
 
 SHA = "a" * 40
+DIGEST = "b" * 64
 VALID = {
     "envelope_version": "1.0",
     "artifact_id": "artifact.security-risk-001",
@@ -24,6 +25,27 @@ VALID = {
                      "checked_at": "2026-11-28T10:01:00Z",
                      "limitations": ["synthetic fixture; no live system checked"]},
 }
+
+
+def make_v2():
+    value = copy.deepcopy(VALID)
+    value["envelope_version"] = "2.0"
+    value["content_binding_version"] = "1"
+    value["inputs"][0]["content_binding"] = {
+        "ref": "task.request",
+        "sha256": DIGEST,
+        "size_bytes": 17,
+        "media_type": "application/json",
+        "storage_version": "generation-7",
+    }
+    value["payload"].update({
+        "output_ref": "artifact:stage-output-1",
+        "output_sha256": DIGEST,
+        "output_size_bytes": 17,
+        "output_media_type": "application/json",
+        "output_storage_version": "generation-8",
+    })
+    return value
 
 
 class ArtifactProvenanceTests(unittest.TestCase):
@@ -81,6 +103,66 @@ class ArtifactProvenanceTests(unittest.TestCase):
         bad = copy.deepcopy(VALID)
         bad["verification"]["status"] = "trusted"
         self.assertIn("invalid_verification_status", validate_provenance_envelope(bad)["errors"])
+
+    def test_valid_v2_content_bound_envelope_passes(self):
+        report = validate_provenance_envelope(make_v2())
+        self.assertEqual(report["status"], "passed", report["errors"])
+        self.assertEqual(report["envelope_version"], "2.0")
+
+    def test_v2_requires_content_binding_version(self):
+        bad = make_v2()
+        del bad["content_binding_version"]
+        self.assertIn("unsupported_content_binding_version", validate_provenance_envelope(bad)["errors"])
+
+    def test_v2_requires_input_content_binding(self):
+        bad = make_v2()
+        del bad["inputs"][0]["content_binding"]
+        self.assertTrue(any(
+            error.startswith("inputs_0_invalid_content_binding:")
+            for error in validate_provenance_envelope(bad)["errors"]
+        ))
+
+    def test_v2_input_binding_ref_must_match_input_ref(self):
+        bad = make_v2()
+        bad["inputs"][0]["content_binding"]["ref"] = "artifact:other"
+        self.assertIn("inputs_0_content_binding_ref_mismatch", validate_provenance_envelope(bad)["errors"])
+
+    def test_v2_rejects_malformed_input_digest(self):
+        bad = make_v2()
+        bad["inputs"][0]["content_binding"]["sha256"] = "not-a-digest"
+        self.assertTrue(any(
+            error.startswith("inputs_0_invalid_content_binding:")
+            for error in validate_provenance_envelope(bad)["errors"]
+        ))
+
+    def test_v2_rejects_boolean_size(self):
+        bad = make_v2()
+        bad["inputs"][0]["content_binding"]["size_bytes"] = True
+        self.assertTrue(any(
+            error.startswith("inputs_0_invalid_content_binding:")
+            for error in validate_provenance_envelope(bad)["errors"]
+        ))
+
+    def test_v2_requires_signed_output_binding_fields(self):
+        bad = make_v2()
+        del bad["payload"]["output_sha256"]
+        self.assertTrue(any(
+            error.startswith("payload_missing_output_content_binding_fields:")
+            for error in validate_provenance_envelope(bad)["errors"]
+        ))
+
+    def test_v2_rejects_mutable_output_storage_version(self):
+        bad = make_v2()
+        bad["payload"]["output_storage_version"] = "latest"
+        self.assertTrue(any(
+            error.startswith("payload_invalid_output_content_binding:")
+            for error in validate_provenance_envelope(bad)["errors"]
+        ))
+
+    def test_unknown_envelope_version_fails_closed(self):
+        bad = make_v2()
+        bad["envelope_version"] = "3.0"
+        self.assertIn("unsupported_envelope_version", validate_provenance_envelope(bad)["errors"])
 
 
 if __name__ == "__main__":
