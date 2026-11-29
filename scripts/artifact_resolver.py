@@ -9,7 +9,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import Protocol
 
-from scripts.artifact_content_binding import (
+from artifact_content_binding import (
     ArtifactContentBindingError,
     validate_content_binding,
 )
