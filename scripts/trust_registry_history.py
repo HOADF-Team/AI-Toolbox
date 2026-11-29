@@ -29,14 +29,21 @@ def _validate_event(event: Any) -> dict[str, Any]:
     if not isinstance(event, dict):
         raise RegistryHistoryError("history_event_must_be_object")
     required = {"event_id", "action", "key_id", "effective_at", "registry_sha256"}
-    allowed = required | {"reason", "replacement_key_id"}
-    if not required.issubset(event) or not set(event).issubset(allowed):
+    action = event.get("action")
+    action_fields = {
+        "key_added": required,
+        "key_retired": required,
+        "key_revoked": required | {"reason"},
+        "key_rotated": required | {"reason", "replacement_key_id"},
+    }
+    expected_fields = action_fields.get(action)
+    if expected_fields is None:
+        raise RegistryHistoryError("invalid_history_action")
+    if set(event) != expected_fields:
         raise RegistryHistoryError("invalid_history_event_fields")
     for field in ("event_id", "key_id"):
         if not isinstance(event.get(field), str) or not event[field].strip():
             raise RegistryHistoryError(f"invalid_{field}")
-    if event.get("action") not in _ACTIONS:
-        raise RegistryHistoryError("invalid_history_action")
     timestamp = event.get("effective_at")
     if not isinstance(timestamp, str) or not timestamp:
         raise RegistryHistoryError("invalid_effective_at")
