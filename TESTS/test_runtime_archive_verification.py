@@ -54,6 +54,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             "integrity_bundle": {
                 "key_id": "test-key",
                 "statement": {
+                    "evidence": [{"path": "proof.txt"}],
                     "execution_context": {
                         "run_id": "run-001",
                         "workflow_id": "archive-test",
@@ -81,7 +82,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         source_files = {
             "workflow/contract.json": contract,
             "workflow/stages/alpha.json": result,
-            "trust/registry.json": {"registry_version": "1.0", "keys": []},
+            "trust/registry.json": {"registry_version": "1.0", "keys": [{"public_key_file": "test.pub"}]},
             "trust/history.json": [],
             "trust/history-checkpoint.json": {"event_count": 0, "head_sha256": "0" * 64},
             "trust/history-anchor.json": {"anchor_version": "1.0", "signature": "fixture"},
