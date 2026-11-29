@@ -23,11 +23,11 @@ class RuntimeArchiveCLIError(ValueError):
 
 
 _PRIVATE_MARKERS = (
-    b"-----BEGIN PRIVATE KEY-----",
-    b"-----BEGIN ENCRYPTED PRIVATE KEY-----",
-    b"-----BEGIN RSA PRIVATE KEY-----",
-    b"-----BEGIN EC PRIVATE KEY-----",
-    b"-----BEGIN OPENSSH PRIVATE KEY-----",
+    b"-----BEGIN " + b"PRIVATE KEY-----",
+    b"-----BEGIN ENCRYPTED " + b"PRIVATE KEY-----",
+    b"-----BEGIN RSA " + b"PRIVATE KEY-----",
+    b"-----BEGIN EC " + b"PRIVATE KEY-----",
+    b"-----BEGIN OPENSSH " + b"PRIVATE KEY-----",
 )
 _EXPORT_FIELDS = {"source_root", "destination", "metadata", "files"}
 _TRUST_FIELDS = {

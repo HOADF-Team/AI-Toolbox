@@ -4,10 +4,11 @@ This module validates metadata only. It never executes Skills, models, or tools.
 """
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
+
+from strict_json import StrictJSONError, loads_strict
 
 _TOKEN = re.compile(r"^[a-z][a-z0-9_]*(?:[.-][a-z0-9_]+)*$")
 _SIDE_EFFECTS = {"local_write", "network", "remote", "production", "financial"}
@@ -134,8 +135,8 @@ def validate_workflow_compatibility(
 
 def load_skill_interfaces(path: Path, skill_map: dict[str, Any]) -> dict[str, Any]:
     try:
-        catalog = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        catalog = loads_strict(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, StrictJSONError) as exc:
         raise SkillInterfaceError(f"cannot load Skill interface catalog: {type(exc).__name__}") from exc
     report = validate_skill_interfaces(catalog, skill_map)
     if report["status"] != "passed":

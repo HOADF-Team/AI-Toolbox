@@ -3,12 +3,13 @@ from __future__ import annotations
 import copy
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from skill_interfaces import validate_skill_interfaces, validate_workflow_compatibility  # noqa: E402
+from skill_interfaces import SkillInterfaceError, load_skill_interfaces, validate_skill_interfaces, validate_workflow_compatibility  # noqa: E402
 
 
 class SkillInterfaceTests(unittest.TestCase):
@@ -26,6 +27,13 @@ class SkillInterfaceTests(unittest.TestCase):
                 {"id": "ops", "skill_id": "devops-vps", "consumes": ["code.patch_proposal", "security.risk_assessment"], "produces": ["infrastructure.diagnostic_report", "infrastructure.hardening_plan"]}
             ]
         }
+
+    def test_interface_catalog_loader_rejects_duplicate_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "interfaces.json"
+            path.write_text('{"schema_version":"1.0","schema_version":"1.0"}', encoding="utf-8")
+            with self.assertRaisesRegex(SkillInterfaceError, "cannot load Skill interface catalog"):
+                load_skill_interfaces(path, self.skill_map)
 
     def test_repository_interface_catalog_passes(self) -> None:
         report = validate_skill_interfaces(self.catalog, self.skill_map)

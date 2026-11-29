@@ -3,13 +3,14 @@ from __future__ import annotations
 import copy
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "TESTS" / "fixtures" / "inter-skill-demo"
 sys.path.insert(0, str(ROOT / "scripts"))
-from handoff_payload_schemas import validate_payload_schemas, validate_stage_payloads  # noqa: E402
+from handoff_payload_schemas import load_json, validate_payload_schemas, validate_stage_payloads  # noqa: E402
 
 
 class HandoffPayloadSchemaTests(unittest.TestCase):
@@ -23,6 +24,13 @@ class HandoffPayloadSchemaTests(unittest.TestCase):
     def report(self, artifacts=None):
         return validate_stage_payloads(self.workflow, self.interfaces, self.schemas,
                                        copy.deepcopy(self.artifacts if artifacts is None else artifacts))
+
+    def test_json_loader_rejects_duplicate_nested_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "schema.json"
+            path.write_text('{"outer":{"field":1,"field":2}}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate_json_object_key"):
+                load_json(path)
 
     def test_schema_catalog_valid(self):
         self.assertEqual(validate_payload_schemas(self.schemas)["status"], "passed")

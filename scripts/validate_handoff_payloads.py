@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from handoff_payload_schemas import validate_payload_schemas, validate_stage_payloads  # noqa: E402
+from strict_json import loads_strict  # noqa: E402
 
 
 def main() -> int:
@@ -18,9 +19,9 @@ def main() -> int:
     parser.add_argument("--artifacts-dir", type=Path, default=ROOT / "TESTS" / "fixtures" / "inter-skill-demo" / "handoffs")
     parser.add_argument("--pretty", action="store_true")
     args = parser.parse_args()
-    workflows = json.loads(args.workflow.read_text(encoding="utf-8"))
-    interfaces = json.loads(args.interfaces.read_text(encoding="utf-8"))
-    schemas = json.loads(args.schemas.read_text(encoding="utf-8"))
+    workflows = loads_strict(args.workflow.read_text(encoding="utf-8"))
+    interfaces = loads_strict(args.interfaces.read_text(encoding="utf-8"))
+    schemas = loads_strict(args.schemas.read_text(encoding="utf-8"))
     workflow = next((item for item in workflows.get("workflows", [])
                      if item.get("catalog_status") in {"reviewed", "reviewed_fixture"}), None)
     if workflow is None:
@@ -30,7 +31,7 @@ def main() -> int:
     if registry["status"] != "passed":
         print(json.dumps(registry, ensure_ascii=False, indent=2 if args.pretty else None))
         return 1
-    artifacts = [json.loads((args.artifacts_dir / f"{stage['id']}.json").read_text(encoding="utf-8"))
+    artifacts = [loads_strict((args.artifacts_dir / f"{stage['id']}.json").read_text(encoding="utf-8"))
                  for stage in workflow["stages"]]
     report = validate_stage_payloads(workflow, interfaces, schemas, artifacts)
     print(json.dumps(report, ensure_ascii=False, indent=2 if args.pretty else None))

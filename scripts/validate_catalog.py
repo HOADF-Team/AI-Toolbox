@@ -8,6 +8,8 @@ import os
 import re
 from pathlib import Path
 
+from strict_json import StrictJSONError, loads_strict
+
 ALLOWED_STATUSES = {
     "discovered", "reviewed", "tested", "ready", "blocked", "deprecated"
 }
@@ -49,8 +51,8 @@ def validate(root: Path, catalog_path: Path) -> list[str]:
     if not is_safe_repository_path(root, catalog_path):
         return [f"Catalog path must stay inside the repository and must not traverse symlinks: {catalog_path}"]
     try:
-        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        catalog = loads_strict(catalog_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         return [f"Cannot read valid JSON from {catalog_path}: {exc}"]
 
     if not isinstance(catalog, dict):
@@ -176,7 +178,7 @@ def main() -> int:
             print(f" - {error}")
         return 1
 
-    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    catalog = loads_strict(catalog_path.read_text(encoding="utf-8"))
     print(f"Catalog validation passed: {len(catalog['tools'])} tool records checked.")
     return 0
 

@@ -1,9 +1,10 @@
 """Validation and deterministic lookup for reusable reviewed workflow contracts."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
+
+from strict_json import StrictJSONError, loads_strict
 
 
 class WorkflowCatalogError(ValueError):
@@ -120,8 +121,8 @@ def validate_workflow_catalog(
 def load_workflow_catalog(path: Path, skill_map: dict[str, Any]) -> dict[str, Any]:
     """Load a JSON catalog from a trusted local checkout and validate it."""
     try:
-        catalog = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        catalog = loads_strict(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, StrictJSONError) as exc:
         raise WorkflowCatalogError(f"cannot load workflow catalog: {type(exc).__name__}") from exc
     report = validate_workflow_catalog(catalog, skill_map)
     if report["status"] != "passed":

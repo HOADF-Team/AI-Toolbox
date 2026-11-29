@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from skill_interfaces import validate_skill_interfaces, validate_workflow_compatibility  # noqa: E402
+from strict_json import loads_strict  # noqa: E402
 
 
 def main() -> int:
@@ -17,9 +18,9 @@ def main() -> int:
     parser.add_argument("--skill-map", type=Path, default=ROOT / "CATALOG" / "skill-tools.json")
     parser.add_argument("--pretty", action="store_true")
     args = parser.parse_args()
-    interfaces = json.loads(args.interfaces.read_text(encoding="utf-8"))
-    workflows = json.loads(args.workflows.read_text(encoding="utf-8"))
-    skill_map = json.loads(args.skill_map.read_text(encoding="utf-8"))
+    interfaces = loads_strict(args.interfaces.read_text(encoding="utf-8"))
+    workflows = loads_strict(args.workflows.read_text(encoding="utf-8"))
+    skill_map = loads_strict(args.skill_map.read_text(encoding="utf-8"))
     registry_report = validate_skill_interfaces(interfaces, skill_map)
     reports = []
     if registry_report["status"] == "passed":

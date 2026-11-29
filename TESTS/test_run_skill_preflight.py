@@ -2,15 +2,23 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from run_skill_preflight import run_preflight
+from run_skill_preflight import load_json, run_preflight
 
 
 class RunSkillPreflightTests(unittest.TestCase):
+    def test_preflight_config_loader_rejects_duplicate_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "catalog.json"
+            path.write_text('{"skills":[],"skills":[{"id":"unexpected"}]}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate_json_object_key"):
+                load_json(path)
+
     def test_selected_security_skill_returns_full_evidence_bundle(self) -> None:
         report = run_preflight(["crypto-security"])
         self.assertEqual(report["scope"], "current_process_environment_only")

@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from strict_json import loads_strict
+
 # Each catalog ID maps to one or more alternative probes. A probe is a
 # (inventory section, key) pair; alternatives are OR-ed, not AND-ed.
 PROBES: dict[str, list[tuple[str, str]]] = {
@@ -51,6 +53,13 @@ PROBES: dict[str, list[tuple[str, str]]] = {
     "mockoon-cli": [("commands", "mockoon-cli")],
     "podman": [("commands", "podman")],
 }
+
+def load_json(path: Path) -> dict[str, Any]:
+    value = loads_strict(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError(f"{path} must contain a JSON object")
+    return value
+
 
 def probe_available(report: dict[str, Any], section: str, key: str) -> bool | None:
     group = report.get(section)
@@ -128,9 +137,9 @@ def main() -> int:
     parser.add_argument("--pretty", action="store_true")
     args = parser.parse_args()
     try:
-        report = json.loads(args.inventory.read_text(encoding="utf-8"))
-        catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        report = load_json(args.inventory)
+        catalog = load_json(args.catalog)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         parser.error(str(exc))
     if not isinstance(report, dict) or not isinstance(catalog, dict):
         parser.error("Inventory and catalog roots must be JSON objects.")

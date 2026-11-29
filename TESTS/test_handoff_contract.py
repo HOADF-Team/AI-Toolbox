@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "TESTS" / "fixtures" / "inter-skill-demo"
 sys.path.insert(0, str(ROOT / "scripts"))
 from handoff_contract import validate_handoff_chain  # noqa: E402
+from validate_handoff_chain import read_object  # noqa: E402
 
 
 class GenericHandoffContractTests(unittest.TestCase):
@@ -30,6 +32,13 @@ class GenericHandoffContractTests(unittest.TestCase):
             self.contract, copy.deepcopy(self.artifacts if artifacts is None else artifacts),
             self.context,
         )
+
+    def test_cli_object_loader_rejects_duplicate_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "artifact.json"
+            path.write_text('{"stage":"first","stage":"second"}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate_json_object_key"):
+                read_object(path)
 
     def test_reference_workflow_passes_generic_engine(self) -> None:
         report = self.report()
