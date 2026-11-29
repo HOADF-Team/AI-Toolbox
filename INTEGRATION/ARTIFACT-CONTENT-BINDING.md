@@ -13,7 +13,7 @@ A content-binding record has exactly these required fields:
 - size_bytes: exact non-negative integer byte length (a JSON/Python boolean is not an integer here);
 - media_type: lowercase MIME type with a type and subtype.
 
-The optional storage_version field identifies an immutable object generation/version when the backing store exposes one. The literal mutable alias latest is rejected as a storage version.
+The optional storage_version field identifies an immutable object generation/version when the backing store exposes one. The literal mutable alias latest is rejected as a storage version. References and version tokens with surrounding whitespace are rejected to avoid ambiguous identifiers.
 
 Example:
 
