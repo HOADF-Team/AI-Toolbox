@@ -314,6 +314,7 @@ def verify_runtime_archive_cryptographically(
 
     stage_results: list[dict[str, Any]] = []
     stage_reports: list[dict[str, Any]] = []
+    seen_artifact_ids: set[str] = set()
     for stage_spec, stage_id in zip(stages, expected_ids, strict=True):
         result = _read_json(root, f"workflow/stages/{stage_id}.json")
         if not isinstance(result, dict):
@@ -327,6 +328,12 @@ def verify_runtime_archive_cryptographically(
         provenance_report = validate_provenance_envelope(envelope)
         if provenance_report.get("status") != "passed":
             raise RuntimeArchiveVerificationError(f"stage_provenance_invalid:{stage_id}")
+        artifact_id = envelope.get("artifact_id")
+        if not isinstance(artifact_id, str) or not artifact_id:
+            raise RuntimeArchiveVerificationError(f"stage_provenance_invalid:{stage_id}")
+        if artifact_id in seen_artifact_ids:
+            raise RuntimeArchiveVerificationError(f"duplicate_stage_artifact_id:{stage_id}")
+        seen_artifact_ids.add(artifact_id)
         if result.get("stage") != stage_id or result.get("skill_id") != stage_spec.get("skill_id", stage_id):
             raise RuntimeArchiveVerificationError(f"stage_identity_mismatch:{stage_id}")
         provenance_inputs = envelope.get("inputs")
