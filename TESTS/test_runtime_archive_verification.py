@@ -18,84 +18,100 @@ from runtime_run_archive import create_runtime_archive  # noqa: E402
 
 
 class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
-    def make_archive(self, root: Path, *, bad_context: bool = False) -> tuple[Path, Path, Path]:
+    def make_archive(
+        self, root: Path, *, bad_context: bool = False, duplicate_artifact_id: bool = False
+    ) -> tuple[Path, Path, Path]:
         source = root / "source"
         source.mkdir()
-        (source / "workflow" / "stages" / "alpha" / "evidence").mkdir(parents=True)
         (source / "trust" / "keys").mkdir(parents=True)
         (source / "trust").mkdir(exist_ok=True)
-        (source / "workflow" / "stages" / "alpha" / "evidence" / "proof.txt").write_text(
-            "synthetic evidence\n", encoding="utf-8"
-        )
         contract = {
             "workflow_id": "archive-test",
             "root_input_ref": "root",
-            "stages": [{"id": "alpha", "skill_id": "alpha", "required_fields": ["decision"]}],
+            "stages": [
+                {"id": "alpha", "skill_id": "alpha", "required_fields": ["decision"]},
+                *(
+                    [{"id": "beta", "skill_id": "beta", "required_fields": ["decision"]}]
+                    if duplicate_artifact_id else []
+                ),
+            ],
         }
         revision = "a" * 40
-        result = {
-            "stage": "alpha",
-            "skill_id": "alpha",
-            "input_ref": "root",
-            "output_ref": "out:alpha",
-            "status": "completed",
-            "decision": "synthetic-pass",
-            "evidence": [{"location": "fixture:proof", "observation": "synthetic only"}],
-            "artifact_provenance": {
-                "producer": {"id": "alpha", "revision": revision},
-                "source": {"revision": revision},
-                "inputs": [{"ref": "root", "artifact_type": "workflow.stage_input"}],
-                "payload": {
-                    "stage": "alpha",
-                    "skill_id": "alpha",
-                    "output_ref": "out:alpha",
-                    "stage_result_sha256": "b" * 64,
-                },
-            },
-            "integrity_bundle": {
-                "key_id": "test-key",
-                "statement": {
-                    "evidence": [{"path": "proof.txt"}],
-                    "execution_context": {
-                        "run_id": "run-001",
-                        "workflow_id": "archive-test",
-                        "stage_id": "alpha",
-                        "skill_id": "alpha",
-                        "input_ref": "wrong" if bad_context else "root",
-                        "issued_at": "2026-11-28T10:00:00Z",
-                        "expires_at": "2026-11-28T10:05:00Z",
-                    }
-                },
-            },
-        }
+        stage_ids = [stage["id"] for stage in contract["stages"]]
         files = {
             "workflow/contract.json": "workflow/contract.json",
-            "workflow/stages/alpha.json": "workflow/stages/alpha.json",
-            "workflow/stages/alpha/evidence/proof.txt": "workflow/stages/alpha/evidence/proof.txt",
-            "workflow/stages/alpha/timestamp.tsr": "workflow/stages/alpha/timestamp.tsr",
             "trust/registry.json": "trust/registry.json",
-            "trust/keys/test.pub": "trust/keys/test.pub",
             "trust/history.json": "trust/history.json",
             "trust/history-checkpoint.json": "trust/history-checkpoint.json",
             "trust/history-anchor.json": "trust/history-anchor.json",
+            "trust/keys/test.pub": "trust/keys/test.pub",
             "trust/history-anchor.tsr": "trust/history-anchor.tsr",
         }
         source_files = {
             "workflow/contract.json": contract,
-            "workflow/stages/alpha.json": result,
             "trust/registry.json": {"registry_version": "1.0", "keys": [{"public_key_file": "test.pub"}]},
             "trust/history.json": [],
             "trust/history-checkpoint.json": {"event_count": 0, "head_sha256": "0" * 64},
             "trust/history-anchor.json": {"anchor_version": "1.0", "signature": "fixture"},
         }
+        for index, stage_id in enumerate(stage_ids):
+            input_ref = "root" if index == 0 else f"out:{stage_ids[index - 1]}"
+            output_ref = f"out:{stage_id}"
+            evidence_dir = source / "workflow" / "stages" / stage_id / "evidence"
+            evidence_dir.mkdir(parents=True)
+            (evidence_dir / "proof.txt").write_text("synthetic evidence\\n", encoding="utf-8")
+            artifact_id = "artifact.alpha.result" if duplicate_artifact_id else f"artifact.{stage_id}.result"
+            result = {
+                "stage": stage_id,
+                "skill_id": stage_id,
+                "input_ref": input_ref,
+                "output_ref": output_ref,
+                "status": "completed",
+                "decision": "synthetic-pass",
+                "evidence": [{"location": "fixture:proof", "observation": "synthetic only"}],
+                "artifact_provenance": {
+                    "artifact_id": artifact_id,
+                    "producer": {"id": stage_id, "revision": revision},
+                    "source": {"revision": revision},
+                    "inputs": [{"ref": input_ref, "artifact_type": "workflow.stage_input"}],
+                    "payload": {
+                        "stage": stage_id,
+                        "skill_id": stage_id,
+                        "output_ref": output_ref,
+                        "stage_result_sha256": "b" * 64,
+                    },
+                },
+                "integrity_bundle": {
+                    "key_id": "test-key",
+                    "statement": {
+                        "evidence": [{"path": "proof.txt"}],
+                        "execution_context": {
+                            "run_id": "run-001",
+                            "workflow_id": "archive-test",
+                            "stage_id": stage_id,
+                            "skill_id": stage_id,
+                            "input_ref": ("wrong" if bad_context else input_ref),
+                            "issued_at": "2026-11-28T10:00:00Z",
+                            "expires_at": "2026-11-28T10:05:00Z",
+                        },
+                    },
+                },
+            }
+            stage_path = f"workflow/stages/{stage_id}.json"
+            source_files[stage_path] = result
+            files[stage_path] = stage_path
+            evidence_path = f"workflow/stages/{stage_id}/evidence/proof.txt"
+            files[evidence_path] = evidence_path
+            timestamp_path = f"workflow/stages/{stage_id}/timestamp.tsr"
+            files[timestamp_path] = timestamp_path
         for relative, value in source_files.items():
             path = source / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(value), encoding="utf-8")
         for relative in (
-            "workflow/stages/alpha/timestamp.tsr",
             "trust/keys/test.pub",
             "trust/history-anchor.tsr",
+            *[f"workflow/stages/{stage_id}/timestamp.tsr" for stage_id in stage_ids],
         ):
             path = source / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -112,8 +128,8 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             {
                 "run_id": "run-001",
                 "workflow_id": "archive-test",
-                "stage_ids": ["alpha"],
-                "skill_ids": ["alpha"],
+                "stage_ids": stage_ids,
+                "skill_ids": stage_ids,
                 "personal_ai_library_revision": revision,
                 "ai_toolbox_revision": "c" * 40,
                 "created_at": "2026-11-28T10:06:00Z",
@@ -190,6 +206,16 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         self.assertEqual(anchor_verifier.call_args.args[2], anchor_key)
         self.assertEqual(stage_verifier.call_count, 1)
         self.assertTrue(report["limitations"])
+
+    def test_duplicate_stage_artifact_id_is_rejected_offline(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(
+                Path(temp), duplicate_artifact_id=True
+            )
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError, "duplicate_stage_artifact_id:beta"
+            ):
+                self.verify_with_fixtures(archive, anchor_key, tsa_ca)
 
     def test_unreferenced_file_cannot_be_authorized_by_rewriting_manifest(self) -> None:
         import hashlib
