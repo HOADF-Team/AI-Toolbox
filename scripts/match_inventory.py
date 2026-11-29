@@ -54,6 +54,13 @@ PROBES: dict[str, list[tuple[str, str]]] = {
     "podman": [("commands", "podman")],
 }
 
+def load_json(path: Path) -> dict[str, Any]:
+    value = loads_strict(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError(f"{path} must contain a JSON object")
+    return value
+
+
 def probe_available(report: dict[str, Any], section: str, key: str) -> bool | None:
     group = report.get(section)
     if not isinstance(group, dict) or key not in group:
@@ -130,8 +137,8 @@ def main() -> int:
     parser.add_argument("--pretty", action="store_true")
     args = parser.parse_args()
     try:
-        report = loads_strict(args.inventory.read_text(encoding="utf-8"))
-        catalog = loads_strict(args.catalog.read_text(encoding="utf-8"))
+        report = load_json(args.inventory)
+        catalog = load_json(args.catalog)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         parser.error(str(exc))
     if not isinstance(report, dict) or not isinstance(catalog, dict):
