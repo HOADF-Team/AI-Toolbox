@@ -672,13 +672,21 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
                 "output_storage_version": stored.storage_version,
             })
             provenance["payload"]["stage_result_sha256"] = stage_result_sha256(result)
+            result["integrity_bundle"] = {"key_id": "test-key"}
             return result
 
-        report = execute_with_adapter(
-            self.contract, self.plan(), adapter,
-            artifact_resolver=resolver,
-            root_input_content_binding=root.content_binding(),
-        )
+        policy = {
+            "trusted_public_key": "/tmp/mock-public-key.pem",
+            "trusted_key_id": "test-key",
+            "evidence_root": "/tmp/mock-evidence",
+        }
+        with patch("handoff_runtime.verify_integrity_bundle", return_value={"status": "verified"}):
+            report = execute_with_adapter(
+                self.contract, self.plan(), adapter,
+                integrity_policy=policy,
+                artifact_resolver=resolver,
+                root_input_content_binding=root.content_binding(),
+            )
         self.assertEqual(report["status"], "completed", report)
         self.assertEqual(len(observed), 4)
         self.assertEqual(observed[0][1], root_data)
@@ -706,13 +714,21 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
                 "output_storage_version": "out-v1",
             })
             provenance["payload"]["stage_result_sha256"] = stage_result_sha256(result)
+            result["integrity_bundle"] = {"key_id": "test-key"}
             return result
 
-        report = execute_with_adapter(
-            self.contract, self.plan(), substituted,
-            artifact_resolver=resolver,
-            root_input_content_binding=root.content_binding(),
-        )
+        policy = {
+            "trusted_public_key": "/tmp/mock-public-key.pem",
+            "trusted_key_id": "test-key",
+            "evidence_root": "/tmp/mock-evidence",
+        }
+        with patch("handoff_runtime.verify_integrity_bundle", return_value={"status": "verified"}):
+            report = execute_with_adapter(
+                self.contract, self.plan(), substituted,
+                integrity_policy=policy,
+                artifact_resolver=resolver,
+                root_input_content_binding=root.content_binding(),
+            )
         self.assertIn("output_artifact_content_verification_failed", report["stages"][0]["errors"])
 
     def test_content_bound_live_handoff_requires_both_root_binding_and_resolver(self) -> None:
@@ -721,7 +737,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             self.contract, self.plan(), adapter,
             root_input_content_binding={"ref": "scenario:demo"},
         )
-        self.assertEqual(report["stopped_reason"], "content_binding_requires_resolver_and_root_binding")
+        self.assertEqual(report["stopped_reason"], "content_binding_requires_integrity_policy")
 
 
 if __name__ == "__main__":
