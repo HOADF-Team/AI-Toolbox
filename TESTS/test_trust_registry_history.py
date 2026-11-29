@@ -670,7 +670,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             ({"action": "key_added", "key_id": "key-a"}, first),
             ({"action": "key_retired", "key_id": "key-a"}, second),
         ])
-        with self.assertRaisesRegex(RegistryHistoryError, "history_key_retirement_transition_mismatch"):
+        with self.assertRaisesRegex(RegistryHistoryError, "history_key_retirement_snapshot_time_mismatch"):
             verify_registry_history(records, checkpoint, snapshots)
 
     def test_strict_snapshot_rejects_initial_unregistered_entries(self) -> None:
