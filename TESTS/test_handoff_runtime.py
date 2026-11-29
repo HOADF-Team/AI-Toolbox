@@ -183,6 +183,19 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         report = execute_with_adapter(self.contract, self.plan(), extra_input)
         self.assertIn("artifact_provenance_input_ref_mismatch", report["stages"][0]["errors"])
 
+    def test_runtime_rejects_duplicate_output_ref_before_next_stage(self) -> None:
+        adapter, calls = self.adapter_for()
+        def duplicate(envelope: dict[str, Any]) -> dict[str, Any]:
+            result = adapter(envelope)
+            if envelope["stage"]["id"] == "code-audit":
+                result["output_ref"] = "stage-output:crypto-security"
+                result["artifact_provenance"]["payload"]["output_ref"] = result["output_ref"]
+                result["artifact_provenance"]["payload"]["stage_result_sha256"] = stage_result_sha256(result)
+            return result
+        report = execute_with_adapter(self.contract, self.plan(), duplicate)
+        self.assertIn("duplicate_stage_output_ref", report["stages"][1]["errors"])
+        self.assertEqual(calls, ["crypto-security", "code-audit"])
+
     def test_artifact_provenance_cannot_claim_different_output_ref(self) -> None:
         adapter, _ = self.adapter_for()
         def mismatched(envelope: dict[str, Any]) -> dict[str, Any]:
