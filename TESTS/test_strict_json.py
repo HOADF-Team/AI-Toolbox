@@ -38,6 +38,11 @@ class StrictJSONTests(unittest.TestCase):
     def test_large_finite_float_is_accepted(self) -> None:
         self.assertEqual(loads_strict('{"value":1e300}'), {"value": 1e300})
 
+    def test_oversized_integer_is_normalized(self) -> None:
+        value = "9" * 5000
+        with self.assertRaisesRegex(StrictJSONError, "invalid_json_integer"):
+            loads_strict('{"value":' + value + '}')
+
     def test_invalid_json_is_normalized(self) -> None:
         with self.assertRaisesRegex(StrictJSONError, "invalid_json"):
             loads_strict('{"unterminated":')
