@@ -648,7 +648,8 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
     def test_content_bound_live_handoff_resolves_and_delivers_exact_bytes(self) -> None:
         resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario:", "handoff:"))
         root_data = b'{"task":"root"}'
-        root_ref = self.contract.get("root_input_ref", "scenario:demo")\n        root = resolver.put(root_ref, root_data, media_type="application/json", storage_version="root-v1")
+        root_ref = self.contract.get("root_input_ref", "scenario:demo")
+        root = resolver.put(root_ref, root_data, media_type="application/json", storage_version="root-v1")
         base_adapter, _ = self.adapter_for()
         # Preserve adapter call tracking while recording each exact output byte sequence.
         observed: list[tuple[str, bytes]] = []
@@ -685,7 +686,8 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
 
     def test_content_bound_live_handoff_rejects_output_byte_substitution(self) -> None:
         resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario:", "handoff:"))
-        root_ref = self.contract.get("root_input_ref", "scenario:demo")\n        root = resolver.put(root_ref, b"root", media_type="text/plain", storage_version="root-v1")
+        root_ref = self.contract.get("root_input_ref", "scenario:demo")
+        root = resolver.put(root_ref, b"root", media_type="text/plain", storage_version="root-v1")
         base_adapter, _ = self.adapter_for()
 
         def substituted(envelope: dict[str, Any]) -> dict[str, Any]:
