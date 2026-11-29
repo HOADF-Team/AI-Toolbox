@@ -156,19 +156,29 @@ def verify_registry_history_snapshots(
                 if action == "key_retired":
                     if previous.get("status") != "active":
                         raise RegistryHistoryError("history_key_retirement_without_active_snapshot")
+                    if current.get("status") != "retired":
+                        raise RegistryHistoryError("history_key_retirement_snapshot_not_retired")
+                    if current.get("retired_at") != event["effective_at"]:
+                        raise RegistryHistoryError("history_key_retirement_snapshot_time_mismatch")
+                    if current.get("public_key_sha256") != previous.get("public_key_sha256"):
+                        raise RegistryHistoryError("history_key_fingerprint_changed")
                     expected.update({"status": "retired", "retired_at": event["effective_at"]})
-                    error_code = "history_key_retirement_transition_mismatch"
                 else:
                     if previous.get("status") not in {"active", "retired"}:
                         raise RegistryHistoryError("history_key_revocation_without_live_snapshot")
+                    if current.get("status") != "revoked":
+                        raise RegistryHistoryError("history_key_revocation_snapshot_not_revoked")
+                    if current.get("revoked_at") != event["effective_at"]:
+                        raise RegistryHistoryError("history_key_revocation_snapshot_time_mismatch")
+                    if current.get("public_key_sha256") != previous.get("public_key_sha256"):
+                        raise RegistryHistoryError("history_key_fingerprint_changed")
                     expected.update({
                         "status": "revoked",
                         "revoked_at": event["effective_at"],
                         "revocation_reason": event["reason"],
                     })
-                    error_code = "history_key_revocation_transition_mismatch"
                 if current != expected:
-                    raise RegistryHistoryError(error_code)
+                    raise RegistryHistoryError("history_key_lifecycle_transition_mismatch")
                 if any(
                     entries[existing_id] != old_entry
                     for existing_id, old_entry in previous_entries.items()
@@ -190,6 +200,12 @@ def verify_registry_history_snapshots(
                     "status": "retired",
                     "retired_at": event["effective_at"],
                 })
+                if current.get("status") != "retired":
+                    raise RegistryHistoryError("history_key_rotation_old_key_not_retired")
+                if current.get("retired_at") != event["effective_at"]:
+                    raise RegistryHistoryError("history_key_rotation_retirement_time_mismatch")
+                if current.get("public_key_sha256") != previous.get("public_key_sha256"):
+                    raise RegistryHistoryError("history_key_fingerprint_changed")
                 if current != expected_old:
                     raise RegistryHistoryError("history_key_rotation_old_key_transition_mismatch")
                 if replacement is None or replacement.get("status") != "active":
