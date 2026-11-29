@@ -42,8 +42,10 @@ class ArtifactContentBindingTests(unittest.TestCase):
         binding = {**self.binding, "immutable": True}
         self.assert_invalid(binding, "unexpected_fields")
 
-    def test_rejects_empty_reference(self) -> None:
+    def test_rejects_empty_or_whitespace_padded_reference(self) -> None:
+        self.assert_invalid({**self.binding, "ref": ""}, "invalid_ref")
         self.assert_invalid({**self.binding, "ref": "  "}, "invalid_ref")
+        self.assert_invalid({**self.binding, "ref": " artifact:report-001"}, "invalid_ref")
 
     def test_rejects_uppercase_or_malformed_digest(self) -> None:
         self.assert_invalid({**self.binding, "sha256": "A" * 64}, "invalid_sha256")
@@ -62,6 +64,10 @@ class ArtifactContentBindingTests(unittest.TestCase):
             0,
         )
 
+    def test_accepts_registered_mime_token_characters(self) -> None:
+        binding = {**self.binding, "media_type": "application/vnd.example+json"}
+        self.assertEqual(validate_content_binding(binding), binding)
+
     def test_rejects_invalid_media_type(self) -> None:
         self.assert_invalid({**self.binding, "media_type": ""}, "invalid_media_type")
         self.assert_invalid({**self.binding, "media_type": "application"}, "invalid_media_type")
@@ -70,6 +76,10 @@ class ArtifactContentBindingTests(unittest.TestCase):
     def test_rejects_empty_or_mutable_storage_version(self) -> None:
         self.assert_invalid(
             {**self.binding, "storage_version": " "}, "invalid_storage_version"
+        )
+        self.assert_invalid(
+            {**self.binding, "storage_version": " latest "},
+            "invalid_storage_version",
         )
         self.assert_invalid(
             {**self.binding, "storage_version": "latest"},
