@@ -33,6 +33,13 @@ def _finite_float(value: str) -> float:
     return parsed
 
 
+def _parse_integer(value: str) -> int:
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise StrictJSONError("invalid_json_integer") from exc
+
+
 def loads_strict(value: str) -> Any:
     """Decode RFC 8259 JSON, rejecting duplicate keys and non-finite numbers."""
     try:
@@ -40,7 +47,7 @@ def loads_strict(value: str) -> Any:
             value,
             object_pairs_hook=_unique_object,
             parse_constant=_reject_constant,
-            parse_float=_finite_float,
+            parse_float=_finite_float,\n            parse_int=_parse_integer,
         )
     except StrictJSONError:
         raise
