@@ -189,6 +189,31 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         self.assertEqual(stage_verifier.call_count, 1)
         self.assertTrue(report["limitations"])
 
+    def test_unreferenced_file_cannot_be_authorized_by_rewriting_manifest(self) -> None:
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            extra = archive / "unreferenced" / "payload.txt"
+            extra.parent.mkdir()
+            extra.write_text("not referenced by the runtime archive schema", encoding="utf-8")
+            manifest_path = archive / "MANIFEST.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            data = extra.read_bytes()
+            manifest["entries"].append({
+                "path": "unreferenced/payload.txt",
+                "size": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "media_type": "application/octet-stream",
+            })
+            manifest["entries"].sort(key=lambda item: item["path"])
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError, "archive_schema_file_set_mismatch"
+            ):
+                self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
+
     def test_external_trust_anchor_is_mandatory(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             archive, _, tsa_ca = self.make_archive(Path(temp))
