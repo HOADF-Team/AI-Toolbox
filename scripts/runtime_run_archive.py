@@ -14,6 +14,8 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from strict_json import StrictJSONError, loads_strict
+
 ARCHIVE_FORMAT = "hoadf.runtime-run-archive"
 ARCHIVE_VERSION = "1.0"
 MANIFEST_NAME = "MANIFEST.json"
@@ -200,8 +202,8 @@ def verify_runtime_archive(archive_root: Path) -> dict[str, Any]:
     if manifest_path is None:
         raise RuntimeArchiveError("archive_manifest_missing")
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        manifest = loads_strict(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveError("archive_manifest_invalid_json") from exc
     if not isinstance(manifest, dict) or manifest.get("manifest_version") != "1.0":
         raise RuntimeArchiveError("unsupported_archive_manifest")
@@ -249,8 +251,8 @@ def verify_runtime_archive(archive_root: Path) -> dict[str, Any]:
     if metadata_path is None:
         raise RuntimeArchiveError("archive_metadata_missing")
     try:
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        metadata = loads_strict(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveError("archive_metadata_invalid_json") from exc
     if (
         not isinstance(metadata, dict)
