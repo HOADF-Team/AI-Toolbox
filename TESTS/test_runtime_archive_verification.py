@@ -44,6 +44,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             "artifact_provenance": {
                 "producer": {"id": "alpha", "revision": revision},
                 "source": {"revision": revision},
+                "inputs": [{"ref": "root", "artifact_type": "workflow.stage_input"}],
                 "payload": {
                     "stage": "alpha",
                     "skill_id": "alpha",
@@ -214,6 +215,21 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             ):
                 self.verify_with_fixtures(archive, anchor_key, tsa_ca)
 
+
+    def test_provenance_input_ref_must_match_signed_stage_handoff(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            stage_path = archive / "workflow/stages/alpha.json"
+            stage = json.loads(stage_path.read_text(encoding="utf-8"))
+            stage["artifact_provenance"]["inputs"][0]["ref"] = "unrelated:artifact"
+            self.rewrite_archive_json(
+                archive, "workflow/stages/alpha.json", json.dumps(stage)
+            )
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError,
+                "stage_provenance_input_ref_mismatch:alpha",
+            ):
+                self.verify_with_fixtures(archive, anchor_key, tsa_ca)
 
     def test_external_trust_anchor_is_mandatory(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
