@@ -9,6 +9,7 @@ The machine-readable field contract is [artifact-provenance.schema.json](../CATA
 Required fields:
 - `envelope_version`: currently `1.0`.
 - `artifact_id`, `artifact_type`: stable identifier and namespaced type.
+- Within one workflow run, every stage result must use a distinct `artifact_id`; reuse is rejected by live runtime execution and offline archive verification. This is run-scoped uniqueness, not a claim of global uniqueness across repositories or systems.
 - `producer`: producer kind, ID, version, and full 40-character Git revision.
 - `source`: canonical repository and full 40-character source revision.
 - `created_at`: ISO 8601 timestamp including timezone.
