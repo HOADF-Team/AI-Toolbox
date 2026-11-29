@@ -433,15 +433,24 @@ class ArchivalVerificationTests(unittest.TestCase):
 
     def test_revocation_record_blocks_archival_verification(self) -> None:
         records, _, snapshots = self.valid_history()
+        revoked_entry = {
+            **self.entry,
+            "status": "revoked",
+            "revoked_at": "2026-12-02T00:00:00Z",
+            "revocation_reason": "compromise discovered",
+        }
+        revoked_snapshot = {"registry_version": "1.0", "keys": [revoked_entry]}
+        revoked_digest = registry_snapshot_sha256(revoked_snapshot)
         revoked = build_history_record({
             "event_id": "archive-key-revoked",
             "action": "key_revoked",
             "key_id": "archive-key-2026",
             "effective_at": "2026-12-02T00:00:00Z",
-            "registry_sha256": "c" * 64,
+            "registry_sha256": revoked_digest,
             "reason": "compromise discovered",
         }, 3, records[-1]["event_sha256"])
         records.append(revoked)
+        snapshots[revoked_digest] = revoked_snapshot
         checkpoint = build_history_checkpoint(records)
         with self.assertRaisesRegex(ValueError, "registry_history_key_revoked"):
             self.verify(
