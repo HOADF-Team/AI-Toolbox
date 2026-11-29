@@ -86,7 +86,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             records, anchor, public_key = self._signed_anchor(Path(temp_dir))
             changed = copy.deepcopy(records)
-            changed[0]["event"]["reason"] = "tampered"
+            changed[0]["event"]["event_id"] = "tampered-event-id"
             with self.assertRaisesRegex(RegistryHistoryError, "history_event_hash_mismatch"):
                 verify_history_anchor(changed, anchor, public_key, "external-anchor-2026")
 
@@ -369,6 +369,35 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             RegistryHistoryError, "key_rotated_without_active_key"
         ):
             verify_registry_history([record], build_history_checkpoint([record]))
+
+    def test_event_fields_are_exact_for_each_action(self) -> None:
+        invalid_events = [
+            self.event("add-with-reason", "key_added", reason="not allowed"),
+            self.event("retire-with-replacement", "key_retired", replacement_key_id="next-key"),
+            self.event(
+                "revoke-with-replacement", "key_revoked",
+                reason="compromised", replacement_key_id="next-key",
+            ),
+            self.event(
+                "rotate-without-reason", "key_rotated",
+                replacement_key_id="next-key",
+            ),
+            self.event(
+                "rotate-with-extra", "key_rotated",
+                replacement_key_id="next-key", reason="planned", extra="unexpected",
+            ),
+        ]
+        for event in invalid_events:
+            with self.subTest(action=event["action"], event=event["event_id"]):
+                with self.assertRaisesRegex(
+                    RegistryHistoryError, "invalid_history_event_fields"
+                ):
+                    build_history_record(event, 1)
+
+    def test_unknown_history_action_is_rejected_before_field_validation(self) -> None:
+        event = self.event("unknown-action", "key_imported")
+        with self.assertRaisesRegex(RegistryHistoryError, "invalid_history_action"):
+            build_history_record(event, 1)
 
     def test_first_record_requires_genesis_hash(self) -> None:
         with self.assertRaisesRegex(
