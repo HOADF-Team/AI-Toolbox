@@ -155,6 +155,28 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             report = verify_runtime_archive_cryptographically(archive, policy)
         return report, anchor_verifier, stage_verifier
 
+    def rewrite_archive_json(self, archive: Path, relative: str, raw_json: str) -> None:
+        import hashlib
+
+        target = archive / relative
+        target.write_text(raw_json, encoding="utf-8")
+        manifest_path = archive / "MANIFEST.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        entry = next(item for item in manifest["entries"] if item["path"] == relative)
+        data = target.read_bytes()
+        entry["size"] = len(data)
+        entry["sha256"] = hashlib.sha256(data).hexdigest()
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def assert_duplicate_archive_json_rejected(
+        self, archive: Path, anchor_key: Path, tsa_ca: Path, relative: str, raw_json: str
+    ) -> None:
+        self.rewrite_archive_json(archive, relative, raw_json)
+        with self.assertRaisesRegex(
+            RuntimeArchiveVerificationError, f"invalid_archive_json:{relative}"
+        ):
+            self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
     def test_complete_archive_is_verified_with_external_trust_roots(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
@@ -227,6 +249,38 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                     "timestamp_ca_file": tsa_ca,
                 })
 
+
+    def test_duplicate_keys_in_archived_history_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            self.assert_duplicate_archive_json_rejected(
+                archive, anchor_key, tsa_ca, "trust/history.json",
+                '[{"event":{},"event":{}}]',
+            )
+
+    def test_duplicate_keys_in_archived_checkpoint_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            self.assert_duplicate_archive_json_rejected(
+                archive, anchor_key, tsa_ca, "trust/history-checkpoint.json",
+                '{"event_count":0,"event_count":0,"head_sha256":"' + "0" * 64 + '"}',
+            )
+
+    def test_duplicate_keys_in_archived_history_anchor_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            self.assert_duplicate_archive_json_rejected(
+                archive, anchor_key, tsa_ca, "trust/history-anchor.json",
+                '{"anchor_version":"1.0","anchor_version":"1.0","signature":"fixture"}',
+            )
+
+    def test_duplicate_keys_in_archived_stage_result_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            self.assert_duplicate_archive_json_rejected(
+                archive, anchor_key, tsa_ca, "workflow/stages/alpha.json",
+                '{"stage":"alpha","stage":"alpha","status":"completed"}',
+            )
 
     def test_duplicate_keys_in_archived_contract_fail_closed(self) -> None:
         import hashlib
