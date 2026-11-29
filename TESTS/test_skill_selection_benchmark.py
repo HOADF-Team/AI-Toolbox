@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from skill_selection_benchmark import score_benchmark, validate_benchmark  # noqa: E402
+from skill_selection_benchmark import load_json, score_benchmark, validate_benchmark  # noqa: E402
 
 
 class SelectionBenchmarkTests(unittest.TestCase):
@@ -22,6 +23,13 @@ class SelectionBenchmarkTests(unittest.TestCase):
         cls.catalog = json.loads(
             (ROOT / "CATALOG" / "skill-tools.json").read_text(encoding="utf-8")
         )
+
+    def test_benchmark_loader_rejects_duplicate_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "benchmark.json"
+            path.write_text('{"cases":[],"cases":[{}]}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate_json_object_key"):
+                load_json(path)
 
     def test_schema_and_coverage(self) -> None:
         self.assertEqual(validate_benchmark(self.benchmark, self.catalog), [])
