@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_skill_tools import check_skill
+from check_skill_tools import check_skill, load_json
 
 
 class CheckSkillToolsTests(unittest.TestCase):
@@ -19,6 +20,13 @@ class CheckSkillToolsTests(unittest.TestCase):
                 {"id": "playwright", "availability": "not_probed"},
                 {"id": "ruff", "availability": "missing"},
             ]}
+
+    def test_json_loader_rejects_duplicate_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "mapping.json"
+            path.write_text('{"skills":[],"skills":[{"id":"unexpected"}]}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate_json_object_key"):
+                load_json(path)
 
     def test_all_required_groups_satisfied(self) -> None:
         result = check_skill({"id": "python-development",
