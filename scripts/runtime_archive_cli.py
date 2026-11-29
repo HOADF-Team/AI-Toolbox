@@ -15,6 +15,7 @@ from typing import Any, Sequence
 
 from runtime_archive_export import create_cryptographic_runtime_archive
 from runtime_archive_verification import verify_runtime_archive_cryptographically
+from strict_json import StrictJSONError, loads_strict
 
 
 class RuntimeArchiveCLIError(ValueError):
@@ -50,8 +51,8 @@ def _load_json(path: Path, label: str) -> dict[str, Any]:
     if path.is_symlink() or not path.is_file():
         raise RuntimeArchiveCLIError(f"{label}_file_unavailable")
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        value = loads_strict(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveCLIError(f"{label}_file_invalid_json") from exc
     if not isinstance(value, dict):
         raise RuntimeArchiveCLIError(f"{label}_must_be_json_object")

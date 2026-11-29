@@ -130,5 +130,42 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             verify_runtime_archive(self.destination)
 
 
+    def test_duplicate_manifest_key_is_rejected(self) -> None:
+        self.create()
+        (self.destination / "MANIFEST.json").write_text(
+            '{"manifest_version":"1.0","manifest_version":"1.0",'
+            '"canonicalization":"python-json-sort-keys-compact-utf8-v1","entries":[]}',
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(RuntimeArchiveError, "archive_manifest_invalid_json"):
+            verify_runtime_archive(self.destination)
+
+    def test_duplicate_metadata_key_is_rejected_after_manifest_integrity_passes(self) -> None:
+        import hashlib
+
+        self.create()
+        metadata_path = self.destination / "archive.json"
+        metadata_path.write_text(
+            '{"archive_format":"hoadf.runtime-run-archive",'
+            '"archive_format":"hoadf.runtime-run-archive",'
+            '"archive_version":"1.0","run_id":"run-fixture-001",'
+            '"workflow_id":"workflow-fixture","stage_ids":["stage-a"],'
+            '"skill_ids":["fixture-skill"],"personal_ai_library_revision":"' + "a" * 40 + '",'
+            '"ai_toolbox_revision":"' + "b" * 40 + '",'
+            '"created_at":"2026-11-28T12:00:00Z","run_status":"completed",'
+            '"verification_policy":{"require_trusted_timestamps":true}}',
+            encoding="utf-8",
+        )
+        manifest_path = self.destination / "MANIFEST.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        entry = next(item for item in manifest["entries"] if item["path"] == "archive.json")
+        data = metadata_path.read_bytes()
+        entry["size"] = len(data)
+        entry["sha256"] = hashlib.sha256(data).hexdigest()
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeArchiveError, "archive_metadata_invalid_json"):
+            verify_runtime_archive(self.destination)
+
+
 if __name__ == "__main__":
     unittest.main()

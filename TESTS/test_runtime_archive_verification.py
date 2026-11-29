@@ -228,5 +228,30 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                 })
 
 
+    def test_duplicate_keys_in_archived_contract_fail_closed(self) -> None:
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            contract_path = archive / "workflow/contract.json"
+            contract_path.write_text(
+                '{"workflow_id":"archive-test","workflow_id":"archive-test",'
+                '"root_input_ref":"root","stages":[{"id":"alpha","skill_id":"alpha",'
+                '"required_fields":["decision"]}]}',
+                encoding="utf-8",
+            )
+            manifest_path = archive / "MANIFEST.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            entry = next(item for item in manifest["entries"] if item["path"] == "workflow/contract.json")
+            data = contract_path.read_bytes()
+            entry["size"] = len(data)
+            entry["sha256"] = hashlib.sha256(data).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError, "invalid_archive_json:workflow/contract.json"
+            ):
+                self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
+
 if __name__ == "__main__":
     unittest.main()

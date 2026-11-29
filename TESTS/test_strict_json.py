@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from strict_json import StrictJSONError, loads_strict  # noqa: E402
+
+
+class StrictJSONTests(unittest.TestCase):
+    def test_valid_nested_json_is_preserved(self) -> None:
+        self.assertEqual(loads_strict('{"items":[1,true,null,{"name":"ok"}]}'),
+                         {"items": [1, True, None, {"name": "ok"}]})
+
+    def test_duplicate_top_level_key_is_rejected(self) -> None:
+        with self.assertRaisesRegex(StrictJSONError, "duplicate_json_object_key"):
+            loads_strict('{"role":"user","role":"admin"}')
+
+    def test_duplicate_nested_key_is_rejected(self) -> None:
+        with self.assertRaisesRegex(StrictJSONError, "duplicate_json_object_key"):
+            loads_strict('{"outer":{"policy":1,"policy":2}}')
+
+    def test_non_standard_numeric_constants_are_rejected(self) -> None:
+        for value in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(StrictJSONError, "non_standard_json_constant"):
+                    loads_strict('{"value":' + value + '}')
+
+    def test_invalid_json_is_normalized(self) -> None:
+        with self.assertRaisesRegex(StrictJSONError, "invalid_json"):
+            loads_strict('{"unterminated":')
+
+
+if __name__ == "__main__":
+    unittest.main()

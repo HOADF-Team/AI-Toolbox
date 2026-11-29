@@ -198,5 +198,19 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             self.assertEqual(result, 2)
 
 
+    def test_trust_config_rejects_duplicate_json_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp) / "trust.json"
+            config.write_text(
+                '{"history_anchor_key_id":"anchor-a",'
+                '"history_anchor_key_id":"anchor-b",'
+                '"history_anchor_public_key":"anchor.pub",'
+                '"timestamp_ca_file":"tsa.pem"}',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeArchiveCLIError, "trust_config_file_invalid_json"):
+                load_trust_policy(config)
+
+
 if __name__ == "__main__":
     unittest.main()

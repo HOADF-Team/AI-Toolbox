@@ -13,6 +13,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from strict_json import StrictJSONError, loads_strict
+
 
 class TrustRegistryError(ValueError):
     """Raised when a trust registry entry cannot authorize a signature."""
@@ -86,8 +88,8 @@ def resolve_trusted_key(
     if not isinstance(artifact_type, str) or not artifact_type:
         raise TrustRegistryError("artifact_type_required")
     try:
-        registry = json.loads(registry_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        registry = loads_strict(registry_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise TrustRegistryError("trust_registry_unavailable_or_invalid_json") from exc
     if not isinstance(registry, dict) or registry.get("registry_version") != "1.0":
         raise TrustRegistryError("unsupported_trust_registry_version")

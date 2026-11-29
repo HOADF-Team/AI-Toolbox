@@ -151,5 +151,20 @@ class RuntimeArchiveExportTests(unittest.TestCase):
                 )
 
 
+    def test_export_rejects_duplicate_keys_in_source_contract(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            contract = source / "workflow/contract.json"
+            contract.write_text(
+                '{"workflow_id":"export-test","workflow_id":"export-test",'
+                '"root_input_ref":"root","stages":[{"id":"alpha","skill_id":"alpha",'
+                '"required_fields":["decision"]}]}',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeArchiveExportError, "invalid_export_json:workflow/contract.json"):
+                create_cryptographic_runtime_archive(source, root / "archive", metadata, files)
+
+
 if __name__ == "__main__":
     unittest.main()

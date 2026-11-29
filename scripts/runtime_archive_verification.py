@@ -19,6 +19,7 @@ from handoff_runtime import stage_result_sha256
 from artifact_provenance import validate_provenance_envelope
 from runtime_run_archive import verify_runtime_archive
 from trust_registry_history import verify_history_anchor
+from strict_json import StrictJSONError, loads_strict
 
 
 class RuntimeArchiveVerificationError(ValueError):
@@ -112,8 +113,8 @@ def _safe_directory(root: Path, relative: str) -> Path:
 def _read_json(root: Path, relative: str) -> Any:
     path = _safe_file(root, relative)
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return loads_strict(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveVerificationError(f"invalid_archive_json:{relative}") from exc
 
 
