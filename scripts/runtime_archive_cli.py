@@ -6,7 +6,9 @@ It never discovers source files, contacts a TSA, or authorizes runtime handoff.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Sequence
@@ -155,6 +157,35 @@ def load_trust_policy(config_path: Path) -> dict[str, Any]:
     return policy
 
 
+
+def compute_trust_pins(
+    registry_file: Path, timestamp_ca_file: Path, history_anchor_public_key: Path
+) -> dict[str, str]:
+    """Compute v2 host pins from independently authenticated trust material."""
+    registry = _validate_trust_file(registry_file, "registry")
+    tsa_bundle = _validate_trust_file(timestamp_ca_file, "timestamp_ca")
+    anchor_key = _validate_trust_file(
+        history_anchor_public_key, "history_anchor_public_key"
+    )
+    try:
+        completed = subprocess.run(
+            ["openssl", "pkey", "-pubin", "-in", str(anchor_key), "-outform", "DER"],
+            check=False, capture_output=True, timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeArchiveCLIError("history_anchor_spki_export_failed") from exc
+    if completed.returncode != 0 or not completed.stdout:
+        raise RuntimeArchiveCLIError("history_anchor_spki_export_failed")
+    return {
+        "registry_sha256": hashlib.sha256(registry.read_bytes()).hexdigest(),
+        "timestamp_ca_sha256": hashlib.sha256(tsa_bundle.read_bytes()).hexdigest(),
+        "history_anchor_public_key_spki_sha256": hashlib.sha256(
+            completed.stdout
+        ).hexdigest(),
+    }
+
+
+
 def export_from_request(request_path: Path) -> dict[str, Any]:
     request = _load_json(request_path, "export_request")
     if set(request) != _EXPORT_FIELDS:
@@ -200,6 +231,12 @@ def build_parser() -> argparse.ArgumentParser:
     export_parser = commands.add_parser("export", help="create an archive from an explicit file map")
     export_parser.add_argument("--request", required=True, type=Path, help="JSON export request")
     export_parser.add_argument("--report", type=Path, help="write the package report to a new JSON file")
+    pins_parser = commands.add_parser(
+        "pins", help="compute version-2 trust pins from independently provisioned files"
+    )
+    pins_parser.add_argument("--registry-file", required=True, type=Path, help="trusted registry.json copy")
+    pins_parser.add_argument("--timestamp-ca-file", required=True, type=Path, help="host TSA trust bundle")
+    pins_parser.add_argument("--history-anchor-public-key", required=True, type=Path, help="host history-anchor public key")
     verify_parser = commands.add_parser("verify", help="perform offline cryptographic audit")
     verify_parser.add_argument("--archive", required=True, type=Path, help="archive directory")
     verify_parser.add_argument("--trust-config", required=True, type=Path, help="host trust-root JSON")
@@ -212,6 +249,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "export":
             report = export_from_request(args.request)
+        elif args.command == "pins":
+            report = compute_trust_pins(
+                args.registry_file, args.timestamp_ca_file,
+                args.history_anchor_public_key,
+            )
         else:
             report = verify_archive(args.archive, args.trust_config)
         _write_report(report, args.report)
