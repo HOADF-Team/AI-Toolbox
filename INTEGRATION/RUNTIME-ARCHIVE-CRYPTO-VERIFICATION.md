@@ -12,6 +12,11 @@ The verifier host must supply:
 - `history_anchor_public_key`: independently provisioned public key that authenticates the registry-history checkpoint;
 - `history_anchor_key_id`: expected key identifier for that anchor;
 - `timestamp_ca_file`: independently provisioned TSA trust bundle;
+- for version-2 archives, three independently provisioned SHA-256 pins are mandatory:
+  `registry_sha256` (raw bytes of the archived `trust/registry.json`),
+  `timestamp_ca_sha256` (raw bytes of the host TSA PEM bundle), and
+  `history_anchor_public_key_spki_sha256` (DER SubjectPublicKeyInfo bytes of the
+  host history-anchor public key).
 - optionally `timestamp_untrusted_chain_file`: intermediate/TSA certificates, never a trust root.
 
 Trusted RFC 3161 timestamps are required by default for both the registry-history anchor and every stage signature. Setting `require_trusted_timestamps=False` is an explicit weaker audit policy and must not be used where trusted time is required.
