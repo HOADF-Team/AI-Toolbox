@@ -271,6 +271,7 @@ def _validate_stage_result(
                 errors.append("artifact_provenance_input_content_binding_mismatch")
     if integrity_policy is not None and isinstance(artifact_provenance, dict):
         bundle = result.get("integrity_bundle")
+            trusted_public_key: Path | bytes
         if not isinstance(bundle, dict):
             errors.append("missing_integrity_bundle")
         else:
