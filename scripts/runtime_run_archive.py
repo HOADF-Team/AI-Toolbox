@@ -82,32 +82,34 @@ def _regular_source(root: Path, relative: str) -> Path:
 
 
 def _archive_files(root: Path) -> dict[str, Path]:
+    """Enumerate a bounded archive tree without materializing directory listings."""
     files: dict[str, Path] = {}
+    pending = [root]
     directory_count = 0
-    for current, dirs, names in os.walk(root, topdown=True, followlinks=False):
-        current_path = Path(current)
-        directory_count += len(dirs)
-        if directory_count > MAX_ARCHIVE_DIRECTORIES:
-            raise RuntimeArchiveError("archive_directory_count_limit_exceeded")
-        if len(files) + len(names) > MAX_ARCHIVE_FILES + 1:
-            raise RuntimeArchiveError("archive_file_count_limit_exceeded")
-        for directory in list(dirs):
-            candidate = current_path / directory
-            if candidate.is_symlink():
-                raise RuntimeArchiveError("archive_symlink_not_allowed")
-        dirs.sort()
-        for name in sorted(names):
-            candidate = current_path / name
-            if candidate.is_symlink():
-                raise RuntimeArchiveError("archive_symlink_not_allowed")
-            mode = candidate.stat(follow_symlinks=False).st_mode
-            if not stat.S_ISREG(mode):
-                raise RuntimeArchiveError("archive_non_regular_file")
-            relative = candidate.relative_to(root).as_posix()
-            _safe_relative_path(relative)
-            files[relative] = candidate
+    while pending:
+        current_path = pending.pop()
+        try:
+            with os.scandir(current_path) as entries:
+                for entry in entries:
+                    candidate = current_path / entry.name
+                    if entry.is_symlink():
+                        raise RuntimeArchiveError("archive_symlink_not_allowed")
+                    if entry.is_dir(follow_symlinks=False):
+                        directory_count += 1
+                        if directory_count > MAX_ARCHIVE_DIRECTORIES:
+                            raise RuntimeArchiveError("archive_directory_count_limit_exceeded")
+                        pending.append(candidate)
+                        continue
+                    if not entry.is_file(follow_symlinks=False):
+                        raise RuntimeArchiveError("archive_non_regular_file")
+                    if len(files) >= MAX_ARCHIVE_FILES + 1:
+                        raise RuntimeArchiveError("archive_file_count_limit_exceeded")
+                    relative = candidate.relative_to(root).as_posix()
+                    _safe_relative_path(relative)
+                    files[relative] = candidate
+        except OSError as exc:
+            raise RuntimeArchiveError("archive_tree_unavailable") from exc
     return files
-
 
 def create_runtime_archive(
     source_root: Path,
