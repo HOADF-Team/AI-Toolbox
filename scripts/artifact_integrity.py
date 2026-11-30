@@ -243,8 +243,17 @@ def verify_integrity_bundle(
         relative_path = item["path"]
         # Preserve stable validation errors while the actual read is performed
         # through the descriptor-pinned helper (never reopen the validated path).
+        if (
+            len(relative_path) > MAX_RELATIVE_PATH_BYTES
+            or any(0xD800 <= ord(char) <= 0xDFFF for char in relative_path)
+        ):
+            raise IntegrityVerificationError("evidence_path_must_be_relative_and_confined")
         relative = Path(relative_path)
-        if relative.is_absolute() or ".." in relative.parts:
+        if (
+            relative.is_absolute() or ".." in relative.parts
+            or len(relative.parts) > MAX_PATH_COMPONENTS
+            or any(len(part) > MAX_PATH_COMPONENT_BYTES for part in relative.parts)
+        ):
             raise IntegrityVerificationError("evidence_path_must_be_relative_and_confined")
         try:
             evidence_bytes = read_regular_file(root, relative_path)
