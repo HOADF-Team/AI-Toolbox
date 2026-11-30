@@ -308,6 +308,58 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                     },
                 )
 
+    def test_verifier_rejects_excessive_stage_count_before_stage_processing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            with patch("runtime_archive_verification.MAX_ARCHIVE_FILES", 0):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveVerificationError, "archive_stage_count_limit_exceeded"
+                ):
+                    self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
+    def test_verifier_rejects_excessive_history_event_count_early(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            self.rewrite_archive_json(archive, "trust/history.json", "[{}, {}]")
+            with patch("runtime_archive_verification.MAX_ARCHIVE_FILES", 1):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveVerificationError,
+                    "registry_history_event_count_limit_exceeded",
+                ):
+                    self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
+    def test_verifier_rejects_excessive_registry_key_count_early(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            registry_path = archive / "trust/registry.json"
+            registry = json.loads(registry_path.read_text(encoding="utf-8"))
+            registry["keys"].append({"public_key_file": "second.pub"})
+            self.rewrite_archive_json(archive, "trust/registry.json", json.dumps(registry))
+            with patch("runtime_archive_verification.MAX_ARCHIVE_FILES", 1):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveVerificationError,
+                    "trust_registry_key_count_limit_exceeded",
+                ):
+                    self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
+    def test_verifier_rejects_excessive_evidence_count_before_path_processing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            stage_path = archive / "workflow/stages/alpha.json"
+            stage = json.loads(stage_path.read_text(encoding="utf-8"))
+            stage["integrity_bundle"]["statement"]["evidence"] = [
+                {"path": f"proof-{index}.txt"} for index in range(11)
+            ]
+            self.rewrite_archive_json(
+                archive, "workflow/stages/alpha.json", json.dumps(stage)
+            )
+            with patch("runtime_archive_verification.MAX_ARCHIVE_FILES", 10):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveVerificationError,
+                    "stage_evidence_count_limit_exceeded:alpha",
+                ):
+                    self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
     def test_complete_archive_is_verified_with_external_trust_roots(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
