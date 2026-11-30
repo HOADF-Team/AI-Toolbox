@@ -6,8 +6,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -53,7 +53,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             [sys.executable, "-c", "print('ok')"], timeout=5
         )
         self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout, "ok\\n")
+        self.assertEqual(result.stdout, "ok\n")
 
     def test_bounded_process_kills_child_on_output_limit(self) -> None:
         with self.assertRaisesRegex(
@@ -61,7 +61,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         ):
             with patch("trust_registry_history.MAX_OPENSSL_OUTPUT_BYTES", 1024):
                 _run_bounded_process(
-                    [sys.executable, "-c", "import sys; sys.stdout.write('x' * 8192)"],
+                    [
+                        sys.executable, "-c",
+                        "import sys; sys.stdout.write('x' * 8192)",
+                    ],
                     timeout=5,
                 )
 
