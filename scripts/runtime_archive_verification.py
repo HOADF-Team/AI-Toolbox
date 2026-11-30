@@ -20,7 +20,6 @@ from handoff_contract import validate_handoff_chain
 from handoff_runtime import stage_result_sha256
 from artifact_provenance import validate_provenance_envelope
 from runtime_run_archive import (
-    DEFAULT_MAX_FILE_BYTES,
     MAX_ARCHIVE_FILES,
     verify_runtime_archive,
 )
