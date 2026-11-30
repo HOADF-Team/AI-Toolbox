@@ -19,7 +19,7 @@ python scripts/skill_selection_runtime_eval.py prepare \
   --output /tmp/skill-selection-requests.json
 ```
 
-The exported bundle contains 33 synthetic task requests, candidate Skill IDs, and immutable canonical manifest URLs. It deliberately omits required/acceptable/excluded Skills, expected decisions, annotation rationales, and human-review labels. Do not send `TESTS/selection-benchmark/benchmark.json` or the gold annotations to the planner.
+The exported bundle contains 40 synthetic task requests, candidate Skill IDs, and immutable canonical manifest URLs. It deliberately omits required/acceptable/excluded Skills, expected decisions, annotation rationales, and human-review labels. Do not send `TESTS/selection-benchmark/benchmark.json` or the gold annotations to the planner.
 
 The host should resolve manifests from a trusted checkout at the pinned SHA, read the canonical Markdown, and ask its planner to choose only from the provided Skill IDs. A manifest URL is a reference, not proof that the host fetched or verified it.
 
