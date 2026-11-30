@@ -1,7 +1,7 @@
 # Skill → Tool dependency map
 
-**Source:** `HOADF-Team/Personal-AI-Library` — 25 `SKILL.md` files on `main` (PR #9 merged).
-**Inventory date:** 2026-11-27.
+**Source:** `HOADF-Team/Personal-AI-Library` — 32 `SKILL.md` files at release `v0.2.0` (`1eeee807476c16753bf3093cc29f0310bc5c22df`; PR #38 merged).
+**Inventory date:** 2026-11-30.
 **Purpose:** map workflow instructions to concrete software capabilities. This is a discovery and planning document, not a claim that every candidate is installed, reviewed, or tested.
 
 ## Status legend
@@ -53,6 +53,13 @@
 | `marketplace-listings` | Image preparation, listing copy and structured product data | Image tools above; spreadsheet; native marketplace interfaces | ImageMagick, ExifTool, GIMP, and rembg (`tested`) in catalog; native marketplace interfaces remain service-specific; no universal uploader recommended |
 | `google-sheets` | Sheets API and Apps Script automation | Google Sheets / Apps Script; clasp for local Apps Script development | External service; OAuth scopes, quotas and account permissions matter |
 | `documents-office` | DOCX/XLSX/PPTX/PDF read/write, conversion, OCR and validation | LibreOffice; Pandoc; Poppler; Tesseract; format-specific Python libraries | LibreOffice, Pandoc, Poppler, and Tesseract in catalog (`tested`); choose per format; macro and formula fidelity still require task-specific tests |
+| `connector-management` | Discover runtime connectors, inspect tool schemas, verify account/object permissions and operation scopes | Connected-app/tool registry and current runtime tool discovery | Hosted runtime capability; no local tool dependency or readiness claim; check permissions per task |
+| `github-connector` | Read and manage repositories, branches, pull requests, issues and CI through authorized GitHub tools | Connected GitHub integration; Git CLI only when a local checkout is actually needed | Hosted connector; use exact repository, branch and SHA; no extra downloadable tool record implied |
+| `huggingface-connector` | Inspect Hub models, datasets, Spaces, revisions, files and deployment status | Connected Hugging Face Hub integration | Hosted connector; inspect license and remote-code risk; no model weights or datasets downloaded by default |
+| `supabase-connector` | Inspect schemas, run scoped SQL, review RLS and safely manage approved project records | Connected Supabase project integration | Hosted connector; start read-only; service-role/RLS bypass and destructive writes require explicit scope |
+| `google-calendar-connector` | Read calendars, check availability and create or update approved events | Connected Google Calendar integration | Hosted connector; verify timezone, calendar scope and event identity; no local dependency |
+| `canva-connector` | Find, create and edit designs and verify exports | Connected Canva integration | Hosted connector; check editable access, plan limits and export completion; no local dependency |
+| `chatgpt-space-connector` | Search and update pages and documentation in ChatGPT Space | Connected ChatGPT Space integration | Hosted connector; verify space/page identity and permissions; no local dependency |
 
 ## Current coverage and remaining work
 
