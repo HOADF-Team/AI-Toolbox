@@ -317,6 +317,69 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeArchiveError, "duplicate_archive_stage_id"):
             create_runtime_archive(self.source, self.destination, metadata, self.files)
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux renameat2 publication is required")
+    def test_destination_created_before_publish_is_never_replaced(self) -> None:
+        import runtime_run_archive
+
+        original_publish = runtime_run_archive._publish_directory_noreplace
+
+        def create_destination_then_publish(parent_fd, staging_name, destination_name):
+            self.destination.mkdir()
+            marker = self.destination / "preserve.txt"
+            marker.write_text("created concurrently", encoding="utf-8")
+            original_publish(parent_fd, staging_name, destination_name)
+
+        with patch(
+            "runtime_run_archive._publish_directory_noreplace",
+            side_effect=create_destination_then_publish,
+        ):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_destination_already_exists"
+            ):
+                self.create()
+        self.assertEqual(
+            (self.destination / "preserve.txt").read_text(encoding="utf-8"),
+            "created concurrently",
+        )
+        self.assertEqual(
+            [path.name for path in self.root.iterdir() if path.name.startswith(".runtime-archive-")],
+            [],
+        )
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux descriptor-relative staging is required")
+    def test_parent_path_swap_does_not_redirect_staging_or_publication(self) -> None:
+        import runtime_run_archive
+
+        destination_parent = self.root / "destination-parent"
+        destination_parent.mkdir()
+        moved_parent = self.root / "destination-parent-moved"
+        outside = self.root / "outside-parent"
+        outside.mkdir()
+        destination = destination_parent / "archive"
+        real_mkdir = os.mkdir
+        swapped = False
+
+        def swap_parent_before_staging(name, mode=0o777, *, dir_fd=None):
+            nonlocal swapped
+            if (
+                not swapped and dir_fd is not None
+                and isinstance(name, str) and name.startswith(".runtime-archive-")
+            ):
+                destination_parent.rename(moved_parent)
+                destination_parent.symlink_to(outside, target_is_directory=True)
+                swapped = True
+            return real_mkdir(name, mode=mode, dir_fd=dir_fd)
+
+        with patch("runtime_run_archive.os.mkdir", side_effect=swap_parent_before_staging):
+            report = create_runtime_archive(
+                self.source, destination, self.metadata, self.files
+            )
+
+        self.assertTrue(swapped)
+        self.assertEqual(report["status"], "archive_integrity_verified")
+        self.assertTrue((moved_parent / "archive" / "MANIFEST.json").is_file())
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_existing_destination_is_not_overwritten(self) -> None:
         self.destination.mkdir()
         with self.assertRaisesRegex(RuntimeArchiveError, "destination_already_exists"):
