@@ -217,6 +217,36 @@ class RuntimeArchiveExportTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeArchiveExportError, "export_content_artifact_(size|digest)_mismatch"):
                 create_cryptographic_runtime_archive(source, root / "archive", metadata, files)
 
+    def test_export_rejects_unlisted_file_added_after_packaging(self) -> None:
+        import runtime_archive_export
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            original_packager = runtime_archive_export.create_runtime_archive
+
+            def package_then_add_file(source_root, destination, archive_metadata, file_map):
+                report = original_packager(
+                    source_root, destination, archive_metadata, file_map
+                )
+                (destination / "late-extra.txt").write_text(
+                    "added after package verification", encoding="utf-8"
+                )
+                return report
+
+            with patch(
+                "runtime_archive_export.create_runtime_archive",
+                side_effect=package_then_add_file,
+            ):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveExportError,
+                    "export_packaged_archive_verification_failed",
+                ):
+                    create_cryptographic_runtime_archive(
+                        source, root / "archive", metadata, files
+                    )
+            self.assertFalse((root / "archive").exists())
+
     def test_export_rejects_source_swap_between_precheck_and_packaging(self) -> None:
         import runtime_archive_export
 
