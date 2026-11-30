@@ -320,7 +320,10 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             report["run_identity_verification"]["status"],
             "archive_signed_context_only",
         )
-        self.assertEqual(anchor_verifier.call_args.args[2], anchor_key)
+        self.assertEqual(
+            anchor_verifier.call_args.args[2].name,
+            "history-anchor-public-key.pem",
+        )
         self.assertEqual(stage_verifier.call_count, 1)
         self.assertTrue(report["limitations"])
 
@@ -508,6 +511,54 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             ):
                 self.verify_with_fixtures(archive, anchor_key, tsa_ca)
 
+
+    def test_external_trust_inputs_are_snapshotted_before_verification(self) -> None:
+        import runtime_archive_verification as verification_module
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "trust").mkdir()
+            (root / "trust" / "registry.json").write_bytes(b"original registry")
+            sources = {
+                "history_anchor_public_key": root / "anchor.pem",
+                "timestamp_ca_file": root / "tsa-ca.pem",
+                "timestamp_untrusted_chain_file": root / "tsa-chain.pem",
+                "historical_tsa_crl_file": root / "historical.crl",
+                "current_tsa_crl_file": root / "current.crl",
+            }
+            original = {}
+            for field, path in sources.items():
+                original[field] = f"original:{field}".encode("ascii")
+                path.write_bytes(original[field])
+
+            def verify_after_replacement(
+                archive_root: Path, trust_policy: dict[str, object],
+                now: object = None, registry_snapshot: Path | None = None,
+            ) -> dict[str, str]:
+                for path in sources.values():
+                    path.write_bytes(b"attacker replacement")
+                self.assertIsNotNone(registry_snapshot)
+                self.assertEqual(registry_snapshot.read_bytes(), b"original registry")
+                (root / "trust" / "registry.json").write_bytes(b"replaced registry")
+                for field, expected in original.items():
+                    snapshot_path = trust_policy[field]
+                    self.assertIsInstance(snapshot_path, Path)
+                    self.assertEqual(snapshot_path.read_bytes(), expected)
+                return {"status": "snapshots_pinned"}
+
+            with patch.object(
+                verification_module,
+                "_verify_runtime_archive_cryptographically_with_snapshots",
+                side_effect=verify_after_replacement,
+            ):
+                report = verify_runtime_archive_cryptographically(
+                    root,
+                    {
+                        **{field: path for field, path in sources.items()},
+                        "history_anchor_key_id": "external-anchor",
+                    },
+                )
+            self.assertEqual(report["status"], "snapshots_pinned")
 
 if __name__ == "__main__":
     unittest.main()

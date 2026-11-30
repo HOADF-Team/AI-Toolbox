@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 import subprocess
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -18,7 +19,7 @@ from handoff_contract import validate_handoff_chain
 from handoff_runtime import stage_result_sha256
 from artifact_provenance import validate_provenance_envelope
 from runtime_run_archive import verify_runtime_archive
-from safe_archive_io import read_regular_file
+from safe_archive_io import SafeFileError, read_regular_file
 from trust_registry_history import verify_history_anchor
 from strict_json import StrictJSONError, loads_strict
 from artifact_content_binding import (
@@ -149,10 +150,78 @@ def _verify_archived_content_binding(root: Path, binding: Any, stage_id: Any) ->
     return path
 
 
+def _snapshot_external_trust_policy(
+    trust_policy: dict[str, Any], directory: Path
+) -> dict[str, Any]:
+    """Copy host trust inputs once so pins and cryptographic checks share bytes."""
+    snapshot = dict(trust_policy)
+    fields = (
+        ("history_anchor_public_key", "history-anchor-public-key.pem"),
+        ("timestamp_ca_file", "timestamp-ca-bundle.pem"),
+        ("timestamp_untrusted_chain_file", "timestamp-untrusted-chain.pem"),
+        ("historical_tsa_crl_file", "historical-tsa.crl"),
+        ("current_tsa_crl_file", "current-tsa.crl"),
+    )
+    for field, filename in fields:
+        value = trust_policy.get(field)
+        if value is None and field not in {"history_anchor_public_key", "timestamp_ca_file"}:
+            continue
+        if not isinstance(value, (str, Path)) or not str(value):
+            raise RuntimeArchiveVerificationError("external_trust_anchor_policy_invalid")
+        source = Path(value)
+        try:
+            content = read_regular_file(
+                source.parent, source.name, max_bytes=16 * 1024 * 1024
+            )
+        except (OSError, SafeFileError) as exc:
+            raise RuntimeArchiveVerificationError(
+                f"external_trust_input_unavailable:{field}"
+            ) from exc
+        destination = directory / filename
+        destination.write_bytes(content)
+        snapshot[field] = destination
+    return snapshot
+
+
 def verify_runtime_archive_cryptographically(
     archive_root: Path,
     trust_policy: dict[str, Any],
     now: datetime | None = None,
+) -> dict[str, Any]:
+    """Verify using one immutable-in-process snapshot of each host trust input."""
+    if not isinstance(trust_policy, dict):
+        raise RuntimeArchiveVerificationError("external_trust_policy_required")
+    required_policy = {
+        "history_anchor_public_key", "history_anchor_key_id", "timestamp_ca_file"
+    }
+    if not required_policy.issubset(trust_policy):
+        raise RuntimeArchiveVerificationError("external_trust_anchors_required")
+    with tempfile.TemporaryDirectory(prefix="runtime-archive-trust-") as temp_dir:
+        snapshot_directory = Path(temp_dir)
+        snapshot_policy = _snapshot_external_trust_policy(
+            trust_policy, snapshot_directory
+        )
+        try:
+            registry_bytes = read_regular_file(
+                Path(archive_root), "trust/registry.json",
+                max_bytes=16 * 1024 * 1024,
+            )
+        except (OSError, SafeFileError) as exc:
+            raise RuntimeArchiveVerificationError(
+                "archived_trust_registry_unreadable"
+            ) from exc
+        registry_snapshot = snapshot_directory / "archived-trust-registry.json"
+        registry_snapshot.write_bytes(registry_bytes)
+        return _verify_runtime_archive_cryptographically_with_snapshots(
+            archive_root, snapshot_policy, now, registry_snapshot
+        )
+
+
+def _verify_runtime_archive_cryptographically_with_snapshots(
+    archive_root: Path,
+    trust_policy: dict[str, Any],
+    now: datetime | None = None,
+    registry_snapshot: Path | None = None,
 ) -> dict[str, Any]:
     """Verify every stage signature, timestamp, registry history and handoff link.
 
@@ -272,7 +341,11 @@ def verify_runtime_archive_cryptographically(
             _public_key_spki_sha256(anchor_key),
         )
 
-    registry_path = _safe_file(root, "trust/registry.json")
+    registry_path = (
+        registry_snapshot
+        if registry_snapshot is not None
+        else _safe_file(root, "trust/registry.json")
+    )
     if strict_pins:
         _verify_trust_pin(
             trust_policy, "registry_sha256",
@@ -289,7 +362,12 @@ def verify_runtime_archive_cryptographically(
     # cryptographic trust anchor. Enforce the verifier's schema-derived file
     # allowlist so an attacker cannot append an unrelated file and simply
     # rewrite MANIFEST.json to make the expanded package self-consistent.
-    registry = _read_json(root, "trust/registry.json")
+    try:
+        registry = loads_strict(registry_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
+        raise RuntimeArchiveVerificationError(
+            "invalid_archive_json:trust/registry.json"
+        ) from exc
     registry_keys = registry.get("keys") if isinstance(registry, dict) else None
     if not isinstance(registry_keys, list):
         raise RuntimeArchiveVerificationError("trust_registry_package_invalid")
