@@ -54,6 +54,20 @@
 | `google-sheets` | Sheets API and Apps Script automation | Google Sheets / Apps Script; clasp for local Apps Script development | External service; OAuth scopes, quotas and account permissions matter |
 | `documents-office` | DOCX/XLSX/PPTX/PDF read/write, conversion, OCR and validation | LibreOffice; Pandoc; Poppler; Tesseract; format-specific Python libraries | LibreOffice, Pandoc, Poppler, and Tesseract in catalog (`tested`); choose per format; macro and formula fidelity still require task-specific tests |
 
+## Hosted connector workflows (pending Skills v0.2.0)
+
+These seven proposed Skills are tracked in Personal-AI-Library PR #38. They use hosted runtime capabilities, not additional local dependencies. Verify permissions and actual availability per task. No new tool records or readiness claims are implied.
+
+| Proposed Skill | Capability |
+|---|---|
+| `connector-management` | Runtime tool discovery and permission checks |
+| `github-connector` | GitHub repository operations |
+| `huggingface-connector` | Hugging Face Hub |
+| `supabase-connector` | Supabase database operations |
+| `google-calendar-connector` | Calendar operations |
+| `canva-connector` | Design operations |
+| `chatgpt-space-connector` | Space documentation |
+
 ## Current coverage and remaining work
 
 The catalog now contains **41 tool records**: 38 `tested` and 3 `reviewed`.  Security is a first-class Toolbox capability under `TOOLS/security/`, with its own smoke-test workflow and a coverage index at `TOOLS/security/README.md`. Hummingbot and Freqtrade are reviewed engine candidates only; neither has been installed or runtime-tested in AI-Toolbox. The new ta.py and backtesting.py records passed pinned installation and focused offline runtime checks in GitHub Actions; see each record for exact scope and limitations. CCXT installation passed; BingX spot/swap and OKX spot public data passed. Binance and Bybit were blocked by GitHub runner region restrictions and remain unverified at the endpoint level. Bandit passed pinned installation and safe/unsafe fixture scans in isolated CI. Redocly CLI passed pinned installation, OpenAPI lint, and Arazzo API workflow checks in isolated CI. Schemathesis passed pinned installation and a bounded property-based test against a loopback API fixture; 30 generated cases passed. Mockoon CLI passed pinned installation, inventory detection, OpenAPI import/validation, and a loopback HTTP mock test; its MCP server interface is documented but not runtime-tested. Podman passed a rootless container smoke test and is marked `tested`; see `TOOLS/container-runtime/podman/TOOL.md` for the exact environment and scope.
