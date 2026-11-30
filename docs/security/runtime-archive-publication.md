@@ -79,9 +79,9 @@ Keep the staging directory private (mode 0700 where supported). This reduces exp
 
 ## Threat model boundary
 
-Directory descriptors pin the directory objects used by the operation and prevent ancestor-path substitution from redirecting operations after the descriptors have been opened.
+Directory descriptors pin the directory objects used by the operation and prevent ancestor-path substitution from redirecting operations after the descriptors have been opened. The publisher rejects destination parents with group/other write bits unless the sticky bit is set. This prevents unprivileged principals from replacing staging entries in ordinary shared-writable directories; sticky directories such as `/tmp` remain eligible.
 
-They do **not** make a directory immune to a malicious process running under the same effective user identity with sufficient permission to mutate entries in the selected parent or staging directory. The implementation must not claim protection against arbitrary same-UID interference. Where the parent is writable by other principals, ownership, permissions, sticky-bit behavior, and filesystem semantics must be considered explicitly.
+This does **not** make a directory immune to a malicious process running under the same effective user identity with sufficient permission to mutate entries in the selected parent or staging directory. The implementation must not claim protection against arbitrary same-UID interference or privileged actors.
 
 The no-replace publication primitive prevents clobbering a destination that appears concurrently; it does not by itself guarantee durable persistence after power loss. Durability guarantees (directory fsync and filesystem-specific behavior) should be treated as a separate requirement and tested before being claimed.
 

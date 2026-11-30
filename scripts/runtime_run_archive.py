@@ -166,6 +166,17 @@ def _publish_directory_noreplace(parent_fd: int, staging_name: str, destination_
 
 
 
+
+def _validate_destination_parent_permissions(parent_fd: int) -> None:
+    """Reject shared writable parents unless sticky-bit rules protect entries."""
+    parent_stat = os.fstat(parent_fd)
+    if not stat.S_ISDIR(parent_stat.st_mode):
+        raise RuntimeArchiveError("archive_destination_parent_not_directory")
+    shared_write = parent_stat.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+    sticky = parent_stat.st_mode & stat.S_ISVTX
+    if shared_write and not sticky:
+        raise RuntimeArchiveError("archive_destination_parent_shared_writable")
+
 def _assert_staging_identity(
     parent_fd: int, staging_name: str, expected_identity: tuple[int, int]
 ) -> None:
@@ -314,6 +325,8 @@ def create_runtime_archive(
             raise RuntimeArchiveError(
                 "archive_destination_parent_unavailable_or_unsafe"
             ) from exc
+
+        _validate_destination_parent_permissions(parent_fd)
 
         for _ in range(16):
             candidate = f".runtime-archive-{secrets.token_hex(16)}"
