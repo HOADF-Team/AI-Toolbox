@@ -735,6 +735,11 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         adapter, _ = self.adapter_for()
         report = execute_with_adapter(
             self.contract, self.plan(), adapter,
+            integrity_policy={
+                "trusted_public_key": "/tmp/mock-public-key.pem",
+                "trusted_key_id": "test-key",
+                "evidence_root": "/tmp/mock-evidence",
+            },
             root_input_content_binding={"ref": "scenario:demo"},
         )
         self.assertEqual(report["stopped_reason"], "content_binding_requires_resolver_and_root_binding")
