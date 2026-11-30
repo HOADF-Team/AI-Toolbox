@@ -85,6 +85,8 @@ def create_cryptographic_runtime_archive(
     """
     if not isinstance(metadata, dict) or not isinstance(files, dict):
         raise RuntimeArchiveExportError("metadata_and_file_map_required")
+    if len(files) + 1 > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveExportError("export_file_count_limit_exceeded")
     run_id = metadata.get("run_id")
     if not isinstance(run_id, str) or not run_id.strip():
         raise RuntimeArchiveExportError("export_run_id_required")
