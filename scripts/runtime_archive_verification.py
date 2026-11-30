@@ -21,7 +21,11 @@ from handoff_runtime import stage_result_sha256
 from artifact_provenance import validate_provenance_envelope
 from runtime_run_archive import MAX_ARCHIVE_FILES, verify_runtime_archive
 from safe_archive_io import SafeFileError, read_regular_file
-from trust_registry_history import verify_history_anchor, verify_registry_history
+from trust_registry_history import (
+    RFC3161TrustSnapshot,
+    verify_history_anchor,
+    verify_registry_history,
+)
 from strict_json import StrictJSONError, loads_strict
 from artifact_content_binding import (
     ArtifactContentBindingError,
@@ -215,8 +219,14 @@ def verify_runtime_archive_cryptographically(
             ) from exc
         registry_snapshot = snapshot_directory / "archived-trust-registry.json"
         registry_snapshot.write_bytes(registry_bytes)
+        tsa_trust_snapshot = RFC3161TrustSnapshot(
+            trusted_ca_file=snapshot_policy["timestamp_ca_file"],
+            untrusted_chain_file=snapshot_policy.get("timestamp_untrusted_chain_file"),
+            historical_tsa_crl_file=snapshot_policy.get("historical_tsa_crl_file"),
+            current_tsa_crl_file=snapshot_policy.get("current_tsa_crl_file"),
+        )
         return _verify_runtime_archive_cryptographically_with_snapshots(
-            archive_root, snapshot_policy, now, registry_snapshot
+            archive_root, snapshot_policy, now, registry_snapshot, tsa_trust_snapshot
         )
 
 
@@ -225,6 +235,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
     trust_policy: dict[str, Any],
     now: datetime | None = None,
     registry_snapshot: Path | None = None,
+    tsa_trust_snapshot: RFC3161TrustSnapshot | None = None,
 ) -> dict[str, Any]:
     """Verify every stage signature, timestamp, registry history and handoff link.
 
@@ -429,6 +440,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
         current_tsa_crl_file=current_crl if use_tsa_crls else None,
         require_tsa_revocation=require_tsa_revocation,
         now=now,
+        trust_snapshot=tsa_trust_snapshot,
     )
     if anchor_report.get("status") != "signed_checkpoint_verified":
         raise RuntimeArchiveVerificationError("registry_history_anchor_not_verified")
@@ -628,6 +640,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             require_tsa_revocation=require_tsa_revocation,
             _verified_history_report=verified_history_report,
             _resolution_cache=trust_resolution_cache,
+            _tsa_trust_snapshot=tsa_trust_snapshot,
         )
         if report.get("status") != "archived_verified":
             raise RuntimeArchiveVerificationError(f"stage_archival_verification_failed:{stage_id}")
