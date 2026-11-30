@@ -90,7 +90,7 @@ Pass an explicit host policy to `execute_with_adapter(..., integrity_policy=...)
 - `trusted_key_id`: exact key identifier approved by host policy.
 - `evidence_root`: local directory containing the evidence files referenced by the signed bundle.
 
-When this policy is supplied, a missing bundle, bad signature, changed envelope, mismatched evidence reference, or changed evidence file blocks that stage and stops the chain. Without a policy, legacy structural checks continue and the report explicitly does not claim cryptographic verification. The policy is deliberately opt-in until a host has provisioned and reviewed its trust anchor.
+When this policy is supplied, a missing bundle, bad signature, changed envelope, mismatched evidence reference, or changed evidence file blocks that stage and stops the chain. Without a policy, legacy structural checks continue and the report explicitly does not claim cryptographic verification. The policy is deliberately opt-in until a host has provisioned and reviewed its trust anchor. Content-bound live handoff additionally refuses to run without this policy: the v2 input/output bindings must be covered by a verified Ed25519 integrity bundle before artifact resolution can advance the chain.
 
 ### Limits
 

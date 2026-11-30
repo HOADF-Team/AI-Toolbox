@@ -19,6 +19,12 @@ from artifact_integrity import (
 from artifact_provenance import validate_provenance_envelope
 from trust_registry import TrustRegistryError, resolve_trusted_key
 from handoff_contract import validate_handoff_chain
+from artifact_resolver import (
+    ArtifactResolutionError,
+    ArtifactResolver,
+    verify_resolved_artifact,
+)
+from artifact_content_binding import validate_content_binding
 
 
 class RuntimeProtocolError(ValueError):
@@ -254,6 +260,14 @@ def _validate_stage_result(
                 or inputs[0].get("ref") != envelope["input_ref"]
             ):
                 errors.append("artifact_provenance_input_ref_mismatch")
+            expected_input_binding = envelope.get("input_content_binding")
+            if expected_input_binding is not None and (
+                not isinstance(inputs, list) or len(inputs) != 1
+                or not isinstance(inputs[0], dict)
+                or artifact_provenance.get("envelope_version") != "2.0"
+                or inputs[0].get("content_binding") != expected_input_binding
+            ):
+                errors.append("artifact_provenance_input_content_binding_mismatch")
     if integrity_policy is not None and isinstance(artifact_provenance, dict):
         bundle = result.get("integrity_bundle")
         if not isinstance(bundle, dict):
@@ -372,8 +386,10 @@ def execute_with_adapter(
     adapter: Callable[[dict[str, Any]], dict[str, Any]],
     approvals: dict[str, dict[str, dict[str, Any]]] | None = None,
     integrity_policy: dict[str, Any] | None = None,
+    artifact_resolver: ArtifactResolver | None = None,
+    root_input_content_binding: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run an injected adapter; optional host trust policy enforces signatures and evidence hashes."""
+    """Run an injected adapter; optional host policies verify signatures and exact artifact bytes."""
     raw_contract_stages = contract.get("stages")
     contract_stages: list[Any] = (
         raw_contract_stages if isinstance(raw_contract_stages, list) else []
@@ -390,8 +406,23 @@ def execute_with_adapter(
     seen_output_refs = {root_input_ref} if isinstance(root_input_ref, str) and root_input_ref else set()
     seen_artifact_ids: set[str] = set()
     stopped_reason: str | None = None
+    previous_content_binding: dict[str, Any] | None = None
+    content_binding_enabled = artifact_resolver is not None or root_input_content_binding is not None
+    if content_binding_enabled and integrity_policy is None:
+        stopped_reason = "content_binding_requires_integrity_policy"
+    if stopped_reason is None and content_binding_enabled and (artifact_resolver is None or root_input_content_binding is None):
+        stopped_reason = "content_binding_requires_resolver_and_root_binding"
+    elif stopped_reason is None and content_binding_enabled:
+        try:
+            previous_content_binding = validate_content_binding(root_input_content_binding)
+            if previous_content_binding.get("ref") != root_input_ref:
+                stopped_reason = "root_input_content_binding_ref_mismatch"
+        except (TypeError, ValueError):
+            stopped_reason = "invalid_root_input_content_binding"
 
-    if not contract_stages:
+    if stopped_reason is not None:
+        pass
+    elif not contract_stages:
         stopped_reason = "invalid_contract_stages"
     elif not isinstance(plan, list) or len(plan) != len(contract_stages):
         stopped_reason = "invalid_plan_stage_count"
@@ -456,6 +487,17 @@ def execute_with_adapter(
         if artifacts:
             envelope["input_ref"] = artifacts[-1]["output_ref"]
             envelope["prior_stage_output_ref"] = artifacts[-1]["output_ref"]
+        if content_binding_enabled:
+            assert artifact_resolver is not None and previous_content_binding is not None
+            try:
+                resolved_input = verify_resolved_artifact(artifact_resolver, previous_content_binding)
+            except (ArtifactResolutionError, TypeError, ValueError):
+                stopped_reason = f"input_artifact_resolution_failed:{stage_id}"
+                break
+            envelope["input_content_binding"] = dict(previous_content_binding)
+            # This exact immutable byte object is delivered to the adapter; it must not resolve again.
+            envelope["input_artifact_bytes"] = resolved_input.data
+            envelope["input_storage_version"] = resolved_input.storage_version
         if missing:
             stopped_reason = f"approval_required:{stage_id}:{','.join(missing)}"
             break
@@ -477,6 +519,33 @@ def execute_with_adapter(
         if isinstance(artifact_id, str) and artifact_id:
             if artifact_id in seen_artifact_ids:
                 errors.append("duplicate_stage_artifact_id")
+        if content_binding_enabled and not errors:
+            assert artifact_resolver is not None
+            provenance_envelope = result.get("artifact_provenance")
+            payload = provenance_envelope.get("payload") if isinstance(provenance_envelope, dict) else None
+            if (
+                not isinstance(provenance_envelope, dict)
+                or not isinstance(payload, dict)
+                or provenance_envelope.get("envelope_version") != "2.0"
+            ):
+                errors.append("content_bound_handoff_requires_provenance_v2")
+            else:
+                output_binding = {
+                    "ref": payload.get("output_ref"),
+                    "sha256": payload.get("output_sha256"),
+                    "size_bytes": payload.get("output_size_bytes"),
+                    "media_type": payload.get("output_media_type"),
+                }
+                if "output_storage_version" in payload:
+                    output_binding["storage_version"] = payload["output_storage_version"]
+                try:
+                    normalized_output_binding = validate_content_binding(output_binding)
+                    if normalized_output_binding.get("ref") != result.get("output_ref"):
+                        raise ArtifactResolutionError("output_content_binding_ref_mismatch")
+                    resolved_output = verify_resolved_artifact(artifact_resolver, normalized_output_binding)
+                    previous_content_binding = dict(resolved_output.content_binding())
+                except (ArtifactResolutionError, TypeError, ValueError):
+                    errors.append("output_artifact_content_verification_failed")
         if errors:
             stopped_reason = f"invalid_stage_result:{envelope['stage']['id']}"
             stage_reports.append({"stage": envelope["stage"]["id"], "status": "invalid", "errors": errors})

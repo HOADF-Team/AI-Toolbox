@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import hashlib
 import os
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from local_tsa_fixture import LocalRfc3161TSA  # noqa: E402
 from artifact_signing import create_integrity_bundle  # noqa: E402
 from trust_registry import public_key_fingerprint  # noqa: E402
 from handoff_runtime import RuntimeProtocolError, build_workflow_plan, execute_with_adapter, stage_result_sha256  # noqa: E402
+from artifact_resolver import InMemoryArtifactResolver  # noqa: E402
 
 
 class RuntimeAdapterProtocolTests(unittest.TestCase):
@@ -641,6 +643,119 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             build_workflow_plan(
                 self.contract, self.skill_map, root, "task", "ref", SKILLS_REVISION
             )
+
+
+    def test_content_bound_live_handoff_resolves_and_delivers_exact_bytes(self) -> None:
+        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:"))
+        root_data = b'{"task":"root"}'
+        root_ref = self.contract.get("root_input_ref", "scenario:demo")
+        root = resolver.put(root_ref, root_data, media_type="application/json", storage_version="root-v1")
+        base_adapter, _ = self.adapter_for()
+        # Preserve adapter call tracking while recording each exact output byte sequence.
+        observed: list[tuple[str, bytes]] = []
+        original_adapter = base_adapter
+        def adapter(envelope: dict[str, Any]) -> dict[str, Any]:
+            result = original_adapter(envelope)
+            input_bytes = envelope["input_artifact_bytes"]
+            observed.append((envelope["stage"]["id"], input_bytes))
+            output_data = json.dumps(result, sort_keys=True).encode("utf-8")
+            stored = resolver.put(result["output_ref"], output_data, media_type="application/json",
+                                  storage_version=f"{envelope['stage']['id']}-v1")
+            provenance = result["artifact_provenance"]
+            provenance["envelope_version"] = "2.0"
+            provenance["content_binding_version"] = "1"
+            provenance["inputs"][0]["content_binding"] = dict(envelope["input_content_binding"])
+            provenance["payload"].update({
+                "output_sha256": hashlib.sha256(output_data).hexdigest(),
+                "output_size_bytes": len(output_data),
+                "output_media_type": "application/json",
+                "output_storage_version": stored.storage_version,
+            })
+            provenance["payload"]["stage_result_sha256"] = stage_result_sha256(result)
+            result["integrity_bundle"] = {"key_id": "test-key"}
+            return result
+
+        policy = {
+            "trusted_public_key": "/tmp/mock-public-key.pem",
+            "trusted_key_id": "test-key",
+            "evidence_root": "/tmp/mock-evidence",
+        }
+        with patch("handoff_runtime.verify_integrity_bundle", return_value={"status": "verified"}):
+            report = execute_with_adapter(
+                self.contract, self.plan(), adapter,
+                integrity_policy=policy,
+                artifact_resolver=resolver,
+                root_input_content_binding=root.content_binding(),
+            )
+        self.assertEqual(report["status"], "completed", report)
+        self.assertEqual(len(observed), 4)
+        self.assertEqual(observed[0][1], root_data)
+        self.assertEqual(observed[1][1], resolver.resolve("handoff:crypto-security").data)
+
+    def test_content_bound_live_handoff_rejects_output_byte_substitution(self) -> None:
+        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:"))
+        root_ref = self.contract.get("root_input_ref", "scenario:demo")
+        root = resolver.put(root_ref, b"root", media_type="text/plain", storage_version="root-v1")
+        base_adapter, _ = self.adapter_for()
+
+        def substituted(envelope: dict[str, Any]) -> dict[str, Any]:
+            result = base_adapter(envelope)
+            output_ref = result["output_ref"]
+            claimed = b"claimed-output"
+            resolver.put(output_ref, b"substituted-output", media_type="text/plain", storage_version="out-v1")
+            provenance = result["artifact_provenance"]
+            provenance["envelope_version"] = "2.0"
+            provenance["content_binding_version"] = "1"
+            provenance["inputs"][0]["content_binding"] = dict(envelope["input_content_binding"])
+            provenance["payload"].update({
+                "output_sha256": hashlib.sha256(claimed).hexdigest(),
+                "output_size_bytes": len(claimed),
+                "output_media_type": "text/plain",
+                "output_storage_version": "out-v1",
+            })
+            provenance["payload"]["stage_result_sha256"] = stage_result_sha256(result)
+            result["integrity_bundle"] = {"key_id": "test-key"}
+            return result
+
+        policy = {
+            "trusted_public_key": "/tmp/mock-public-key.pem",
+            "trusted_key_id": "test-key",
+            "evidence_root": "/tmp/mock-evidence",
+        }
+        with patch("handoff_runtime.verify_integrity_bundle", return_value={"status": "verified"}):
+            report = execute_with_adapter(
+                self.contract, self.plan(), substituted,
+                integrity_policy=policy,
+                artifact_resolver=resolver,
+                root_input_content_binding=root.content_binding(),
+            )
+        self.assertIn("output_artifact_content_verification_failed", report["stages"][0]["errors"])
+
+    def test_content_bound_live_handoff_requires_both_root_binding_and_resolver(self) -> None:
+        adapter, _ = self.adapter_for()
+        report = execute_with_adapter(
+            self.contract, self.plan(), adapter,
+            integrity_policy={
+                "trusted_public_key": "/tmp/mock-public-key.pem",
+                "trusted_key_id": "test-key",
+                "evidence_root": "/tmp/mock-evidence",
+            },
+            root_input_content_binding={"ref": "scenario:demo"},
+        )
+        self.assertEqual(report["stopped_reason"], "content_binding_requires_resolver_and_root_binding")
+
+    def test_content_bound_live_handoff_requires_integrity_policy(self) -> None:
+        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:", "root"))
+        plan = self.plan()
+        root_ref = plan[0]["envelope"]["input_ref"]
+        root = resolver.put(root_ref, b"root", media_type="text/plain", storage_version="root-v1")
+        adapter, _ = self.adapter_for()
+        report = execute_with_adapter(
+            self.contract, plan, adapter,
+            artifact_resolver=resolver,
+            root_input_content_binding=root.content_binding(),
+        )
+        self.assertEqual(report["stopped_reason"], "content_binding_requires_integrity_policy")
 
 
 if __name__ == "__main__":
