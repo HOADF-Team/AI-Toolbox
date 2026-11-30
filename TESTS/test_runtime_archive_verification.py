@@ -702,10 +702,30 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                     self.assertEqual(snapshot_path.read_bytes(), expected)
                 return {"status": "snapshots_pinned"}
 
-            with patch.object(
-                verification_module,
-                "_verify_runtime_archive_cryptographically_with_snapshots",
-                side_effect=verify_after_replacement,
+            verify_calls = 0
+
+            def fake_archive_verification(
+                archive_root: Path, file_validator: object = None
+            ) -> dict[str, object]:
+                nonlocal verify_calls
+                verify_calls += 1
+                if verify_calls == 1:
+                    assert callable(file_validator)
+                    file_validator("trust/registry.json", b"original registry")
+                    (archive_root / "MANIFEST.json").write_bytes(b"{}")
+                return {"status": "verified"}
+
+            with (
+                patch.object(
+                    verification_module,
+                    "verify_runtime_archive",
+                    side_effect=fake_archive_verification,
+                ),
+                patch.object(
+                    verification_module,
+                    "_verify_runtime_archive_cryptographically_with_snapshots",
+                    side_effect=verify_after_replacement,
+                ),
             ):
                 report = verify_runtime_archive_cryptographically(
                     root,
