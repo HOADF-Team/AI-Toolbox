@@ -50,11 +50,13 @@ _OPTIONAL_TRUST_FIELDS = {
 
 
 def _load_json(path: Path, label: str) -> dict[str, Any]:
-    if path.is_symlink() or not path.is_file():
-        raise RuntimeArchiveCLIError(f"{label}_file_unavailable")
     try:
-        value = loads_strict(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
+        raw = read_regular_file(path.parent, path.name, max_bytes=1024 * 1024)
+    except (OSError, SafeFileError) as exc:
+        raise RuntimeArchiveCLIError(f"{label}_file_unavailable") from exc
+    try:
+        value = loads_strict(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveCLIError(f"{label}_file_invalid_json") from exc
     if not isinstance(value, dict):
         raise RuntimeArchiveCLIError(f"{label}_must_be_json_object")
@@ -73,12 +75,11 @@ def _resolve_path(value: Any, base: Path, label: str) -> Path:
 
 
 def _validate_trust_file(path: Path, label: str) -> Path:
-    if path.is_symlink() or not path.is_file():
-        raise RuntimeArchiveCLIError(f"{label}_file_unavailable")
+    max_bytes = 1024 * 1024 if label == "history_anchor_public_key" else 16 * 1024 * 1024
     try:
-        data = path.read_bytes()
-    except OSError as exc:
-        raise RuntimeArchiveCLIError(f"{label}_file_unreadable") from exc
+        data = read_regular_file(path.parent, path.name, max_bytes=max_bytes)
+    except (OSError, SafeFileError) as exc:
+        raise RuntimeArchiveCLIError(f"{label}_file_unavailable_or_unsafe") from exc
     if any(marker in data for marker in _PRIVATE_MARKERS):
         raise RuntimeArchiveCLIError(f"{label}_private_key_material_not_allowed")
     return path
