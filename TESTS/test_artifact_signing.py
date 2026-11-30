@@ -123,6 +123,19 @@ class ArtifactSigningTests(unittest.TestCase):
         ):
             self.sign()
 
+    def test_signer_rejects_overlong_evidence_paths(self) -> None:
+        with self.assertRaisesRegex(
+            IntegrityVerificationError, "evidence_path_must_be_relative_and_confined"
+        ):
+            self.sign(evidence_paths={"evidence:scan": "a" * 4097})
+
+    def test_signer_rejects_excessively_deep_evidence_paths(self) -> None:
+        deep_path = "/".join(["a"] * 129 + ["proof.txt"])
+        with self.assertRaisesRegex(
+            IntegrityVerificationError, "evidence_path_must_be_relative_and_confined"
+        ):
+            self.sign(evidence_paths={"evidence:scan": deep_path})
+
     def test_evidence_mapping_must_match_refs_exactly(self) -> None:
         with self.assertRaisesRegex(
             IntegrityVerificationError, "evidence_paths_must_match_envelope_refs_exactly"
