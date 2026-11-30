@@ -9,7 +9,7 @@ from typing import Any
 
 from handoff_contract import validate_handoff_chain
 from strict_json import loads_strict
-from safe_archive_io import read_regular_file
+from safe_archive_io import read_regular_file, write_regular_file
 
 
 def read_object(path: Path) -> dict[str, Any]:
@@ -36,7 +36,7 @@ def main() -> int:
     report = validate_handoff_chain(contract, artifacts, context)
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     if args.output:
-        args.output.write_text(rendered + "\\n", encoding="utf-8")
+        write_regular_file(args.output.parent, args.output.name, (rendered + "\\n").encode("utf-8"))
     print(rendered)
     return 0 if report["status"] == "passed" else 1
 
