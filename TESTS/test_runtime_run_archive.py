@@ -70,6 +70,23 @@ class RuntimeRunArchiveTests(unittest.TestCase):
                 self.create()
         self.assertFalse(self.destination.exists())
 
+    def test_create_rejects_overlong_archive_paths(self) -> None:
+        with self.assertRaisesRegex(RuntimeArchiveError, "archive_path_too_long"):
+            create_runtime_archive(
+                self.source, self.destination, self.metadata,
+                {"a" * 4097: "report.json"},
+            )
+        self.assertFalse(self.destination.exists())
+
+    def test_create_rejects_excessively_deep_archive_paths(self) -> None:
+        deep_path = "/".join(["a"] * 129 + ["file.txt"])
+        with self.assertRaisesRegex(RuntimeArchiveError, "archive_path_too_deep"):
+            create_runtime_archive(
+                self.source, self.destination, self.metadata,
+                {deep_path: "report.json"},
+            )
+        self.assertFalse(self.destination.exists())
+
     def test_create_rejects_excessive_stage_metadata_count(self) -> None:
         metadata = dict(self.metadata)
         metadata["stage_ids"] = ["stage-a", "stage-b", "stage-c"]
