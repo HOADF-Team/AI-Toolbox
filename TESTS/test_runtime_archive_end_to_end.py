@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "TESTS"))
 
 from artifact_integrity import canonical_json_bytes  # noqa: E402
 from artifact_signing import create_integrity_bundle  # noqa: E402
+from artifact_resolver import InMemoryArtifactResolver  # noqa: E402
 from handoff_runtime import build_workflow_plan, execute_with_adapter  # noqa: E402
 from local_tsa_fixture import LocalRfc3161TSA  # noqa: E402
 from runtime_archive_export import create_cryptographic_runtime_archive  # noqa: E402
@@ -64,7 +65,7 @@ class RuntimeArchiveEndToEndTests(unittest.TestCase):
             check=True, capture_output=True, timeout=15,
         )
 
-    def _run_and_export(self) -> tuple[Path, Path, Path, dict[str, Any]]:
+    def _run_and_export(self, *, content_bound: bool = False) -> tuple[Path, Path, Path, dict[str, Any]]:
         now = datetime.now(timezone.utc)
         key_id = "synthetic-chain-key"
         run_id = "synthetic-archive-run-001"
@@ -96,12 +97,46 @@ class RuntimeArchiveEndToEndTests(unittest.TestCase):
         }
         registry_path.write_text(json.dumps(registry), encoding="utf-8")
 
+        resolver = InMemoryArtifactResolver(
+            allowed_ref_prefixes=("fixture:", "stage-output:"),
+            allowed_media_types=frozenset({"application/octet-stream"}),
+        )
+        root_artifact = resolver.put(
+            "fixture:root-input", b"synthetic immutable root input",
+            media_type="application/octet-stream", storage_version="root-generation-1",
+        )
+        bound_artifacts: dict[str, bytes] = {
+            root_artifact.content_binding()["sha256"]: root_artifact.data
+        }
         base_adapter, calls = self.fixture.adapter_for()
         timestamp_responses: dict[str, str] = {}
 
         def signed_adapter(envelope: dict[str, Any]) -> dict[str, Any]:
             result = base_adapter(envelope)
             stage_id = envelope["stage"]["id"]
+            if content_bound:
+                incoming = dict(envelope["input_content_binding"])
+                input_bytes = envelope["input_artifact_bytes"]
+                output_bytes = (
+                    stage_id.encode("utf-8") + b":" + hashlib.sha256(input_bytes).digest()
+                )
+                output_artifact = resolver.put(
+                    result["output_ref"], output_bytes,
+                    media_type="application/octet-stream",
+                    storage_version=f"generation-{stage_id}-1",
+                )
+                output_binding = output_artifact.content_binding()
+                provenance = result["artifact_provenance"]
+                provenance["envelope_version"] = "2.0"
+                provenance["content_binding_version"] = "1"
+                provenance["inputs"][0]["content_binding"] = incoming
+                provenance["payload"].update({
+                    "output_sha256": output_binding["sha256"],
+                    "output_size_bytes": output_binding["size_bytes"],
+                    "output_media_type": output_binding["media_type"],
+                    "output_storage_version": output_binding["storage_version"],
+                })
+                bound_artifacts[output_binding["sha256"]] = output_bytes
             evidence_path = evidence_root / f"{stage_id}.txt"
             evidence_path.write_text(f"synthetic evidence for {stage_id}\n", encoding="utf-8")
             result["integrity_bundle"] = create_integrity_bundle(
@@ -152,8 +187,14 @@ class RuntimeArchiveEndToEndTests(unittest.TestCase):
             "timestamp_ca_file": str(tsa.ca_cert),
             "timestamp_untrusted_chain_file": str(tsa.tsa_cert),
         }
+        run_kwargs: dict[str, Any] = {"integrity_policy": runtime_policy}
+        if content_bound:
+            run_kwargs.update({
+                "artifact_resolver": resolver,
+                "root_input_content_binding": root_artifact.content_binding(),
+            })
         run_report = execute_with_adapter(
-            self.contract, plan, signed_adapter, integrity_policy=runtime_policy
+            self.contract, plan, signed_adapter, **run_kwargs
         )
         self.assertEqual(run_report["status"], "completed", run_report)
         self.assertEqual(len(calls), 4)
@@ -237,6 +278,14 @@ class RuntimeArchiveEndToEndTests(unittest.TestCase):
         stage_ids = [stage["id"] for stage in self.contract["stages"]]
         skill_ids = [stage.get("skill_id", stage["id"]) for stage in self.contract["stages"]]
         personal_revision = run_report["artifacts"][0]["artifact_provenance"]["source"]["revision"]
+
+        if content_bound:
+            for digest, data in bound_artifacts.items():
+                relative = f"workflow/artifacts/{digest}"
+                target = staging / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+                files[relative] = relative
 
         for result in run_report["artifacts"]:
             stage_id = result["stage"]
@@ -337,6 +386,21 @@ class RuntimeArchiveEndToEndTests(unittest.TestCase):
         self.assertTrue(anchor_public.is_file())
         self.assertTrue(tsa_ca.is_file())
         self.assertEqual(report["tsa_revocation_policy"], "historical_and_current_crl_verified")
+
+    def test_four_stage_content_bound_run_exports_and_verifies_exact_bytes_offline(self) -> None:
+        archive, anchor_public, tsa_ca, context = self._run_and_export(content_bound=True)
+        report = verify_runtime_archive_cryptographically(
+            archive, context["trust_policy"]
+        )
+        self.assertEqual(report["status"], "runtime_archive_cryptographically_verified")
+        self.assertEqual(report["verification_scope"], "offline_audit_only")
+        self.assertEqual(len(report["stages"]), 4)
+        self.assertEqual(report["handoff_validation"]["status"], "passed")
+        self.assertTrue(anchor_public.is_file())
+        self.assertTrue(tsa_ca.is_file())
+        self.assertEqual(
+            len(list((archive / "workflow" / "artifacts").iterdir())), 5
+        )
 
     def test_version_2_rejects_each_substituted_trust_source(self) -> None:
         archive, _, _, context = self._run_and_export()
