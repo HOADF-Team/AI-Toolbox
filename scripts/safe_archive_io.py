@@ -18,6 +18,28 @@ class SafeFileError(OSError):
     """A path could not be opened as a regular, non-symlink file."""
 
 
+def _open_root_directory(root: Path, flags: int) -> int:
+    """Open every root path component without following symbolic links."""
+    parts = root.parts
+    if root.is_absolute():
+        descriptor = os.open(root.anchor, flags)
+        parts = parts[1:]
+    else:
+        descriptor = os.open(".", flags)
+
+    try:
+        for part in parts:
+            if part in {"", ".", ".."}:
+                raise SafeFileError("unsafe_root_path")
+            next_descriptor = os.open(part, flags, dir_fd=descriptor)
+            os.close(descriptor)
+            descriptor = next_descriptor
+        return descriptor
+    except BaseException:
+        os.close(descriptor)
+        raise
+
+
 def read_regular_file(
     root: Path,
     relative: str,
@@ -45,7 +67,7 @@ def read_regular_file(
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     descriptors: list[int] = []
     try:
-        current_fd = os.open(Path(root), flags)
+        current_fd = _open_root_directory(Path(root), flags)
         descriptors.append(current_fd)
         for part in rel.parts[:-1]:
             current_fd = os.open(part, flags, dir_fd=current_fd)
