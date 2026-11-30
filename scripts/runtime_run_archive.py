@@ -81,6 +81,12 @@ def _regular_source(root: Path, relative: str) -> Path:
     return resolved
 
 
+def _open_archive_directory(name: str | Path, flags: int, *, dir_fd: int | None = None) -> int:
+    if dir_fd is None:
+        return os.open(name, flags)
+    return os.open(name, flags, dir_fd=dir_fd)
+
+
 def _archive_files(root: Path) -> dict[str, Path]:
     """Enumerate a bounded archive tree through pinned directory descriptors."""
     if (
@@ -93,7 +99,7 @@ def _archive_files(root: Path) -> dict[str, Path]:
     files: dict[str, Path] = {}
     pending: list[tuple[int, PurePosixPath]] = []
     try:
-        pending.append((os.open(root, directory_flags), PurePosixPath()))
+        pending.append((_open_archive_directory(root, directory_flags), PurePosixPath()))
     except OSError as exc:
         raise RuntimeArchiveError("archive_tree_unavailable") from exc
     directory_count = 0
@@ -114,7 +120,7 @@ def _archive_files(root: Path) -> dict[str, Path]:
                                 raise RuntimeArchiveError(
                                     "archive_directory_count_limit_exceeded"
                                 )
-                            child_fd = os.open(
+                            child_fd = _open_archive_directory(
                                 entry.name, directory_flags, dir_fd=directory_fd
                             )
                             pending.append((child_fd, relative))
