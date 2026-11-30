@@ -44,6 +44,7 @@ _OPTIONAL_TRUST_FIELDS = {
     "registry_sha256",
     "timestamp_ca_sha256",
     "history_anchor_public_key_spki_sha256",
+    "expected_run_id",
 }
 
 
@@ -94,6 +95,11 @@ def load_trust_policy(config_path: Path) -> dict[str, Any]:
     key_id = config["history_anchor_key_id"]
     if not isinstance(key_id, str) or not key_id.strip():
         raise RuntimeArchiveCLIError("trust_config_invalid_history_anchor_key_id")
+    expected_run_id = config.get("expected_run_id")
+    if expected_run_id is not None and (
+        not isinstance(expected_run_id, str) or not expected_run_id.strip()
+    ):
+        raise RuntimeArchiveCLIError("trust_config_invalid_expected_run_id")
     require_timestamps = config.get("require_trusted_timestamps", True)
     if not isinstance(require_timestamps, bool):
         raise RuntimeArchiveCLIError("trust_config_invalid_timestamp_policy")
@@ -136,6 +142,8 @@ def load_trust_policy(config_path: Path) -> dict[str, Any]:
         "require_trusted_timestamps": require_timestamps,
         "require_tsa_revocation": require_revocation,
     }
+    if expected_run_id is not None:
+        policy["expected_run_id"] = expected_run_id
     for field in (
         "registry_sha256",
         "timestamp_ca_sha256",
