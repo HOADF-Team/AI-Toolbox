@@ -1,6 +1,6 @@
 # Semantic Skill-selection benchmark
 
-Offline benchmark of manually curated synthetic tasks against explicit planner proposal JSON. It covers every Skill in the current 25-entry catalog: single-Skill, multi-Skill, ambiguous and out-of-scope cases. One deliberately underspecified case is marked needs_human_review and excluded from aggregate metrics.
+Offline benchmark of manually curated synthetic tasks against explicit planner proposal JSON. It covers every Skill in the current 32-entry catalog: single-Skill, multi-Skill, ambiguous and out-of-scope cases. One deliberately underspecified case is marked needs_human_review and excluded from aggregate metrics.
 
 ## Run
 
