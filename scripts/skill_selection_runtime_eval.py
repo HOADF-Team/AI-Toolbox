@@ -287,7 +287,6 @@ def main() -> int:
                 load_json(args.responses),
                 skill_map,
             )
-        args.output.parent.mkdir(parents=True, exist_ok=True)
         write_regular_file(
             args.output.parent,
             args.output.name,
