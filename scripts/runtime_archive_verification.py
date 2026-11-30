@@ -466,9 +466,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
         ):
             raise RuntimeArchiveVerificationError(f"stage_provenance_input_ref_mismatch:{stage_id}")
         provenance_evidence = envelope.get("evidence")
-        if not isinstance(provenance_evidence, list):
-            raise RuntimeArchiveVerificationError(f"stage_provenance_evidence_invalid:{stage_id}")
-        if len(provenance_evidence) > MAX_ARCHIVE_FILES:
+        if isinstance(provenance_evidence, list) and len(provenance_evidence) > MAX_ARCHIVE_FILES:
             raise RuntimeArchiveVerificationError(f"stage_provenance_evidence_count_limit_exceeded:{stage_id}")
         verification_metadata = envelope.get("verification")
         limitations = (
