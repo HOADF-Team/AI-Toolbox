@@ -5,6 +5,7 @@ must be provisioned by the host from an authenticated configuration source.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import re
@@ -176,7 +177,7 @@ def resolve_trusted_key(
         raise TrustRegistryError("trusted_public_key_fingerprint_mismatch")
     return {
         "trusted_public_key": str(public_key),
-        "trusted_public_key_bytes": public_key_bytes,
+        "trusted_public_key_base64": base64.b64encode(public_key_bytes).decode("ascii"),
         "trusted_key_id": key_id,
         "public_key_sha256": actual_fingerprint,
         "status": status,
