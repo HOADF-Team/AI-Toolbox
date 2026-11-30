@@ -10,12 +10,26 @@ import os
 import stat
 from pathlib import Path, PurePosixPath
 
+READ_CHUNK_BYTES = 1024 * 1024
+DEFAULT_MAX_FILE_BYTES = 64 * 1024 * 1024
+
 
 class SafeFileError(OSError):
     """A path could not be opened as a regular, non-symlink file."""
 
 
-def read_regular_file(root: Path, relative: str) -> bytes:
+def read_regular_file(
+    root: Path,
+    relative: str,
+    *,
+    max_bytes: int = DEFAULT_MAX_FILE_BYTES,
+) -> bytes:
+    """Read one regular file without following links or exceeding max_bytes."""
+    if (
+        not isinstance(max_bytes, int) or isinstance(max_bytes, bool)
+        or max_bytes < 0
+    ):
+        raise SafeFileError("invalid_file_size_limit")
     if (
         not isinstance(relative, str) or not relative or chr(92) in relative
     ):
@@ -40,13 +54,23 @@ def read_regular_file(root: Path, relative: str) -> bytes:
             rel.parts[-1], os.O_RDONLY | os.O_NOFOLLOW, dir_fd=current_fd
         )
         descriptors.append(file_fd)
-        if not stat.S_ISREG(os.fstat(file_fd).st_mode):
+        file_stat = os.fstat(file_fd)
+        if not stat.S_ISREG(file_stat.st_mode):
             raise SafeFileError("not_a_regular_file")
+        if file_stat.st_size > max_bytes:
+            raise SafeFileError("file_size_limit_exceeded")
         chunks: list[bytes] = []
+        total = 0
         while True:
-            chunk = os.read(file_fd, 1024 * 1024)
+            # Read at most one byte beyond the limit so growth after fstat is
+            # detected without allowing an unbounded allocation.
+            remaining_with_sentinel = max_bytes - total + 1
+            chunk = os.read(file_fd, min(READ_CHUNK_BYTES, remaining_with_sentinel))
             if not chunk:
                 break
+            total += len(chunk)
+            if total > max_bytes:
+                raise SafeFileError("file_size_limit_exceeded")
             chunks.append(chunk)
         return b"".join(chunks)
     except OSError as exc:
