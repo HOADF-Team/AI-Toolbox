@@ -258,7 +258,7 @@ def create_cryptographic_runtime_archive(
         source_name = normalized[archive_path]
         try:
             artifact_bytes = _source_bytes(source_base, source_name)
-        except OSError as exc:
+        except RuntimeArchiveExportError as exc:
             raise RuntimeArchiveExportError("export_content_artifact_unreadable") from exc
         if len(artifact_bytes) != binding["size_bytes"]:
             raise RuntimeArchiveExportError("export_content_artifact_size_mismatch")
