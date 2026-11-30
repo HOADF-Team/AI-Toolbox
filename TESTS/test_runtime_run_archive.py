@@ -85,6 +85,24 @@ class RuntimeRunArchiveTests(unittest.TestCase):
                 runtime_run_archive._archive_files(scan_root)
         self.assertTrue(swapped)
 
+    def test_archive_root_rejects_symlinked_parent_component(self) -> None:
+        import runtime_run_archive
+
+        outside = self.root / "outside-root"
+        nested = outside / "nested"
+        nested.mkdir(parents=True)
+        (nested / "report.json").write_text("outside", encoding="utf-8")
+        alias = self.root / "root-alias"
+        try:
+            alias.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable on this platform")
+
+        with self.assertRaisesRegex(
+            RuntimeArchiveError, "archive_tree_unavailable"
+        ):
+            runtime_run_archive._archive_files(alias / "nested")
+
     def test_create_and_verify_archive(self) -> None:
         report = self.create()
         self.assertEqual(report["status"], "archive_integrity_verified")
