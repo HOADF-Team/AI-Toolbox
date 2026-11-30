@@ -157,8 +157,6 @@ class RuntimeArchiveExportTests(unittest.TestCase):
                 for index in range(21)
             ]
             contract_path.write_text(json.dumps(contract), encoding="utf-8")
-            metadata["stage_ids"] = [f"stage-{index}" for index in range(21)]
-            metadata["skill_ids"] = list(metadata["stage_ids"])
             with patch("runtime_archive_export.MAX_ARCHIVE_FILES", 20):
                 with self.assertRaisesRegex(
                     RuntimeArchiveExportError,
