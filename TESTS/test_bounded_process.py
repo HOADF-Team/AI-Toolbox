@@ -71,7 +71,6 @@ class BoundedProcessTests(unittest.TestCase):
         )
         self.assertEqual(result.stdout, "leader finished\n")
 
-@unittest.skipUnless(os.name == "posix", "process-group termination is POSIX-specific")
     @unittest.skipUnless(os.name == "posix", "process-group termination is POSIX-specific")
     def test_timeout_kills_descendant_holding_output_pipes(self) -> None:
         code = (
