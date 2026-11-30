@@ -89,6 +89,36 @@ def _parse_aware_time(value: Any, field: str) -> datetime:
     return parsed
 
 
+def validate_trusted_timestamp_context(
+    statement: dict[str, Any],
+    timestamp_report: dict[str, Any],
+    now: datetime | None = None,
+) -> None:
+    """Apply signature-context time bounds to an already verified RFC 3161 report."""
+    generation_time = _parse_aware_time(
+        timestamp_report.get("gen_time"), "timestamp_gen_time"
+    )
+    verification_time = now or datetime.now(timezone.utc)
+    if verification_time.tzinfo is None or verification_time.utcoffset() is None:
+        raise IntegrityVerificationError("verification_time_must_include_timezone")
+    if generation_time > verification_time:
+        raise IntegrityVerificationError("trusted_timestamp_from_future")
+    if statement.get("statement_version") == "1.1":
+        signed_context = statement.get("execution_context")
+        required_context_fields = {
+            "run_id", "workflow_id", "stage_id", "skill_id",
+            "input_ref", "issued_at", "expires_at",
+        }
+        if not isinstance(signed_context, dict) or set(signed_context) != required_context_fields:
+            raise IntegrityVerificationError("trusted_timestamp_requires_valid_execution_context")
+        issued_at = _parse_aware_time(signed_context.get("issued_at"), "issued_at")
+        expires_at = _parse_aware_time(signed_context.get("expires_at"), "expires_at")
+        if expires_at <= issued_at:
+            raise IntegrityVerificationError("invalid_execution_context_expiry")
+        if generation_time < issued_at or generation_time >= expires_at:
+            raise IntegrityVerificationError("trusted_timestamp_outside_execution_context_window")
+
+
 def _validate_execution_context(
     statement: dict[str, Any],
     expected: dict[str, str],
@@ -306,28 +336,7 @@ def verify_integrity_bundle(
             )
         except (OSError, ValueError) as exc:
             raise IntegrityVerificationError("trusted_timestamp_verification_failed") from exc
-        generation_time = _parse_aware_time(
-            timestamp_report.get("gen_time"), "timestamp_gen_time"
-        )
-        verification_time = now or datetime.now(timezone.utc)
-        if verification_time.tzinfo is None or verification_time.utcoffset() is None:
-            raise IntegrityVerificationError("verification_time_must_include_timezone")
-        if generation_time > verification_time:
-            raise IntegrityVerificationError("trusted_timestamp_from_future")
-        if statement.get("statement_version") == "1.1":
-            signed_context = statement.get("execution_context")
-            required_context_fields = {
-                "run_id", "workflow_id", "stage_id", "skill_id",
-                "input_ref", "issued_at", "expires_at",
-            }
-            if not isinstance(signed_context, dict) or set(signed_context) != required_context_fields:
-                raise IntegrityVerificationError("trusted_timestamp_requires_valid_execution_context")
-            issued_at = _parse_aware_time(signed_context.get("issued_at"), "issued_at")
-            expires_at = _parse_aware_time(signed_context.get("expires_at"), "expires_at")
-            if expires_at <= issued_at:
-                raise IntegrityVerificationError("invalid_execution_context_expiry")
-            if generation_time < issued_at or generation_time >= expires_at:
-                raise IntegrityVerificationError("trusted_timestamp_outside_execution_context_window")
+        validate_trusted_timestamp_context(statement, timestamp_report, now)
 
     return {
         "status": "verified",

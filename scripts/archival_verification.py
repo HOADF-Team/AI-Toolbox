@@ -9,7 +9,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from artifact_integrity import IntegrityVerificationError, verify_integrity_bundle
+from artifact_integrity import (
+    IntegrityVerificationError,
+    validate_trusted_timestamp_context,
+    verify_integrity_bundle,
+)
 from trust_registry import resolve_trusted_key
 from trust_registry_history import (
     RegistryHistoryError,
@@ -78,6 +82,7 @@ def verify_archived_bundle(
             require_tsa_revocation,
             now,
         )
+        validate_trusted_timestamp_context(statement, timestamp_precheck, now)
     execution_context = statement.get("execution_context")
     if statement.get("statement_version") == "1.1":
         required = {
@@ -114,21 +119,28 @@ def verify_archived_bundle(
         verification_mode="historical",
         signed_at=signed_at if isinstance(signed_at, str) else None,
     )
-    report = verify_integrity_bundle(
-        envelope,
-        bundle,
-        base64.b64decode(resolved["trusted_public_key_base64"], validate=True),
-        resolved["trusted_key_id"],
-        evidence_root,
-        timestamp_response=timestamp_response,
-        timestamp_ca_file=timestamp_ca_file,
-        timestamp_untrusted_chain_file=timestamp_untrusted_chain_file,
-        require_trusted_timestamp=require_trusted_timestamp,
-        now=now,
-        historical_tsa_crl_file=historical_tsa_crl_file,
-        current_tsa_crl_file=current_tsa_crl_file,
-        require_tsa_revocation=require_tsa_revocation,
+    trusted_public_key_bytes = base64.b64decode(
+        resolved["trusted_public_key_base64"], validate=True
     )
+    if timestamp_precheck is not None:
+        report = verify_integrity_bundle(
+            envelope, bundle, trusted_public_key_bytes, resolved["trusted_key_id"],
+            evidence_root, now=now,
+        )
+        report["trusted_timestamp"] = timestamp_precheck
+    else:
+        report = verify_integrity_bundle(
+            envelope, bundle, trusted_public_key_bytes, resolved["trusted_key_id"],
+            evidence_root,
+            timestamp_response=timestamp_response,
+            timestamp_ca_file=timestamp_ca_file,
+            timestamp_untrusted_chain_file=timestamp_untrusted_chain_file,
+            require_trusted_timestamp=require_trusted_timestamp,
+            now=now,
+            historical_tsa_crl_file=historical_tsa_crl_file,
+            current_tsa_crl_file=current_tsa_crl_file,
+            require_tsa_revocation=require_tsa_revocation,
+        )
     history_report = None
     if not isinstance(require_history, bool):
         raise RegistryHistoryError("invalid_require_history_policy")
