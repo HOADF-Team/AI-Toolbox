@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from trust_registry_history import (  # noqa: E402
     GENESIS_HASH,
+    _read_bounded_file,
     RegistryHistoryError,
     _make_rfc3161_trust_snapshot_from_pinned_paths,
     build_history_checkpoint,
@@ -35,6 +36,15 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             "registry_sha256": "a" * 64,
             **extra,
         }
+
+    def test_bounded_file_reader_rejects_oversized_temporary_output(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "oversized.pem"
+            path.write_bytes(b"x" * 9)
+            with self.assertRaisesRegex(
+                RegistryHistoryError, "test_output_too_large_or_unsafe"
+            ):
+                _read_bounded_file(path, 8, "test_output_too_large_or_unsafe")
 
     def chain(self):
         first = build_history_record(self.event("evt-1", "key_added"), 1)
