@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from strict_json import loads_strict
+from safe_archive_io import read_regular_file
 
 # Each catalog ID maps to one or more alternative probes. A probe is a
 # (inventory section, key) pair; alternatives are OR-ed, not AND-ed.
@@ -55,7 +56,7 @@ PROBES: dict[str, list[tuple[str, str]]] = {
 }
 
 def load_json(path: Path) -> dict[str, Any]:
-    value = loads_strict(path.read_text(encoding="utf-8"))
+    value = loads_strict(read_regular_file(path.parent, path.name, max_bytes=16 * 1024 * 1024).decode("utf-8"))
     if not isinstance(value, dict):
         raise ValueError(f"{path} must contain a JSON object")
     return value
