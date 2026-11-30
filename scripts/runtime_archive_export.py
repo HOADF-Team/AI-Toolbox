@@ -297,39 +297,33 @@ def create_cryptographic_runtime_archive(
             raise RuntimeArchiveExportError("private_key_material_not_allowed")
 
     destination_path = Path(destination)
-    create_runtime_archive(source_base, destination_path, metadata, normalized)
-    # Re-check the actual packaged bytes: source files can change after the
-    # preflight scan, and the packager performs a separate read.
-    for archive_name in normalized:
-        try:
-            packaged_file_bytes = read_regular_file(destination_path, archive_name)
-        except (OSError, SafeFileError) as exc:
-            shutil.rmtree(destination_path, ignore_errors=True)
-            raise RuntimeArchiveExportError(
-                "export_packaged_file_unreadable"
-            ) from exc
-        if any(marker in packaged_file_bytes for marker in _PRIVATE_KEY_MARKERS):
-            shutil.rmtree(destination_path, ignore_errors=True)
-            raise RuntimeArchiveExportError("export_packaged_private_key_material_not_allowed")
-    # The source was checked before packaging, but the packager reads it again.
-    # Re-check the actual packaged bytes to close that source-file TOCTOU window.
-    for binding in content_bindings:
-        try:
-            packaged_bytes = read_regular_file(
-                destination_path, f"workflow/artifacts/{binding['sha256']}"
+
+    def validate_packaged_file(relative: str, data: bytes) -> None:
+        if any(marker in data for marker in _PRIVATE_KEY_MARKERS):
+            raise RuntimeArchiveError(
+                "export_packaged_private_key_material_not_allowed"
             )
-        except (OSError, SafeFileError) as exc:
-            shutil.rmtree(destination_path, ignore_errors=True)
-            raise RuntimeArchiveExportError("export_packaged_content_artifact_unreadable") from exc
-        if (
-            len(packaged_bytes) != binding["size_bytes"]
-            or hashlib.sha256(packaged_bytes).hexdigest() != binding["sha256"]
+        binding = bindings_by_archive_path.get(relative)
+        if binding is not None and (
+            len(data) != binding["size_bytes"]
+            or hashlib.sha256(data).hexdigest() != binding["sha256"]
         ):
-            shutil.rmtree(destination_path, ignore_errors=True)
-            raise RuntimeArchiveExportError("export_packaged_content_artifact_mismatch")
+            raise RuntimeArchiveError("export_packaged_content_artifact_mismatch")
+
     try:
-        final_report = verify_runtime_archive(destination_path)
-    except (OSError, RuntimeArchiveError) as exc:
+        create_runtime_archive(source_base, destination_path, metadata, normalized)
+        final_report = verify_runtime_archive(
+            destination_path, file_validator=validate_packaged_file
+        )
+    except RuntimeArchiveError as exc:
+        shutil.rmtree(destination_path, ignore_errors=True)
+        error_code = str(exc)
+        if error_code.startswith("export_packaged_"):
+            raise RuntimeArchiveExportError(error_code) from exc
+        raise RuntimeArchiveExportError(
+            "export_packaged_archive_verification_failed"
+        ) from exc
+    except OSError as exc:
         shutil.rmtree(destination_path, ignore_errors=True)
         raise RuntimeArchiveExportError(
             "export_packaged_archive_verification_failed"
