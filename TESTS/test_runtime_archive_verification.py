@@ -320,7 +320,9 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             report["run_identity_verification"]["status"],
             "archive_signed_context_only",
         )
-        self.assertEqual(anchor_verifier.call_args.args[2], anchor_key)
+        self.assertEqual(
+            anchor_verifier.call_args.args[2].read_bytes(), anchor_key.read_bytes()
+        )
         self.assertEqual(stage_verifier.call_count, 1)
         self.assertTrue(report["limitations"])
 
