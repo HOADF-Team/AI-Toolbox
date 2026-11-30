@@ -22,6 +22,17 @@ GENESIS_HASH = "0" * 64
 
 MAX_TSA_TRUST_FILE_BYTES = 16 * 1024 * 1024
 MAX_TSA_CHAIN_BYTES = 32 * 1024 * 1024
+MAX_TSA_CERTIFICATE_BLOCKS = 64
+MAX_TSA_CRL_BLOCKS = 32
+
+
+def _enforce_pem_block_limit(
+    blocks: list[bytes], max_blocks: int, error_code: str
+) -> list[bytes]:
+    """Reject oversized PEM bundles before per-object cryptographic processing."""
+    if len(blocks) > max_blocks:
+        raise RegistryHistoryError(error_code)
+    return blocks
 
 
 def _read_bounded_file(path: Path, max_bytes: int, error_code: str) -> bytes:
@@ -560,13 +571,17 @@ def verify_rfc3161_timestamp(
             except (OSError, subprocess.TimeoutExpired) as exc:
                 raise RegistryHistoryError("rfc3161_revocation_tools_unavailable") from exc
 
-            pem_blocks = re.findall(
-                rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
-                _read_bounded_file(
-                    token_certs_path, MAX_TSA_TRUST_FILE_BYTES,
-                    "rfc3161_certificate_chain_output_too_large_or_unsafe",
+            pem_blocks = _enforce_pem_block_limit(
+                re.findall(
+                    rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+                    _read_bounded_file(
+                        token_certs_path, MAX_TSA_TRUST_FILE_BYTES,
+                        "rfc3161_certificate_chain_output_too_large_or_unsafe",
+                    ),
+                    flags=re.DOTALL,
                 ),
-                flags=re.DOTALL,
+                MAX_TSA_CERTIFICATE_BLOCKS,
+                "rfc3161_certificate_count_limit_exceeded",
             )
             if not pem_blocks:
                 raise RegistryHistoryError("rfc3161_embedded_signer_chain_missing")
@@ -582,19 +597,27 @@ def verify_rfc3161_timestamp(
             # Treat CRL inputs as PEM bundles. Validate every non-root
             # certificate supplied for the TSA path independently. This avoids
             # -crl_check_all, which would also require a CRL for the trust anchor.
-            certificate_blocks = re.findall(
-                rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
-                _read_bounded_file(
-                    chain_path, MAX_TSA_CHAIN_BYTES,
-                    "rfc3161_certificate_chain_output_too_large_or_unsafe",
-                ), flags=re.DOTALL,
+            certificate_blocks = _enforce_pem_block_limit(
+                re.findall(
+                    rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+                    _read_bounded_file(
+                        chain_path, MAX_TSA_CHAIN_BYTES,
+                        "rfc3161_certificate_chain_output_too_large_or_unsafe",
+                    ), flags=re.DOTALL,
+                ),
+                MAX_TSA_CERTIFICATE_BLOCKS,
+                "rfc3161_certificate_count_limit_exceeded",
             )
-            root_blocks = re.findall(
-                rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
-                _read_bounded_file(
-                    trusted_ca_file, MAX_TSA_TRUST_FILE_BYTES,
-                    "timestamp_trust_bundle_unavailable",
-                ), flags=re.DOTALL,
+            root_blocks = _enforce_pem_block_limit(
+                re.findall(
+                    rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+                    _read_bounded_file(
+                        trusted_ca_file, MAX_TSA_TRUST_FILE_BYTES,
+                        "timestamp_trust_bundle_unavailable",
+                    ), flags=re.DOTALL,
+                ),
+                MAX_TSA_CERTIFICATE_BLOCKS,
+                "timestamp_trust_certificate_count_limit_exceeded",
             )
 
             def certificate_fingerprint(block: bytes, label: str) -> str:
@@ -615,12 +638,16 @@ def verify_rfc3161_timestamp(
                 certificate_fingerprint(block, f"trusted-root-{index}")
                 for index, block in enumerate(root_blocks)
             }
-            signer_blocks = re.findall(
-                rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
-                _read_bounded_file(
-                    signer_path, MAX_TSA_TRUST_FILE_BYTES,
-                    "rfc3161_signer_certificate_output_too_large_or_unsafe",
-                ), flags=re.DOTALL,
+            signer_blocks = _enforce_pem_block_limit(
+                re.findall(
+                    rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+                    _read_bounded_file(
+                        signer_path, MAX_TSA_TRUST_FILE_BYTES,
+                        "rfc3161_signer_certificate_output_too_large_or_unsafe",
+                    ), flags=re.DOTALL,
+                ),
+                1,
+                "rfc3161_signer_certificate_invalid",
             )
             if len(signer_blocks) != 1:
                 raise RegistryHistoryError("rfc3161_signer_certificate_invalid")
@@ -633,12 +660,16 @@ def verify_rfc3161_timestamp(
                 raise RegistryHistoryError("rfc3161_non_root_chain_missing")
 
             def crl_bundle_dates(path: Path, label: str) -> list[tuple[datetime, datetime]]:
-                blocks = re.findall(
-                    rb"-----BEGIN X509 CRL-----.*?-----END X509 CRL-----",
-                    _read_bounded_file(
-                        path, MAX_TSA_TRUST_FILE_BYTES,
-                        f"{label}_crl_too_large_or_unsafe",
-                    ), flags=re.DOTALL,
+                blocks = _enforce_pem_block_limit(
+                    re.findall(
+                        rb"-----BEGIN X509 CRL-----.*?-----END X509 CRL-----",
+                        _read_bounded_file(
+                            path, MAX_TSA_TRUST_FILE_BYTES,
+                            f"{label}_crl_too_large_or_unsafe",
+                        ), flags=re.DOTALL,
+                    ),
+                    MAX_TSA_CRL_BLOCKS,
+                    f"{label}_crl_count_limit_exceeded",
                 )
                 if not blocks:
                     raise RegistryHistoryError(f"{label}_crl_invalid")

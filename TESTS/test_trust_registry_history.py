@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from trust_registry_history import (  # noqa: E402
     GENESIS_HASH,
     _read_bounded_file,
+    _enforce_pem_block_limit,
     RegistryHistoryError,
     _make_rfc3161_trust_snapshot_from_pinned_paths,
     build_history_checkpoint,
@@ -45,6 +46,17 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 RegistryHistoryError, "test_output_too_large_or_unsafe"
             ):
                 _read_bounded_file(path, 8, "test_output_too_large_or_unsafe")
+
+    def test_pem_bundle_rejects_excessive_certificate_count(self) -> None:
+        blocks = [b"certificate"] * 3
+        self.assertEqual(_enforce_pem_block_limit(blocks, 3, "too_many"), blocks)
+        with self.assertRaisesRegex(RegistryHistoryError, "too_many"):
+            _enforce_pem_block_limit(blocks, 2, "too_many")
+
+    def test_pem_bundle_rejects_excessive_crl_count(self) -> None:
+        blocks = [b"crl"] * 2
+        with self.assertRaisesRegex(RegistryHistoryError, "crl_count_limit_exceeded"):
+            _enforce_pem_block_limit(blocks, 1, "crl_count_limit_exceeded")
 
     def chain(self):
         first = build_history_record(self.event("evt-1", "key_added"), 1)
