@@ -31,6 +31,7 @@ MANIFEST_NAME = "MANIFEST.json"
 MAX_ARCHIVE_FILES = 10_000
 MAX_ARCHIVE_DIRECTORIES = 10_000
 MAX_ARCHIVE_TOTAL_BYTES = 512 * 1024 * 1024
+MAX_ARCHIVE_JSON_BYTES = 64 * 1024 * 1024
 _REQUIRED_METADATA = {
     "run_id", "workflow_id", "stage_ids", "skill_ids",
     "personal_ai_library_revision", "ai_toolbox_revision",
@@ -473,6 +474,14 @@ def verify_runtime_archive(
         ordered_paths.append(relative)
     if ordered_paths != sorted(ordered_paths):
         raise RuntimeArchiveError("archive_manifest_not_sorted")
+
+    aggregate_json_bytes = len(manifest_data) + sum(
+        entry["size"]
+        for relative, entry in declared.items()
+        if relative.endswith(".json")
+    )
+    if aggregate_json_bytes > MAX_ARCHIVE_JSON_BYTES:
+        raise RuntimeArchiveError("archive_json_size_limit_exceeded")
 
     actual_paths = set(files) - {MANIFEST_NAME}
     if actual_paths != set(declared):

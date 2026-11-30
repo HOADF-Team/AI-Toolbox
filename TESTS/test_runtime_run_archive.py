@@ -271,6 +271,23 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             ):
                 verify_runtime_archive(self.destination)
 
+    def test_verify_rejects_excessive_aggregate_json_bytes_before_payload_parsing(self) -> None:
+        import runtime_run_archive
+
+        self.create()
+        original_loader = runtime_run_archive.loads_strict
+        with (
+            patch("runtime_run_archive.MAX_ARCHIVE_JSON_BYTES", 0),
+            patch("runtime_run_archive.loads_strict", wraps=original_loader) as json_loader,
+        ):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_json_size_limit_exceeded"
+            ):
+                verify_runtime_archive(self.destination)
+        # Only the bounded manifest has been parsed; archive.json and other
+        # JSON payloads are rejected before their parser is invoked.
+        self.assertEqual(json_loader.call_count, 1)
+
     def test_verify_enforces_aggregate_archive_size_limit(self) -> None:
         import runtime_run_archive
 
