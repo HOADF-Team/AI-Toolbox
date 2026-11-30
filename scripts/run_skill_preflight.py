@@ -14,11 +14,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from check_skill_tools import check_skill  # noqa: E402
 from match_inventory import match_catalog  # noqa: E402
 from strict_json import loads_strict  # noqa: E402
+from safe_archive_io import read_regular_file  # noqa: E402
 from bounded_process import ProcessOutputLimitError, run_bounded_process  # noqa: E402
 
 
 def load_json(path: Path) -> dict[str, Any]:
-    value = loads_strict(path.read_text(encoding="utf-8"))
+    value = loads_strict(read_regular_file(path.parent, path.name, max_bytes=16 * 1024 * 1024).decode("utf-8"))
     if not isinstance(value, dict):
         raise ValueError(f"{path} must contain a JSON object")
     return value
