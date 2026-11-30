@@ -53,6 +53,11 @@ class StrictJSONTests(unittest.TestCase):
         with self.assertRaisesRegex(StrictJSONError, "invalid_json_integer"):
             loads_strict('{"value":' + value + '}')
 
+    def test_excessive_json_nesting_is_normalized(self) -> None:
+        value = "[" * 2000 + "0" + "]" * 2000
+        with self.assertRaisesRegex(StrictJSONError, "json_nesting_too_deep"):
+            loads_strict(value)
+
     def test_invalid_json_is_normalized(self) -> None:
         with self.assertRaisesRegex(StrictJSONError, "invalid_json"):
             loads_strict('{"unterminated":')
