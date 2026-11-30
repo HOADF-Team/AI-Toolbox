@@ -237,7 +237,7 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             nonlocal replaced
             if not replaced:
                 target.rename(original)
-                target.write_bytes(b'{"status":"attacker"}\\n')
+                target.write_bytes(b'{"status":"attacker"}\n')
                 replaced = True
             return real_read(fd, size)
 
@@ -245,8 +245,8 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             actual = read_regular_file(self.source, "report.json")
 
         self.assertTrue(replaced)
-        self.assertEqual(actual, b'{"status":"synthetic"}\\n')
-        self.assertEqual(target.read_bytes(), b'{"status":"attacker"}\\n')
+        self.assertEqual(actual, b'{"status":"synthetic"}\n')
+        self.assertEqual(target.read_bytes(), b'{"status":"attacker"}\n')
 
 
 if __name__ == "__main__":
