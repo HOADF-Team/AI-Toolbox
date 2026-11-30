@@ -311,13 +311,11 @@ def build_history_anchor_statement(
 
 
 def _snapshot_trust_input(
-    source: Path | None,
+    source: Path,
     destination: Path,
     error_code: str,
 ) -> Path | None:
     """Copy one host trust input from pinned bytes into a private work directory."""
-    if source is None:
-        return None
     if not isinstance(source, Path):
         raise RegistryHistoryError(error_code)
     try:
@@ -401,18 +399,21 @@ def verify_rfc3161_timestamp(
             trusted_ca_file, work / "trusted-ca.pem",
             "timestamp_trust_bundle_unavailable",
         )
-        untrusted_chain_file = _snapshot_trust_input(
-            untrusted_chain_file, work / "untrusted-chain-input.pem",
-            "timestamp_untrusted_chain_unavailable",
-        )
-        historical_tsa_crl_file = _snapshot_trust_input(
-            historical_tsa_crl_file, work / "historical-input.crl",
-            "historical_tsa_crl_unavailable",
-        )
-        current_tsa_crl_file = _snapshot_trust_input(
-            current_tsa_crl_file, work / "current-input.crl",
-            "current_tsa_crl_unavailable",
-        )
+        if untrusted_chain_file is not None:
+            untrusted_chain_file = _snapshot_trust_input(
+                untrusted_chain_file, work / "untrusted-chain-input.pem",
+                "timestamp_untrusted_chain_unavailable",
+            )
+        if historical_tsa_crl_file is not None:
+            historical_tsa_crl_file = _snapshot_trust_input(
+                historical_tsa_crl_file, work / "historical-input.crl",
+                "historical_tsa_crl_unavailable",
+            )
+        if current_tsa_crl_file is not None:
+            current_tsa_crl_file = _snapshot_trust_input(
+                current_tsa_crl_file, work / "current-input.crl",
+                "current_tsa_crl_unavailable",
+            )
         assert timestamp_response is not None and trusted_ca_file is not None
         data_path = work / "timestamped-data.bin"
         data_path.write_bytes(data)
