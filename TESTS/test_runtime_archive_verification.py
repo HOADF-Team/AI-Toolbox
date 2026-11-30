@@ -275,6 +275,12 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         ]
         self.assertIs(caches[0], caches[1])
         self.assertIs(caches[1], caches[2])
+        tsa_snapshots = [
+            call.kwargs["_tsa_trust_snapshot"]
+            for call in stage_verifier.call_args_list
+        ]
+        self.assertIs(tsa_snapshots[0], tsa_snapshots[1])
+        self.assertIs(tsa_snapshots[1], tsa_snapshots[2])
 
     def test_content_bound_archive_verifies_exact_root_and_output_bytes_offline(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -678,11 +684,17 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             def verify_after_replacement(
                 archive_root: Path, trust_policy: dict[str, object],
                 now: object = None, registry_snapshot: Path | None = None,
+                tsa_trust_snapshot: object = None,
             ) -> dict[str, str]:
                 for path in sources.values():
                     path.write_bytes(b"attacker replacement")
                 self.assertIsNotNone(registry_snapshot)
                 self.assertEqual(registry_snapshot.read_bytes(), b"original registry")
+                self.assertIsNotNone(tsa_trust_snapshot)
+                self.assertEqual(
+                    getattr(tsa_trust_snapshot, "trusted_ca_file"),
+                    trust_policy["timestamp_ca_file"],
+                )
                 (root / "trust" / "registry.json").write_bytes(b"replaced registry")
                 for field, expected in original.items():
                     snapshot_path = trust_policy[field]

@@ -16,6 +16,7 @@ from artifact_integrity import (
 )
 from trust_registry import TrustRegistryResolutionCache, resolve_trusted_key
 from trust_registry_history import (
+    RFC3161TrustSnapshot,
     RegistryHistoryError,
     registry_snapshot_sha256,
     verify_registry_history,
@@ -43,6 +44,7 @@ def verify_archived_bundle(
     require_tsa_revocation: bool = False,
     _verified_history_report: dict[str, Any] | None = None,
     _resolution_cache: TrustRegistryResolutionCache | None = None,
+    _tsa_trust_snapshot: RFC3161TrustSnapshot | None = None,
 ) -> dict[str, Any]:
     """Verify an archived signature using the key's signed-time validity and retirement record."""
     if not isinstance(envelope, dict) or not isinstance(bundle, dict):
@@ -83,6 +85,7 @@ def verify_archived_bundle(
             current_tsa_crl_file,
             require_tsa_revocation,
             now,
+            _tsa_trust_snapshot,
         )
         validate_trusted_timestamp_context(statement, timestamp_precheck, now)
     execution_context = statement.get("execution_context")
