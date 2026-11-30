@@ -112,11 +112,30 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         except (OSError, NotImplementedError):
             self.skipTest("symlinks are unavailable on this platform")
         destination = alias / "new-parent" / "archive"
-        with self.assertRaises(OSError):
+        with self.assertRaisesRegex(
+            RuntimeArchiveError, "archive_destination_parent_unavailable_or_unsafe"
+        ):
             create_runtime_archive(
                 self.source, destination, self.metadata, self.files
             )
         self.assertFalse((outside / "new-parent").exists())
+    def test_export_rejects_symlinked_destination_parent(self) -> None:
+        outside = self.root / "outside-existing-parent"
+        outside.mkdir()
+        alias = self.root / "destination-parent-alias"
+        try:
+            alias.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable on this platform")
+        destination = alias / "archive"
+        with self.assertRaisesRegex(
+            RuntimeArchiveError, "archive_destination_parent_unavailable_or_unsafe"
+        ):
+            create_runtime_archive(
+                self.source, destination, self.metadata, self.files
+            )
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_create_and_verify_archive(self) -> None:
         report = self.create()
         self.assertEqual(report["status"], "archive_integrity_verified")
