@@ -43,5 +43,5 @@ jobs:
         run: ruff check scripts/
       - name: Run mypy
         run: mypy scripts/
-      - name: Run environment inventory smoke tests
+      - name: Run full unit test suite
         run: python -m unittest discover -s TESTS -p "test_*.py" -v
