@@ -13,9 +13,9 @@ import subprocess
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from safe_archive_io import SafeFileError, read_regular_file
-from typing import Any
 
 
 class IntegrityVerificationError(ValueError):
