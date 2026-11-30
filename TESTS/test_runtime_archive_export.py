@@ -217,6 +217,22 @@ class RuntimeArchiveExportTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeArchiveExportError, "export_content_artifact_(size|digest)_mismatch"):
                 create_cryptographic_runtime_archive(source, root / "archive", metadata, files)
 
+    def test_export_rejects_private_key_material_in_archive_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            metadata["host_note"] = (
+                "-----BEGIN PRIVATE KEY-----\\nsecret\\n-----END PRIVATE KEY-----"
+            )
+            with self.assertRaisesRegex(
+                RuntimeArchiveExportError,
+                "export_packaged_private_key_material_not_allowed",
+            ):
+                create_cryptographic_runtime_archive(
+                    source, root / "archive", metadata, files
+                )
+            self.assertFalse((root / "archive").exists())
+
     def test_export_rejects_unlisted_file_added_after_packaging(self) -> None:
         import runtime_archive_export
 
