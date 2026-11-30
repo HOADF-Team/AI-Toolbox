@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,11 @@ class StrictJSONTests(unittest.TestCase):
         value = "9" * 5000
         with self.assertRaisesRegex(StrictJSONError, "invalid_json_integer"):
             loads_strict('{"value":' + value + '}')
+
+    def test_recursion_error_is_normalized(self) -> None:
+        with patch("strict_json.json.loads", side_effect=RecursionError("too deep")):
+            with self.assertRaisesRegex(StrictJSONError, "json_nesting_too_deep"):
+                loads_strict("{}")
 
     def test_invalid_json_is_normalized(self) -> None:
         with self.assertRaisesRegex(StrictJSONError, "invalid_json"):
