@@ -55,5 +55,7 @@ def loads_strict(value: str) -> Any:
         )
     except StrictJSONError:
         raise
+    except RecursionError as exc:
+        raise StrictJSONError("json_nesting_too_deep") from exc
     except (json.JSONDecodeError, TypeError) as exc:
         raise StrictJSONError("invalid_json") from exc
