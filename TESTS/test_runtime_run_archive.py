@@ -165,6 +165,30 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         self.assertEqual(report["status"], "archive_integrity_verified")
         self.assertTrue((destination / "MANIFEST.json").is_file())
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux directory ownership semantics are required")
+    def test_sticky_shared_destination_parent_with_untrusted_owner_is_rejected(self) -> None:
+        import runtime_run_archive
+
+        shared_parent = self.root / "untrusted-sticky-parent"
+        shared_parent.mkdir()
+        os.chmod(shared_parent, 0o1777)
+        parent_fd = os.open(shared_parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            actual = os.fstat(parent_fd)
+            values = list(actual)
+            untrusted_uid = 12345
+            if untrusted_uid in {os.geteuid(), 0}:
+                untrusted_uid = 12346
+            values[4] = untrusted_uid
+            untrusted_stat = os.stat_result(values)
+            with patch("runtime_run_archive.os.fstat", return_value=untrusted_stat):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveError, "archive_destination_parent_shared_writable"
+                ):
+                    runtime_run_archive._validate_destination_parent_permissions(parent_fd)
+        finally:
+            os.close(parent_fd)
+
     def test_create_and_verify_archive(self) -> None:
         report = self.create()
         self.assertEqual(report["status"], "archive_integrity_verified")
