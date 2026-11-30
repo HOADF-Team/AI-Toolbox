@@ -369,6 +369,25 @@ class ArchivalVerificationTests(unittest.TestCase):
         self.assertEqual(report["status"], "archived_verified")
         self.assertEqual(report["trusted_timestamp"]["gen_time"], timestamp["gen_time"])
 
+    def test_archival_verifier_reuses_preverified_timestamp_report(self) -> None:
+        response, ca_bundle = self._timestamp_files()
+        timestamp = {
+            "status": "verified",
+            "gen_time": "2026-06-02T12:00:00+00:00",
+            "verification": "openssl_ts_verify_with_host_supplied_ca",
+        }
+        with patch(
+            "archival_verification.verify_rfc3161_timestamp",
+            return_value=timestamp,
+        ) as timestamp_verifier:
+            report = self.verify(
+                timestamp_response=response,
+                timestamp_ca_file=ca_bundle,
+                require_trusted_timestamp=True,
+            )
+        self.assertEqual(report["trusted_timestamp"], timestamp)
+        self.assertEqual(timestamp_verifier.call_count, 1)
+
     def test_archive_uses_tsa_time_instead_of_signer_created_at(self) -> None:
         response, ca_bundle = self._timestamp_files()
         earlier_envelope = {**self.envelope, "created_at": "2026-02-01T12:00:00Z"}
