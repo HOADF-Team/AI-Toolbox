@@ -157,13 +157,19 @@ def create_runtime_archive(
     if MANIFEST_NAME in files:
         raise RuntimeArchiveError("manifest_is_generated_not_supplied")
     normalized: dict[str, str] = {}
+    archive_directories: set[str] = set()
     for archive_name, source_name in files.items():
-        relative = _safe_relative_path(archive_name).as_posix()
+        relative_path = _safe_relative_path(archive_name)
+        relative = relative_path.as_posix()
         if relative in normalized:
             raise RuntimeArchiveError("duplicate_archive_path")
         if relative in {"archive.json", MANIFEST_NAME}:
             raise RuntimeArchiveError("reserved_archive_path")
         normalized[relative] = source_name
+        for depth in range(1, len(relative_path.parts)):
+            archive_directories.add("/".join(relative_path.parts[:depth]))
+        if len(archive_directories) > MAX_ARCHIVE_DIRECTORIES:
+            raise RuntimeArchiveError("archive_directory_count_limit_exceeded")
 
     if len(normalized) + 1 > MAX_ARCHIVE_FILES:
         raise RuntimeArchiveError("archive_file_count_limit_exceeded")

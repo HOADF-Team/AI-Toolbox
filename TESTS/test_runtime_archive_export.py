@@ -96,6 +96,21 @@ class RuntimeArchiveExportTests(unittest.TestCase):
         }
         return source, files, metadata
 
+    def test_export_preflight_enforces_directory_count_limit(self) -> None:
+        import runtime_archive_export
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            with patch("runtime_archive_export.MAX_ARCHIVE_DIRECTORIES", 1):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveExportError, "export_directory_count_limit_exceeded"
+                ):
+                    create_cryptographic_runtime_archive(
+                        source, root / "archive", metadata, files
+                    )
+            self.assertFalse((root / "archive").exists())
+
     def test_export_preflight_enforces_file_count_limit(self) -> None:
         import runtime_archive_export
 

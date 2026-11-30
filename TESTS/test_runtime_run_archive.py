@@ -62,6 +62,14 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         self.assertEqual(report["run_id"], "run-fixture-001")
         self.assertEqual(report["verification_scope"], "file_integrity_only")
 
+    def test_create_prechecks_archive_directory_count(self) -> None:
+        with patch("runtime_run_archive.MAX_ARCHIVE_DIRECTORIES", 1):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_directory_count_limit_exceeded"
+            ):
+                self.create()
+        self.assertFalse(self.destination.exists())
+
     def test_create_enforces_archive_file_count_limit(self) -> None:
         import runtime_run_archive
 
