@@ -10,7 +10,7 @@ import json
 import re
 import shutil
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Callable
 
 from runtime_run_archive import (
     MAX_ARCHIVE_DIRECTORIES,
@@ -35,6 +35,7 @@ class RuntimeArchiveExportError(ValueError):
 
 _SHA256 = re.compile(r"[0-9a-f]{64}$")
 _STAGE_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}$")
+MAX_ARCHIVE_PREFLIGHT_READ_BYTES = MAX_ARCHIVE_TOTAL_BYTES * 2
 _PRIVATE_KEY_MARKERS = (
     b"-----BEGIN " + b"PRIVATE KEY-----",
     b"-----BEGIN ENCRYPTED " + b"PRIVATE KEY-----",
@@ -63,12 +64,17 @@ def _source_bytes(root: Path, relative: str) -> bytes:
         raise RuntimeArchiveExportError("source_file_unavailable_or_unsafe") from exc
 
 
-def _json_file(root: Path, files: dict[str, str], archive_path: str) -> Any:
+def _json_file(
+    root: Path,
+    files: dict[str, str],
+    archive_path: str,
+    read_source: Callable[[Path, str], bytes] = _source_bytes,
+) -> Any:
     source_name = files.get(archive_path)
     if not isinstance(source_name, str):
         raise RuntimeArchiveExportError(f"required_export_file_missing:{archive_path}")
     try:
-        return loads_strict(_source_bytes(root, source_name).decode("utf-8"))
+        return loads_strict(read_source(root, source_name).decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveExportError(f"invalid_export_json:{archive_path}") from exc
 
@@ -129,7 +135,19 @@ def create_cryptographic_runtime_archive(
         raise RuntimeArchiveExportError("export_file_count_limit_exceeded")
 
     source_base = Path(source_root).resolve(strict=True)
-    contract = _json_file(source_base, normalized, "workflow/contract.json")
+    preflight_read_bytes = 0
+
+    def read_preflight_source(root: Path, relative: str) -> bytes:
+        nonlocal preflight_read_bytes
+        data = _source_bytes(root, relative)
+        preflight_read_bytes += len(data)
+        if preflight_read_bytes > MAX_ARCHIVE_PREFLIGHT_READ_BYTES:
+            raise RuntimeArchiveExportError("export_preflight_read_budget_exceeded")
+        return data
+
+    contract = _json_file(
+        source_base, normalized, "workflow/contract.json", read_preflight_source
+    )
     if not isinstance(contract, dict) or contract.get("workflow_id") != metadata.get("workflow_id"):
         raise RuntimeArchiveExportError("export_workflow_contract_mismatch")
     stages = contract.get("stages")
@@ -150,8 +168,8 @@ def create_cryptographic_runtime_archive(
         "trust/history-anchor.json",
         "trust/history-anchor.tsr",
     }
-    registry = _json_file(source_base, normalized, "trust/registry.json")
-    history = _json_file(source_base, normalized, "trust/history.json")
+    registry = _json_file(source_base, normalized, "trust/registry.json", read_preflight_source)
+    history = _json_file(source_base, normalized, "trust/history.json", read_preflight_source)
     if not isinstance(registry, dict) or registry.get("registry_version") != "1.0":
         raise RuntimeArchiveExportError("export_trust_registry_invalid")
     if not isinstance(registry.get("keys"), list) or not registry["keys"]:
@@ -179,7 +197,7 @@ def create_cryptographic_runtime_archive(
         result_path = f"workflow/stages/{stage_id}.json"
         required_paths.add(result_path)
         required_paths.add(f"workflow/stages/{stage_id}/timestamp.tsr")
-        result = _json_file(source_base, normalized, result_path)
+        result = _json_file(source_base, normalized, result_path, read_preflight_source)
         if not isinstance(result, dict) or result.get("status") != "completed":
             raise RuntimeArchiveExportError(f"export_stage_not_completed:{stage_id}")
         if result.get("stage") != stage_id or result.get("skill_id") != skill_ids[index]:
@@ -274,19 +292,15 @@ def create_cryptographic_runtime_archive(
     for binding in content_bindings:
         archive_path = f"workflow/artifacts/{binding['sha256']}"
         bindings_by_archive_path.setdefault(archive_path, []).append(binding)
-    total_source_bytes = 0
     for archive_name, source_name in normalized.items():
         if "private" in archive_name.lower().split("/")[-1] or "private" in source_name.lower().split("/")[-1]:
             raise RuntimeArchiveExportError("private_key_filename_not_allowed")
         try:
-            data = _source_bytes(source_base, source_name)
+            data = read_preflight_source(source_base, source_name)
         except RuntimeArchiveExportError as exc:
             if archive_name in bindings_by_archive_path:
                 raise RuntimeArchiveExportError("export_content_artifact_unreadable") from exc
             raise
-        total_source_bytes += len(data)
-        if total_source_bytes > MAX_ARCHIVE_TOTAL_BYTES:
-            raise RuntimeArchiveExportError("export_total_size_limit_exceeded")
         for binding in bindings_by_archive_path.get(archive_name, []):
             if len(data) != binding["size_bytes"]:
                 raise RuntimeArchiveExportError("export_content_artifact_size_mismatch")
