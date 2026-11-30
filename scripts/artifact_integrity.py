@@ -55,29 +55,6 @@ def sha256_bytes(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
-def _safe_evidence_file(root: Path, relative: str) -> Path:
-    if not isinstance(relative, str) or not relative.strip():
-        raise IntegrityVerificationError("evidence_path_required")
-    rel = Path(relative)
-    if rel.is_absolute() or ".." in rel.parts:
-        raise IntegrityVerificationError("evidence_path_must_be_relative_and_confined")
-    base = root.resolve(strict=True)
-    candidate = base / rel
-    current = base
-    for part in rel.parts:
-        current = current / part
-        if current.is_symlink():
-            raise IntegrityVerificationError("evidence_symlink_not_allowed")
-    try:
-        resolved = candidate.resolve(strict=True)
-        resolved.relative_to(base)
-    except (OSError, ValueError) as exc:
-        raise IntegrityVerificationError("evidence_file_missing_or_outside_root") from exc
-    if not resolved.is_file():
-        raise IntegrityVerificationError("evidence_reference_is_not_a_file")
-    return resolved
-
-
 def _parse_aware_time(value: Any, field: str) -> datetime:
     if not isinstance(value, str) or not value:
         raise IntegrityVerificationError(f"invalid_{field}")
