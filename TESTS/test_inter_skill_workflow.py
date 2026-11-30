@@ -17,6 +17,20 @@ from validate_inter_skill_workflow import load_json, validate  # noqa: E402
 
 class InterSkillWorkflowTests(unittest.TestCase):
     @classmethod
+    def test_loader_rejects_symlink_and_oversized_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.json"
+            target.write_text('{"scenario_id":"x"}', encoding="utf-8")
+            link = root / "linked.json"
+            link.symlink_to(target)
+            with self.assertRaises(OSError):
+                load_json(link)
+            oversized = root / "oversized.json"
+            oversized.write_bytes(b" " * (16 * 1024 * 1024 + 1))
+            with self.assertRaises(OSError):
+                load_json(oversized)
+
     def setUpClass(cls) -> None:
         cls.scenario: dict[str, Any] = json.loads(
             (FIXTURE / "scenario.json").read_text(encoding="utf-8")
