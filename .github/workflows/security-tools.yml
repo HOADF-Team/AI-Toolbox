@@ -67,6 +67,7 @@ jobs:
           curl --fail --silent --show-error --location \
             "https://github.com/gitleaks/gitleaks/releases/download/v${gitleaks_version}/gitleaks_${gitleaks_version}_checksums.txt" \
             -o gitleaks_checksums.txt
+          echo "061476c21adaf5441516f96f185c1a4706a83cd6329b9b38762271b3d4a52fae  gitleaks_checksums.txt" | sha256sum --check -
           grep "  ${gitleaks_archive}$" gitleaks_checksums.txt | sha256sum --check -
           tar -xzf "$gitleaks_archive" gitleaks
           sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
@@ -80,6 +81,7 @@ jobs:
           curl --fail --silent --show-error --location \
             "https://github.com/aquasecurity/trivy/releases/download/v${trivy_version}/trivy_${trivy_version}_checksums.txt" \
             -o trivy_checksums.txt
+          echo "802e4ac1418ed967cd3c4b901f4f71ca00b7363ede67778665a22d9f13f58c83  trivy_checksums.txt" | sha256sum --check -
           grep "  ${trivy_archive}$" trivy_checksums.txt | sha256sum --check -
           tar -xzf "$trivy_archive" trivy
           sudo install -m 0755 trivy /usr/local/bin/trivy
