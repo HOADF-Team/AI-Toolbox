@@ -106,6 +106,39 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
 
 
+    def test_history_anchor_uses_pinned_key_bytes_after_path_replacement(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            records, anchor, public_key = self._signed_anchor(root)
+            other_private = root / "other-private.pem"
+            replacement = root / "replacement-public.pem"
+            subprocess.run(
+                ["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(other_private)],
+                check=True, capture_output=True, timeout=15,
+            )
+            subprocess.run(
+                ["openssl", "pkey", "-in", str(other_private), "-pubout", "-out", str(replacement)],
+                check=True, capture_output=True, timeout=15,
+            )
+            real_run = subprocess.run
+            replaced = False
+
+            def replace_key_before_verification(*args, **kwargs):
+                nonlocal replaced
+                command = args[0]
+                if isinstance(command, list) and command[:3] == ["openssl", "pkeyutl", "-verify"]:
+                    public_key.write_bytes(replacement.read_bytes())
+                    replaced = True
+                return real_run(*args, **kwargs)
+
+            with patch(
+                "trust_registry_history.subprocess.run",
+                side_effect=replace_key_before_verification,
+            ):
+                report = verify_history_anchor(records, anchor, public_key, "external-anchor-2026")
+            self.assertTrue(replaced)
+            self.assertEqual(report["status"], "signed_checkpoint_verified")
+
 
     def test_history_anchor_timestamps_exact_signature_bytes(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

@@ -675,18 +675,27 @@ def verify_history_anchor(
         signature = base64.b64decode(signature_text, validate=True)
     except ValueError as exc:
         raise RegistryHistoryError("history_anchor_signature_invalid_base64") from exc
-    if not isinstance(trusted_public_key, Path) or trusted_public_key.is_symlink() or not trusted_public_key.is_file():
+    if not isinstance(trusted_public_key, Path):
         raise RegistryHistoryError("trusted_history_anchor_public_key_unavailable")
+    try:
+        trusted_key_bytes = read_regular_file(
+            trusted_public_key.parent, trusted_public_key.name,
+            max_bytes=1024 * 1024,
+        )
+    except (OSError, SafeFileError) as exc:
+        raise RegistryHistoryError("trusted_history_anchor_public_key_unavailable") from exc
     with tempfile.TemporaryDirectory(prefix="history-anchor-") as temp_dir:
         statement_path = Path(temp_dir) / "anchor.json"
         signature_path = Path(temp_dir) / "anchor.sig"
+        trusted_key_path = Path(temp_dir) / "trusted-anchor-public-key.pem"
         statement_bytes = canonical_json_bytes(statement)
         statement_path.write_bytes(statement_bytes)
         signature_path.write_bytes(signature)
+        trusted_key_path.write_bytes(trusted_key_bytes)
         try:
             completed = subprocess.run(
                 ["openssl", "pkeyutl", "-verify", "-pubin", "-inkey",
-                 str(trusted_public_key), "-rawin", "-in", str(statement_path),
+                 str(trusted_key_path), "-rawin", "-in", str(statement_path),
                  "-sigfile", str(signature_path)],
                 check=False, capture_output=True, text=True, timeout=15,
             )
