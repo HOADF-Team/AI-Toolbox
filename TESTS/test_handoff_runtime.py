@@ -744,6 +744,34 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         )
         self.assertEqual(report["stopped_reason"], "content_binding_requires_resolver_and_root_binding")
 
+    def test_content_bound_live_handoff_requires_run_bound_integrity_policy(self) -> None:
+        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:", "root"))
+        plan = self.plan()
+        root_ref = plan[0]["envelope"]["input_ref"]
+        root = resolver.put(root_ref, b"root", media_type="text/plain", storage_version="root-v1")
+        adapter, _ = self.adapter_for()
+        base_policy = {
+            "trusted_public_key": "/tmp/mock-public-key.pem",
+            "trusted_key_id": "test-key",
+            "evidence_root": "/tmp/mock-evidence",
+        }
+        for policy in (
+            {**base_policy, "require_execution_context": False, "run_id": "run-001"},
+            {**base_policy, "require_execution_context": True},
+            {**base_policy, "require_execution_context": True, "run_id": ""},
+        ):
+            with self.subTest(policy=policy):
+                report = execute_with_adapter(
+                    self.contract, plan, adapter,
+                    integrity_policy=policy,
+                    artifact_resolver=resolver,
+                    root_input_content_binding=root.content_binding(),
+                )
+                self.assertEqual(
+                    report["stopped_reason"],
+                    "content_binding_requires_run_bound_integrity_policy",
+                )
+
     def test_content_bound_live_handoff_requires_integrity_policy(self) -> None:
         resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:", "root"))
         plan = self.plan()
