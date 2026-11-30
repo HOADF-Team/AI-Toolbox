@@ -117,7 +117,7 @@ def verify_archived_bundle(
     report = verify_integrity_bundle(
         envelope,
         bundle,
-        resolved["trusted_public_key_bytes"],
+        base64.b64decode(resolved["trusted_public_key_base64"], validate=True),
         resolved["trusted_key_id"],
         evidence_root,
         timestamp_response=timestamp_response,
