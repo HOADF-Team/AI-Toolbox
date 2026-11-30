@@ -167,6 +167,32 @@ class RuntimeArchiveExportTests(unittest.TestCase):
                     )
             self.assertFalse((root / "archive").exists())
 
+    def test_export_rejects_overlong_archive_paths_before_source_reads(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            files["a" * 4097] = "workflow/contract.json"
+            with self.assertRaisesRegex(
+                RuntimeArchiveExportError, "export_path_too_long"
+            ):
+                create_cryptographic_runtime_archive(
+                    source, root / "archive", metadata, files
+                )
+            self.assertFalse((root / "archive").exists())
+
+    def test_export_rejects_excessively_deep_archive_paths_before_source_reads(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            files["/".join(["a"] * 129 + ["file.txt"])] = "workflow/contract.json"
+            with self.assertRaisesRegex(
+                RuntimeArchiveExportError, "export_path_too_deep"
+            ):
+                create_cryptographic_runtime_archive(
+                    source, root / "archive", metadata, files
+                )
+            self.assertFalse((root / "archive").exists())
+
     def test_export_preflight_enforces_file_count_limit(self) -> None:
         import runtime_archive_export
 
