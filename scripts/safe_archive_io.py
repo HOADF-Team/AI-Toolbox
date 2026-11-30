@@ -31,7 +31,7 @@ def read_regular_file(
     ):
         raise SafeFileError("invalid_file_size_limit")
     if (
-        not isinstance(relative, str) or not relative or chr(92) in relative
+        not isinstance(relative, str) or not relative or chr(92) in relative or chr(0) in relative
     ):
         raise SafeFileError("unsafe_relative_path")
     rel = PurePosixPath(relative)
@@ -73,7 +73,7 @@ def read_regular_file(
                 raise SafeFileError("file_size_limit_exceeded")
             chunks.append(chunk)
         return b"".join(chunks)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         if isinstance(exc, SafeFileError):
             raise
         raise SafeFileError("secure_file_read_failed") from exc
