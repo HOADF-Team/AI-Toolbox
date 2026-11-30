@@ -135,6 +135,8 @@ def create_runtime_archive(
         or any(not isinstance(item, str) or not item for item in metadata["stage_ids"])
     ):
         raise RuntimeArchiveError("archive_stage_ids_required")
+    if len(metadata["stage_ids"]) > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveError("archive_stage_count_limit_exceeded")
     if len(set(metadata["stage_ids"])) != len(metadata["stage_ids"]):
         raise RuntimeArchiveError("duplicate_archive_stage_id")
     if (

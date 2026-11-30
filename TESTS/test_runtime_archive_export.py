@@ -127,6 +127,46 @@ class RuntimeArchiveExportTests(unittest.TestCase):
                     )
             self.assertFalse((root / "archive").exists())
 
+    def test_export_rejects_excessive_stage_metadata_count(self) -> None:
+        import runtime_archive_export
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            metadata["stage_ids"] = [f"stage-{index}" for index in range(21)]
+            metadata["skill_ids"] = list(metadata["stage_ids"])
+            with patch("runtime_archive_export.MAX_ARCHIVE_FILES", 20):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveExportError, "export_stage_count_limit_exceeded"
+                ):
+                    create_cryptographic_runtime_archive(
+                        source, root / "archive", metadata, files
+                    )
+            self.assertFalse((root / "archive").exists())
+
+    def test_export_rejects_excessive_contract_stage_count(self) -> None:
+        import runtime_archive_export
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            contract_path = source / "workflow/contract.json"
+            contract = json.loads(contract_path.read_text(encoding="utf-8"))
+            contract["stages"] = [
+                {"id": f"stage-{index}", "skill_id": f"skill-{index}"}
+                for index in range(21)
+            ]
+            contract_path.write_text(json.dumps(contract), encoding="utf-8")
+            with patch("runtime_archive_export.MAX_ARCHIVE_FILES", 20):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveExportError,
+                    "export_contract_stage_count_limit_exceeded",
+                ):
+                    create_cryptographic_runtime_archive(
+                        source, root / "archive", metadata, files
+                    )
+            self.assertFalse((root / "archive").exists())
+
     def test_export_preflight_enforces_file_count_limit(self) -> None:
         import runtime_archive_export
 
