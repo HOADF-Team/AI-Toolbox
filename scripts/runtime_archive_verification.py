@@ -55,9 +55,13 @@ _TRUST_PIN_FIELDS = (
 
 
 def _file_sha256(path: Path, label: str) -> str:
+    """Hash a bounded regular file through a pinned no-follow descriptor."""
     try:
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-    except OSError as exc:
+        content = read_regular_file(
+            path.parent, path.name, max_bytes=16 * 1024 * 1024
+        )
+        return hashlib.sha256(content).hexdigest()
+    except (OSError, SafeFileError) as exc:
         raise RuntimeArchiveVerificationError(f"{label}_unreadable") from exc
 
 
