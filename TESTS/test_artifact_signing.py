@@ -165,6 +165,42 @@ class ArtifactSigningTests(unittest.TestCase):
         with self.assertRaisesRegex(IntegrityVerificationError, "evidence_symlink_not_allowed"):
             self.sign(evidence_paths={"evidence:scan": "linked.txt"})
 
+    def test_evidence_root_replacement_after_open_does_not_redirect_signed_bytes(self) -> None:
+        import artifact_signing
+
+        original_bytes = (self.evidence_root / "scan.txt").read_bytes()
+        replacement = self.root / "replacement-evidence"
+        original_confine = artifact_signing._confined_evidence_file
+        replaced = False
+
+        def replace_root_after_descriptor_open(root: Path, relative: str) -> Path:
+            nonlocal replaced
+            result = original_confine(root, relative)
+            if not replaced:
+                self.evidence_root.rename(replacement)
+                self.evidence_root.mkdir()
+                (self.evidence_root / "scan.txt").write_text(
+                    "attacker replacement\n", encoding="utf-8"
+                )
+                replaced = True
+            return result
+
+        with patch(
+            "artifact_signing._confined_evidence_file",
+            side_effect=replace_root_after_descriptor_open,
+        ):
+            bundle = self.sign()
+
+        self.assertTrue(replaced)
+        self.assertEqual(
+            bundle["statement"]["evidence"][0]["sha256"],
+            hashlib.sha256(original_bytes).hexdigest(),
+        )
+        self.assertNotEqual(
+            bundle["statement"]["evidence"][0]["sha256"],
+            hashlib.sha256((self.evidence_root / "scan.txt").read_bytes()).hexdigest(),
+        )
+
     def test_evidence_symlink_swap_after_path_validation_is_rejected(self) -> None:
         import safe_archive_io
 
