@@ -18,6 +18,7 @@ from typing import Any
 
 from artifact_integrity import IntegrityVerificationError, canonical_json_bytes, sha256_bytes
 from safe_archive_io import SafeFileError, read_regular_file
+from bounded_process import ProcessOutputLimitError, run_bounded_process
 from trust_registry import TrustRegistryError, public_key_fingerprint
 
 _KEY_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -102,12 +103,12 @@ def _private_key_matches_registry(
     expected_fingerprint: str,
 ) -> None:
     try:
-        derived = subprocess.run(
+        derived = run_bounded_process(
             ["openssl", "pkey", "-in", str(private_key_snapshot), "-pubout", "-outform", "DER"],
             check=True, capture_output=True, timeout=15,
         ).stdout
         trusted_fingerprint = public_key_fingerprint(trusted_public_key)
-    except (OSError, subprocess.SubprocessError, TrustRegistryError) as exc:
+    except (OSError, subprocess.SubprocessError, TrustRegistryError, ProcessOutputLimitError) as exc:
         raise IntegrityVerificationError("signing_key_validation_unavailable") from exc
     if hashlib.sha256(derived).hexdigest() != expected_fingerprint:
         raise IntegrityVerificationError("signing_private_key_does_not_match_registered_key")
@@ -202,14 +203,14 @@ def create_integrity_bundle(
         )
         statement_path.write_bytes(canonical_json_bytes(statement))
         try:
-            subprocess.run(
+            run_bounded_process(
                 [
                     "openssl", "pkeyutl", "-sign", "-inkey", str(private_key_snapshot),
                     "-rawin", "-in", str(statement_path), "-out", str(signature_path),
                 ],
                 check=True, capture_output=True, timeout=15,
             )
-        except (OSError, subprocess.SubprocessError) as exc:
+        except (OSError, subprocess.SubprocessError, ProcessOutputLimitError) as exc:
             raise IntegrityVerificationError("openssl_signing_unavailable_or_failed") from exc
         signature_bytes = _read_ed25519_signature(signature_path)
         signature = base64.b64encode(signature_bytes).decode("ascii")
