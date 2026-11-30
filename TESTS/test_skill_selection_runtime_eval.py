@@ -68,6 +68,18 @@ class RuntimeBenchmarkBridgeTests(unittest.TestCase):
         expected_requests = sum(not case["needs_human_review"] for case in self.benchmark["cases"])
         self.assertEqual(len(self.requests["requests"]), expected_requests)
 
+    def test_benchmark_content_hash_is_bound_to_request_bundle(self) -> None:
+        benchmark = json.loads(json.dumps(self.benchmark))
+        benchmark["cases"][0]["rationale"] = "Changed annotation after request export"
+        with self.assertRaisesRegex(RuntimeExchangeError, "benchmark_sha256 mismatch"):
+            validate_request_bundle(benchmark, self.requests, self.skill_map)
+
+    def test_response_must_match_benchmark_hash(self) -> None:
+        bundle = self.response_bundle()
+        bundle["run"]["benchmark_sha256"] = "0" * 64
+        with self.assertRaisesRegex(RuntimeExchangeError, "benchmark_sha256"):
+            validate_runtime_responses(self.requests, bundle, self.skill_map)
+
     def test_tampered_request_task_is_rejected(self) -> None:
         requests = json.loads(json.dumps(self.requests))
         requests["requests"][0]["task"] = "Changed task text"
