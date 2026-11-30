@@ -18,6 +18,7 @@ from handoff_contract import validate_handoff_chain
 from handoff_runtime import stage_result_sha256
 from artifact_provenance import validate_provenance_envelope
 from runtime_run_archive import verify_runtime_archive
+from safe_archive_io import read_regular_file
 from trust_registry_history import verify_history_anchor
 from strict_json import StrictJSONError, loads_strict
 from artifact_content_binding import (
@@ -116,9 +117,8 @@ def _safe_directory(root: Path, relative: str) -> Path:
 
 
 def _read_json(root: Path, relative: str) -> Any:
-    path = _safe_file(root, relative)
     try:
-        return loads_strict(path.read_text(encoding="utf-8"))
+        return loads_strict(read_regular_file(root, relative).decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveVerificationError(f"invalid_archive_json:{relative}") from exc
 
@@ -136,9 +136,8 @@ def _verify_archived_content_binding(root: Path, binding: Any, stage_id: Any) ->
             f"stage_content_binding_invalid:{stage_id}:{exc}"
         ) from exc
     path = _content_artifact_path(normalized)
-    artifact = _safe_file(root, path)
     try:
-        data = artifact.read_bytes()
+        data = read_regular_file(root, path)
     except OSError as exc:
         raise RuntimeArchiveVerificationError(
             f"stage_content_artifact_unreadable:{stage_id}"

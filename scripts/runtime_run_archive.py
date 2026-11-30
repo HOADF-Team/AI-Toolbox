@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from strict_json import StrictJSONError, loads_strict
+from safe_archive_io import SafeFileError, read_regular_file
 
 ARCHIVE_FORMAT = "hoadf.runtime-run-archive"
 ARCHIVE_VERSION = "1.0"
@@ -164,14 +165,16 @@ def create_runtime_archive(
     try:
         (temp_dir / "archive.json").write_bytes(metadata_bytes)
         for archive_name in sorted(normalized):
-            source = _regular_source(source_base, normalized[archive_name])
+            try:
+                data = read_regular_file(source_base, normalized[archive_name])
+            except SafeFileError as exc:
+                raise RuntimeArchiveError("source_file_unavailable_or_unsafe") from exc
             output = temp_dir.joinpath(*_safe_relative_path(archive_name).parts)
             output.parent.mkdir(parents=True, exist_ok=True)
-            data = source.read_bytes()
             output.write_bytes(data)
         manifest_entries = []
-        for relative, path in sorted(_archive_files(temp_dir).items()):
-            data = path.read_bytes()
+        for relative, _path in sorted(_archive_files(temp_dir).items()):
+            data = read_regular_file(temp_dir, relative)
             manifest_entries.append({
                 "path": relative,
                 "size": len(data),
@@ -205,7 +208,8 @@ def verify_runtime_archive(archive_root: Path) -> dict[str, Any]:
     if manifest_path is None:
         raise RuntimeArchiveError("archive_manifest_missing")
     try:
-        manifest = loads_strict(manifest_path.read_text(encoding="utf-8"))
+        manifest_data = read_regular_file(root, MANIFEST_NAME)
+        manifest = loads_strict(manifest_data.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveError("archive_manifest_invalid_json") from exc
     if not isinstance(manifest, dict) or manifest.get("manifest_version") != "1.0":
@@ -241,7 +245,10 @@ def verify_runtime_archive(archive_root: Path) -> dict[str, Any]:
         raise RuntimeArchiveError("archive_file_set_mismatch")
     verified = []
     for relative in sorted(declared):
-        data = files[relative].read_bytes()
+        try:
+            data = read_regular_file(root, relative)
+        except SafeFileError as exc:
+            raise RuntimeArchiveError(f"archive_file_unavailable:{relative}") from exc
         entry = declared[relative]
         if len(data) != entry["size"]:
             raise RuntimeArchiveError(f"archive_file_size_mismatch:{relative}")
@@ -254,7 +261,8 @@ def verify_runtime_archive(archive_root: Path) -> dict[str, Any]:
     if metadata_path is None:
         raise RuntimeArchiveError("archive_metadata_missing")
     try:
-        metadata = loads_strict(metadata_path.read_text(encoding="utf-8"))
+        metadata_data = read_regular_file(root, "archive.json")
+        metadata = loads_strict(metadata_data.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveError("archive_metadata_invalid_json") from exc
     if (
@@ -271,7 +279,7 @@ def verify_runtime_archive(archive_root: Path) -> dict[str, Any]:
         "status": "archive_integrity_verified",
         "archive_format": ARCHIVE_FORMAT,
         "archive_version": ARCHIVE_VERSION,
-        "manifest_sha256": _sha256(manifest_path.read_bytes()),
+        "manifest_sha256": _sha256(manifest_data),
         "file_count": len(verified),
         "files": verified,
         "run_id": metadata["run_id"],
