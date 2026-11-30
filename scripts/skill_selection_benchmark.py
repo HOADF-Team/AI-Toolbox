@@ -297,7 +297,6 @@ def main() -> int:
         report, ensure_ascii=False, indent=2 if args.pretty else None
     ) + "\n"
     if args.output:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
         write_regular_file(args.output.parent, args.output.name, rendered.encode("utf-8"))
     else:
         sys.stdout.write(rendered)
