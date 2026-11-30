@@ -4,7 +4,7 @@ from __future__ import annotations
 import subprocess
 import threading
 from collections.abc import Sequence
-from typing import BinaryIO, Literal, overload
+from typing import Any, BinaryIO
 
 DEFAULT_MAX_PROCESS_OUTPUT_BYTES = 1024 * 1024
 _READ_CHUNK_BYTES = 8192
@@ -12,32 +12,6 @@ _READ_CHUNK_BYTES = 8192
 
 class ProcessOutputLimitError(ValueError):
     """Raised when a child process exceeds a captured stream limit."""
-
-
-@overload
-def run_bounded_process(
-    command: Sequence[str],
-    *,
-    input: bytes | None = None,
-    check: bool = False,
-    capture_output: bool = True,
-    text: Literal[False] = False,
-    timeout: float | None = None,
-    max_output_bytes: int = DEFAULT_MAX_PROCESS_OUTPUT_BYTES,
-) -> subprocess.CompletedProcess[bytes]: ...
-
-
-@overload
-def run_bounded_process(
-    command: Sequence[str],
-    *,
-    input: bytes | None = None,
-    check: bool = False,
-    capture_output: bool = True,
-    text: Literal[True],
-    timeout: float | None = None,
-    max_output_bytes: int = DEFAULT_MAX_PROCESS_OUTPUT_BYTES,
-) -> subprocess.CompletedProcess[str]: ...
 
 
 def run_bounded_process(
@@ -49,7 +23,7 @@ def run_bounded_process(
     text: bool = False,
     timeout: float | None = None,
     max_output_bytes: int = DEFAULT_MAX_PROCESS_OUTPUT_BYTES,
-) -> subprocess.CompletedProcess[str | bytes]:
+) -> subprocess.CompletedProcess[Any]:
     """Run a process while independently bounding captured stdout and stderr."""
     if not command or any(not isinstance(part, str) or not part for part in command):
         raise ValueError("process_command_must_be_nonempty_strings")
@@ -130,7 +104,7 @@ def run_bounded_process(
         process.stderr.close()
         raise subprocess.TimeoutExpired(
             list(command),
-            timeout,
+            timeout if timeout is not None else 0.0,
             output=bytes(output["stdout"]),
             stderr=bytes(output["stderr"]),
         ) from exc
@@ -144,8 +118,8 @@ def run_bounded_process(
     if exceeded.is_set():
         raise ProcessOutputLimitError("process_output_limit_exceeded")
 
-    stdout: str | bytes = bytes(output["stdout"])
-    stderr: str | bytes = bytes(output["stderr"])
+    stdout: Any = bytes(output["stdout"])
+    stderr: Any = bytes(output["stderr"])
     if text:
         stdout = stdout.decode("utf-8", errors="replace")
         stderr = stderr.decode("utf-8", errors="replace")
