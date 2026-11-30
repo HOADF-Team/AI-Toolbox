@@ -314,7 +314,7 @@ def _snapshot_trust_input(
     source: Path,
     destination: Path,
     error_code: str,
-) -> Path | None:
+) -> Path:
     """Copy one host trust input from pinned bytes into a private work directory."""
     if not isinstance(source, Path):
         raise RegistryHistoryError(error_code)
