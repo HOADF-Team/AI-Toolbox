@@ -94,7 +94,7 @@ class SkillMapPathSecurityTests(unittest.TestCase):
             linked = Path(temp_dir) / "linked-skills"
             linked.symlink_to(actual, target_is_directory=True)
 
-            with self.assertRaisesRegex(ValueError, "Skills directory must not be a symbolic link"):
+            with self.assertRaisesRegex(ValueError, "Skills directory is unavailable or unsafe"):
                 discover_skills(linked)
 
 
