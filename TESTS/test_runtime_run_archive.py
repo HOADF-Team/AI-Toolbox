@@ -55,6 +55,33 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             self.source, self.destination, self.metadata, self.files
         )
 
+    def test_archive_directory_replacement_with_symlink_is_rejected(self) -> None:
+        import runtime_run_archive
+
+        scan_root = self.root / "scan-root"
+        nested = scan_root / "nested"
+        nested.mkdir(parents=True)
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "outside.txt").write_text("outside", encoding="utf-8")
+        original_open = os.open
+        swapped = False
+
+        def swap_before_open(path, flags, *args, **kwargs):
+            nonlocal swapped
+            if path == "nested" and kwargs.get("dir_fd") is not None and not swapped:
+                nested.rename(scan_root / "nested-original")
+                nested.symlink_to(outside, target_is_directory=True)
+                swapped = True
+            return original_open(path, flags, *args, **kwargs)
+
+        with patch("runtime_run_archive.os.open", side_effect=swap_before_open):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_tree_unavailable"
+            ):
+                runtime_run_archive._archive_files(scan_root)
+        self.assertTrue(swapped)
+
     def test_create_and_verify_archive(self) -> None:
         report = self.create()
         self.assertEqual(report["status"], "archive_integrity_verified")
