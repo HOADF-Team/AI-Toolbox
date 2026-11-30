@@ -239,8 +239,8 @@ class ArchivalVerificationTests(unittest.TestCase):
         tsa = LocalRfc3161TSA(self.root / "tsa-intermediate-valid")
         chain = self._intermediate_chain_file(tsa)
         signature = base64.b64decode(self.sign()["signature"], validate=True)
-        response = tsa.issue(signature)
         historical_crl = tsa.generate_crl(self.root / "intermediate-historical.crl")
+        response = tsa.issue(signature)
         current_crl = tsa.generate_crl(self.root / "intermediate-current.crl")
         report = verify_rfc3161_timestamp(
             signature, response, tsa.ca_cert, chain,
@@ -255,8 +255,8 @@ class ArchivalVerificationTests(unittest.TestCase):
         tsa = LocalRfc3161TSA(self.root / "tsa-intermediate-revoked")
         chain = self._intermediate_chain_file(tsa)
         signature = base64.b64decode(self.sign()["signature"], validate=True)
-        response = tsa.issue(signature)
         historical_crl = tsa.generate_crl(self.root / "intermediate-historical-before-revocation.crl")
+        response = tsa.issue(signature)
         intermediate = self.root / "tsa-intermediate-chain.pem"
         intermediate_cert = self.root / "intermediate.pem"
         intermediate_cert.write_bytes(intermediate.read_bytes().split(b"-----END CERTIFICATE-----")[0] + b"-----END CERTIFICATE-----")

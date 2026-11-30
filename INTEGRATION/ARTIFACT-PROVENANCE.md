@@ -146,3 +146,12 @@ The runtime selects the key by the bundle's `key_id`, then checks the producer I
 4. Verify a synthetic artifact using the new key before switching producers.
 5. Mark the old key `retired` after rotation; use `revoked` immediately if compromise is suspected.
 6. Retain historical registry snapshots and signed lifecycle events according to the host's audit policy.
+
+
+## Offline runtime archive verification for content-bound runs
+
+For provenance envelope v2.0 (content_binding_version: "1"), the cryptographic archive exporter requires each bound artifact to be explicitly included at workflow/artifacts/<sha256>. The exporter checks the archived source bytes against the signed binding's exact SHA-256 and byte length before packaging. The offline verifier repeats those checks from the archive itself; it does not contact a resolver or producer workspace.
+
+The first stage input binding must reference the workflow contract's root_input_ref. Each later stage input binding must exactly match the preceding stage output binding, including reference, digest, byte length, media type, and optional immutable storage version. Every stage must provide an output binding. Mixed v1/v2 provenance within one run is rejected. Existing v1 archives retain their previous verification path.
+
+The archive package manifest protects the packaged bytes against modification, while the signed provenance envelope authenticates the binding metadata. This establishes byte identity and declared media type, not semantic correctness, safety, or truthfulness of artifact contents. Media type remains a signed declaration; the verifier does not infer a MIME type from arbitrary bytes.

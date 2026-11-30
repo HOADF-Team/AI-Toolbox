@@ -195,6 +195,71 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         ):
             self.verify_with_fixtures(archive, anchor_key, tsa_ca)
 
+    def add_archive_bytes(self, archive: Path, relative: str, data: bytes) -> None:
+        import hashlib
+
+        target = archive / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        manifest_path = archive / "MANIFEST.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["entries"].append({
+            "path": relative, "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "media_type": "application/octet-stream",
+        })
+        manifest["entries"].sort(key=lambda item: item["path"])
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def make_content_bound_archive(self, root: Path):
+        import hashlib
+
+        archive, anchor_key, tsa_ca = self.make_archive(root)
+        root_bytes = b"root input bytes"
+        output_bytes = b"verified stage output"
+        root_digest = hashlib.sha256(root_bytes).hexdigest()
+        output_digest = hashlib.sha256(output_bytes).hexdigest()
+        stage_path = archive / "workflow/stages/alpha.json"
+        stage = json.loads(stage_path.read_text(encoding="utf-8"))
+        provenance = stage["artifact_provenance"]
+        provenance["envelope_version"] = "2.0"
+        provenance["content_binding_version"] = "1"
+        provenance["inputs"][0]["content_binding"] = {
+            "ref": "root", "sha256": root_digest,
+            "size_bytes": len(root_bytes), "media_type": "application/octet-stream",
+        }
+        provenance["payload"].update({
+            "output_sha256": output_digest,
+            "output_size_bytes": len(output_bytes),
+            "output_media_type": "application/octet-stream",
+        })
+        self.rewrite_archive_json(archive, "workflow/stages/alpha.json", json.dumps(stage))
+        self.add_archive_bytes(archive, f"workflow/artifacts/{root_digest}", root_bytes)
+        self.add_archive_bytes(archive, f"workflow/artifacts/{output_digest}", output_bytes)
+        return archive, anchor_key, tsa_ca, output_digest
+
+    def test_content_bound_archive_verifies_exact_root_and_output_bytes_offline(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca, _ = self.make_content_bound_archive(Path(temp))
+            report, _, _ = self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+        self.assertEqual(report["status"], "runtime_archive_cryptographically_verified")
+
+    def test_content_bound_archive_rejects_bytes_changed_with_rewritten_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca, output_digest = self.make_content_bound_archive(Path(temp))
+            target = archive / f"workflow/artifacts/{output_digest}"
+            target.write_bytes(b"substituted bytes")
+            import hashlib
+            manifest_path = archive / "MANIFEST.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            entry = next(item for item in manifest["entries"] if item["path"] == f"workflow/artifacts/{output_digest}")
+            changed = target.read_bytes()
+            entry["size"] = len(changed)
+            entry["sha256"] = hashlib.sha256(changed).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeArchiveVerificationError, "stage_content_size_mismatch:alpha|stage_content_digest_mismatch:alpha"):
+                self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
     def test_complete_archive_is_verified_with_external_trust_roots(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
