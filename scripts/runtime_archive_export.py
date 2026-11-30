@@ -300,7 +300,6 @@ def create_cryptographic_runtime_archive(
     # The source was checked before packaging, but the packager reads it again.
     # Re-check the actual packaged bytes to close that source-file TOCTOU window.
     for binding in content_bindings:
-        packaged_path = destination_path / "workflow" / "artifacts" / binding["sha256"]
         try:
             packaged_bytes = read_regular_file(
                 destination_path, f"workflow/artifacts/{binding['sha256']}"
