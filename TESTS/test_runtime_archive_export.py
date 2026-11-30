@@ -96,6 +96,19 @@ class RuntimeArchiveExportTests(unittest.TestCase):
         }
         return source, files, metadata
 
+    def test_export_rejects_missing_or_blank_run_id_before_processing(self) -> None:
+        for invalid_run_id in ("", "   ", None, 123):
+            with self.subTest(run_id=invalid_run_id), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                source, files, metadata = self.make_source(root)
+                metadata["run_id"] = invalid_run_id
+                with self.assertRaisesRegex(
+                    RuntimeArchiveExportError, "export_run_id_required"
+                ):
+                    create_cryptographic_runtime_archive(
+                        source, root / "archive", metadata, files
+                    )
+
     def test_complete_export_creates_verifier_compatible_package(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
