@@ -17,6 +17,7 @@ from local_tsa_fixture import issue_local_rfc3161_timestamp  # noqa: E402
 from artifact_integrity import IntegrityVerificationError, verify_integrity_bundle  # noqa: E402
 from artifact_signing import (  # noqa: E402
     _read_ed25519_signature,
+    _read_signing_private_key,
     create_integrity_bundle,
 )
 from trust_registry import public_key_fingerprint  # noqa: E402
@@ -128,6 +129,17 @@ class ArtifactSigningTests(unittest.TestCase):
         ):
             self.sign(private_key=other)
 
+    def test_private_key_parent_symlink_is_rejected(self) -> None:
+        alias = self.root / "private-key-parent-alias"
+        try:
+            alias.symlink_to(self.root, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable on this platform")
+        with self.assertRaisesRegex(
+            IntegrityVerificationError, "signing_private_key_unavailable_or_unsafe"
+        ):
+            _read_signing_private_key(alias / self.private_key.name)
+
     def test_private_key_with_open_permissions_is_rejected(self) -> None:
         os.chmod(self.private_key, 0o644)
         with self.assertRaisesRegex(
@@ -161,10 +173,21 @@ class ArtifactSigningTests(unittest.TestCase):
         outside_path.write_text("outside evidence", encoding="utf-8")
         original_read = safe_archive_io.read_regular_file
 
-        def swap_then_read(root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024) -> bytes:
+        def swap_then_read(
+            root: Path,
+            relative: str,
+            *,
+            max_bytes: int = 64 * 1024 * 1024,
+            require_private_permissions: bool = False,
+        ) -> bytes:
             evidence_path.unlink()
             evidence_path.symlink_to(outside_path)
-            return original_read(root, relative, max_bytes=max_bytes)
+            return original_read(
+                root,
+                relative,
+                max_bytes=max_bytes,
+                require_private_permissions=require_private_permissions,
+            )
 
         with patch("artifact_signing.read_regular_file", side_effect=swap_then_read):
             with self.assertRaisesRegex(
