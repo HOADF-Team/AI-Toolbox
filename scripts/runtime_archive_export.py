@@ -268,7 +268,6 @@ def create_cryptographic_runtime_archive(
             raise RuntimeArchiveExportError("export_content_artifact_unreadable") from exc
         if len(artifact_bytes) != binding["size_bytes"]:
             raise RuntimeArchiveExportError("export_content_artifact_size_mismatch")
-        import hashlib
         if hashlib.sha256(artifact_bytes).hexdigest() != binding["sha256"]:
             raise RuntimeArchiveExportError("export_content_artifact_digest_mismatch")
 
