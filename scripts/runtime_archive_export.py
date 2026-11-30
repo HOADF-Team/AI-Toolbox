@@ -297,7 +297,7 @@ def create_cryptographic_runtime_archive(
             raise RuntimeArchiveExportError("private_key_material_not_allowed")
 
     destination_path = Path(destination)
-    archive_report = create_runtime_archive(source_base, destination_path, metadata, normalized)
+    create_runtime_archive(source_base, destination_path, metadata, normalized)
     # Re-check the actual packaged bytes: source files can change after the
     # preflight scan, and the packager performs a separate read.
     for archive_name in normalized:
