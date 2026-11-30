@@ -19,7 +19,11 @@ from trust_registry import TrustRegistryResolutionCache
 from handoff_contract import validate_handoff_chain
 from handoff_runtime import stage_result_sha256
 from artifact_provenance import validate_provenance_envelope
-from runtime_run_archive import MAX_ARCHIVE_FILES, verify_runtime_archive
+from runtime_run_archive import (
+    DEFAULT_MAX_FILE_BYTES,
+    MAX_ARCHIVE_FILES,
+    verify_runtime_archive,
+)
 from safe_archive_io import SafeFileError, read_regular_file
 from trust_registry_history import (
     RFC3161TrustSnapshot,
@@ -209,14 +213,37 @@ def verify_runtime_archive_cryptographically(
         snapshot_policy = _snapshot_external_trust_policy(
             trust_policy, snapshot_directory
         )
+
+        # Capture the exact file bytes accepted by the package manifest. All
+        # semantic and cryptographic checks below operate on this private copy,
+        # never by reopening the mutable producer-supplied archive.
+        archive_snapshot = snapshot_directory / "verified-archive"
+        archive_snapshot.mkdir()
+
+        def capture_verified_file(relative: str, data: bytes) -> None:
+            output = archive_snapshot.joinpath(*Path(relative).parts)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_bytes(data)
+
         try:
+            verify_runtime_archive(
+                Path(archive_root), file_validator=capture_verified_file
+            )
+            manifest_bytes = read_regular_file(
+                Path(archive_root), "MANIFEST.json",
+                max_bytes=DEFAULT_MAX_FILE_BYTES,
+            )
+            (archive_snapshot / "MANIFEST.json").write_bytes(manifest_bytes)
+            # Re-validate the captured package so a manifest replacement during
+            # capture cannot make the private snapshot internally inconsistent.
+            verify_runtime_archive(archive_snapshot)
             registry_bytes = read_regular_file(
-                Path(archive_root), "trust/registry.json",
+                archive_snapshot, "trust/registry.json",
                 max_bytes=16 * 1024 * 1024,
             )
         except (OSError, SafeFileError) as exc:
             raise RuntimeArchiveVerificationError(
-                "archived_trust_registry_unreadable"
+                "verified_archive_snapshot_failed"
             ) from exc
         registry_snapshot = snapshot_directory / "archived-trust-registry.json"
         registry_snapshot.write_bytes(registry_bytes)
@@ -227,7 +254,7 @@ def verify_runtime_archive_cryptographically(
             current_tsa_crl_file=snapshot_policy.get("current_tsa_crl_file"),
         )
         return _verify_runtime_archive_cryptographically_with_snapshots(
-            archive_root, snapshot_policy, now, registry_snapshot, tsa_trust_snapshot
+            archive_snapshot, snapshot_policy, now, registry_snapshot, tsa_trust_snapshot
         )
 
 

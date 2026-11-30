@@ -702,10 +702,30 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                     self.assertEqual(snapshot_path.read_bytes(), expected)
                 return {"status": "snapshots_pinned"}
 
-            with patch.object(
-                verification_module,
-                "_verify_runtime_archive_cryptographically_with_snapshots",
-                side_effect=verify_after_replacement,
+            verify_calls = 0
+
+            def fake_archive_verification(
+                archive_root: Path, file_validator: object = None
+            ) -> dict[str, object]:
+                nonlocal verify_calls
+                verify_calls += 1
+                if verify_calls == 1:
+                    assert callable(file_validator)
+                    file_validator("trust/registry.json", b"original registry")
+                    (archive_root / "MANIFEST.json").write_bytes(b"{}")
+                return {"status": "verified"}
+
+            with (
+                patch.object(
+                    verification_module,
+                    "verify_runtime_archive",
+                    side_effect=fake_archive_verification,
+                ),
+                patch.object(
+                    verification_module,
+                    "_verify_runtime_archive_cryptographically_with_snapshots",
+                    side_effect=verify_after_replacement,
+                ),
             ):
                 report = verify_runtime_archive_cryptographically(
                     root,
@@ -715,6 +735,51 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                     },
                 )
             self.assertEqual(report["status"], "snapshots_pinned")
+
+
+    def test_archive_semantic_verification_uses_manifest_verified_snapshot(self) -> None:
+        import runtime_archive_verification as verification_module
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive, anchor_key, tsa_ca = self.make_archive(root)
+            contract_relative = "workflow/contract.json"
+            original_contract = (archive / contract_relative).read_bytes()
+
+            def verify_snapshot(
+                archive_root: Path, trust_policy: dict[str, object],
+                now: object = None, registry_snapshot: Path | None = None,
+                tsa_trust_snapshot: object = None,
+            ) -> dict[str, str]:
+                self.assertNotEqual(archive_root, archive)
+                self.assertEqual(
+                    (archive_root / contract_relative).read_bytes(),
+                    original_contract,
+                )
+                (archive / contract_relative).write_bytes(b"attacker replacement")
+                self.assertEqual(
+                    (archive_root / contract_relative).read_bytes(),
+                    original_contract,
+                )
+                self.assertIsNotNone(registry_snapshot)
+                self.assertIsNotNone(tsa_trust_snapshot)
+                return {"status": "verified_snapshot_used"}
+
+            with patch.object(
+                verification_module,
+                "_verify_runtime_archive_cryptographically_with_snapshots",
+                side_effect=verify_snapshot,
+            ):
+                report = verify_runtime_archive_cryptographically(
+                    archive,
+                    {
+                        "history_anchor_public_key": anchor_key,
+                        "history_anchor_key_id": "external-anchor",
+                        "timestamp_ca_file": tsa_ca,
+                    },
+                )
+            self.assertEqual(report["status"], "verified_snapshot_used")
+
 
 if __name__ == "__main__":
     unittest.main()
