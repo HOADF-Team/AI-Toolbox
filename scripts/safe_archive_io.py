@@ -45,6 +45,7 @@ def read_regular_file(
     relative: str,
     *,
     max_bytes: int = DEFAULT_MAX_FILE_BYTES,
+    require_private_permissions: bool = False,
 ) -> bytes:
     """Read one regular file without following links or exceeding max_bytes."""
     if (
@@ -52,6 +53,8 @@ def read_regular_file(
         or max_bytes < 0
     ):
         raise SafeFileError("invalid_file_size_limit")
+    if not isinstance(require_private_permissions, bool):
+        raise SafeFileError("invalid_private_permission_policy")
     if (
         not isinstance(relative, str) or not relative or chr(92) in relative or chr(0) in relative
     ):
@@ -79,6 +82,11 @@ def read_regular_file(
         file_stat = os.fstat(file_fd)
         if not stat.S_ISREG(file_stat.st_mode):
             raise SafeFileError("not_a_regular_file")
+        if (
+            require_private_permissions and os.name == "posix"
+            and file_stat.st_mode & 0o077
+        ):
+            raise SafeFileError("file_permissions_too_open")
         if file_stat.st_size > max_bytes:
             raise SafeFileError("file_size_limit_exceeded")
         chunks: list[bytes] = []
