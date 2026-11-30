@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from safe_archive_io import SafeFileError, read_regular_file  # noqa: E402
+from safe_archive_io import SafeFileError, read_regular_file, write_regular_file  # noqa: E402
 from runtime_run_archive import (  # noqa: E402
     RuntimeArchiveError,
     create_runtime_archive,
@@ -423,6 +423,47 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             with self.assertRaisesRegex(SafeFileError, "file_size_limit_exceeded"):
                 read_regular_file(self.source, "bounded.bin", max_bytes=5)
         self.assertTrue(grown)
+
+    def test_writer_atomically_replaces_symlink_without_following_it(self) -> None:
+        target = self.source / "outside.txt"
+        target.write_bytes(b"keep-original")
+        link = self.source / "report-link.txt"
+        try:
+            link.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable on this platform")
+        write_regular_file(self.source, "report-link.txt", b"replacement")
+        self.assertFalse(link.is_symlink())
+        self.assertEqual(link.read_bytes(), b"replacement")
+        self.assertEqual(target.read_bytes(), b"keep-original")
+
+    def test_writer_rejects_symlink_in_root_path_components(self) -> None:
+        outside = self.root / "outside-write-root"
+        nested = outside / "nested"
+        nested.mkdir(parents=True)
+        alias = self.root / "write-root-alias"
+        try:
+            alias.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable on this platform")
+        with self.assertRaises(SafeFileError):
+            write_regular_file(alias / "nested", "report.txt", b"data")
+
+    def test_writer_can_refuse_overwrite(self) -> None:
+        target = self.source / "existing-report.txt"
+        target.write_bytes(b"original")
+        with self.assertRaises(FileExistsError):
+            write_regular_file(
+                self.source, "existing-report.txt", b"replacement", overwrite=False
+            )
+        self.assertEqual(target.read_bytes(), b"original")
+
+    def test_writer_enforces_size_limit(self) -> None:
+        with self.assertRaisesRegex(SafeFileError, "file_size_limit_exceeded"):
+            write_regular_file(
+                self.source, "oversized-report.txt", b"123456", max_bytes=5
+            )
+        self.assertFalse((self.source / "oversized-report.txt").exists())
 
     def test_descriptor_reader_rejects_invalid_size_limit(self) -> None:
         with self.assertRaisesRegex(SafeFileError, "invalid_file_size_limit"):
