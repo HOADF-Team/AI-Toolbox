@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from strict_json import loads_strict
+from safe_archive_io import read_regular_file
 
 SECRET_KEY = re.compile(r"(?:^|_)(?:api_?key|access_?token|secret|password|private_?key|credential_?value)$", re.I)
 SECRET_VALUE = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:gh[pousr]_|sk_live_|AKIA)[A-Za-z0-9_\-]{12,}")
@@ -16,7 +17,7 @@ REDACTED = {"[redacted]", "redacted", "***", "****", "<redacted>"}
 
 
 def load_json(path: Path) -> dict[str, Any]:
-    value = loads_strict(path.read_text(encoding="utf-8"))
+    value = loads_strict(read_regular_file(path.parent, path.name, max_bytes=16 * 1024 * 1024).decode("utf-8"))
     if not isinstance(value, dict):
         raise ValueError(f"{path} must contain a JSON object")
     return value
