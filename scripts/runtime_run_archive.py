@@ -15,11 +15,14 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from strict_json import StrictJSONError, loads_strict
-from safe_archive_io import SafeFileError, read_regular_file
+from safe_archive_io import DEFAULT_MAX_FILE_BYTES, SafeFileError, read_regular_file
 
 ARCHIVE_FORMAT = "hoadf.runtime-run-archive"
 ARCHIVE_VERSION = "1.0"
 MANIFEST_NAME = "MANIFEST.json"
+MAX_ARCHIVE_FILES = 10_000
+MAX_ARCHIVE_DIRECTORIES = 10_000
+MAX_ARCHIVE_TOTAL_BYTES = 512 * 1024 * 1024
 _REQUIRED_METADATA = {
     "run_id", "workflow_id", "stage_ids", "skill_ids",
     "personal_ai_library_revision", "ai_toolbox_revision",
@@ -80,8 +83,14 @@ def _regular_source(root: Path, relative: str) -> Path:
 
 def _archive_files(root: Path) -> dict[str, Path]:
     files: dict[str, Path] = {}
+    directory_count = 0
     for current, dirs, names in os.walk(root, topdown=True, followlinks=False):
         current_path = Path(current)
+        directory_count += len(dirs)
+        if directory_count > MAX_ARCHIVE_DIRECTORIES:
+            raise RuntimeArchiveError("archive_directory_count_limit_exceeded")
+        if len(files) + len(names) > MAX_ARCHIVE_FILES + 1:
+            raise RuntimeArchiveError("archive_file_count_limit_exceeded")
         for directory in list(dirs):
             candidate = current_path / directory
             if candidate.is_symlink():
@@ -154,11 +163,16 @@ def create_runtime_archive(
             raise RuntimeArchiveError("reserved_archive_path")
         normalized[relative] = source_name
 
+    if len(normalized) + 1 > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveError("archive_file_count_limit_exceeded")
     metadata_bytes = _json_bytes({
         "archive_format": ARCHIVE_FORMAT,
         "archive_version": ARCHIVE_VERSION,
         **metadata,
     })
+    if len(metadata_bytes) > DEFAULT_MAX_FILE_BYTES:
+        raise RuntimeArchiveError("archive_file_size_limit_exceeded")
+    total_bytes = len(metadata_bytes)
     temp_parent = target.parent
     temp_parent.mkdir(parents=True, exist_ok=True)
     temp_dir = Path(tempfile.mkdtemp(prefix=".runtime-archive-", dir=temp_parent))
@@ -169,6 +183,9 @@ def create_runtime_archive(
                 data = read_regular_file(source_base, normalized[archive_name])
             except SafeFileError as exc:
                 raise RuntimeArchiveError("source_file_unavailable_or_unsafe") from exc
+            total_bytes += len(data)
+            if total_bytes > MAX_ARCHIVE_TOTAL_BYTES:
+                raise RuntimeArchiveError("archive_total_size_limit_exceeded")
             output = temp_dir.joinpath(*_safe_relative_path(archive_name).parts)
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_bytes(data)
@@ -189,7 +206,12 @@ def create_runtime_archive(
             "canonicalization": "python-json-sort-keys-compact-utf8-v1",
             "entries": manifest_entries,
         }
-        (temp_dir / MANIFEST_NAME).write_bytes(_json_bytes(manifest))
+        manifest_bytes = _json_bytes(manifest)
+        if len(manifest_bytes) > DEFAULT_MAX_FILE_BYTES:
+            raise RuntimeArchiveError("archive_manifest_size_limit_exceeded")
+        if total_bytes + len(manifest_bytes) > MAX_ARCHIVE_TOTAL_BYTES:
+            raise RuntimeArchiveError("archive_total_size_limit_exceeded")
+        (temp_dir / MANIFEST_NAME).write_bytes(manifest_bytes)
         os.replace(temp_dir, target)
     except Exception:
         shutil.rmtree(temp_dir, ignore_errors=True)
@@ -204,11 +226,15 @@ def verify_runtime_archive(archive_root: Path) -> dict[str, Any]:
         raise RuntimeArchiveError("archive_root_must_be_directory")
     root = root.resolve(strict=True)
     files = _archive_files(root)
+    if len(files) - 1 > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveError("archive_file_count_limit_exceeded")
     manifest_path = files.get(MANIFEST_NAME)
     if manifest_path is None:
         raise RuntimeArchiveError("archive_manifest_missing")
     try:
-        manifest_data = read_regular_file(root, MANIFEST_NAME)
+        manifest_data = read_regular_file(
+            root, MANIFEST_NAME, max_bytes=DEFAULT_MAX_FILE_BYTES
+        )
         manifest = loads_strict(manifest_data.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveError("archive_manifest_invalid_json") from exc
@@ -244,11 +270,15 @@ def verify_runtime_archive(archive_root: Path) -> dict[str, Any]:
     if actual_paths != set(declared):
         raise RuntimeArchiveError("archive_file_set_mismatch")
     verified = []
+    total_bytes = len(manifest_data)
     for relative in sorted(declared):
         try:
             data = read_regular_file(root, relative)
         except SafeFileError as exc:
             raise RuntimeArchiveError(f"archive_file_unavailable:{relative}") from exc
+        total_bytes += len(data)
+        if total_bytes > MAX_ARCHIVE_TOTAL_BYTES:
+            raise RuntimeArchiveError("archive_total_size_limit_exceeded")
         entry = declared[relative]
         if len(data) != entry["size"]:
             raise RuntimeArchiveError(f"archive_file_size_mismatch:{relative}")
