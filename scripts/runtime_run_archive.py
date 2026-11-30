@@ -9,7 +9,6 @@ import hashlib
 import json
 import os
 import shutil
-import stat
 import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
@@ -62,28 +61,6 @@ def _safe_relative_path(value: str) -> PurePosixPath:
     if path.as_posix() != value or ":" in path.parts[0]:
         raise RuntimeArchiveError("non_normalized_archive_path")
     return path
-
-
-def _regular_source(root: Path, relative: str) -> Path:
-    rel = _safe_relative_path(relative)
-    base = root.resolve(strict=True)
-    current = base
-    for part in rel.parts:
-        current = current / part
-        try:
-            if current.is_symlink():
-                raise RuntimeArchiveError("source_symlink_not_allowed")
-        except OSError as exc:
-            raise RuntimeArchiveError("source_path_unavailable") from exc
-    try:
-        resolved = current.resolve(strict=True)
-        resolved.relative_to(base)
-    except (OSError, ValueError) as exc:
-        raise RuntimeArchiveError("source_file_missing_or_outside_root") from exc
-    mode = resolved.stat(follow_symlinks=False).st_mode
-    if not stat.S_ISREG(mode):
-        raise RuntimeArchiveError("source_must_be_regular_file")
-    return resolved
 
 
 def _open_archive_directory(name: str | Path, flags: int, *, dir_fd: int | None = None) -> int:
