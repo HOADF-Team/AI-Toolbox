@@ -292,6 +292,7 @@ def create_cryptographic_runtime_archive(
     for binding in content_bindings:
         archive_path = f"workflow/artifacts/{binding['sha256']}"
         bindings_by_archive_path.setdefault(archive_path, []).append(binding)
+    total_source_bytes = 0
     for archive_name, source_name in normalized.items():
         if "private" in archive_name.lower().split("/")[-1] or "private" in source_name.lower().split("/")[-1]:
             raise RuntimeArchiveExportError("private_key_filename_not_allowed")
@@ -301,6 +302,9 @@ def create_cryptographic_runtime_archive(
             if archive_name in bindings_by_archive_path:
                 raise RuntimeArchiveExportError("export_content_artifact_unreadable") from exc
             raise
+        total_source_bytes += len(data)
+        if total_source_bytes > MAX_ARCHIVE_TOTAL_BYTES:
+            raise RuntimeArchiveExportError("export_total_size_limit_exceeded")
         for binding in bindings_by_archive_path.get(archive_name, []):
             if len(data) != binding["size_bytes"]:
                 raise RuntimeArchiveExportError("export_content_artifact_size_mismatch")
