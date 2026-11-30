@@ -19,21 +19,24 @@ from runtime_run_archive import create_runtime_archive  # noqa: E402
 
 class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
     def make_archive(
-        self, root: Path, *, bad_context: bool = False, duplicate_artifact_id: bool = False
+        self, root: Path, *, bad_context: bool = False,
+        duplicate_artifact_id: bool = False, stage_count: int = 1,
     ) -> tuple[Path, Path, Path]:
         source = root / "source"
         source.mkdir()
         (source / "trust" / "keys").mkdir(parents=True)
         (source / "trust").mkdir(exist_ok=True)
+        stage_names = (
+            ["alpha", "beta"]
+            if duplicate_artifact_id
+            else ["alpha", "beta", "gamma", "delta"][:stage_count]
+        )
         contract = {
             "workflow_id": "archive-test",
             "root_input_ref": "root",
             "stages": [
-                {"id": "alpha", "skill_id": "alpha", "required_fields": ["decision"]},
-                *(
-                    [{"id": "beta", "skill_id": "beta", "required_fields": ["decision"]}]
-                    if duplicate_artifact_id else []
-                ),
+                {"id": stage_id, "skill_id": stage_id, "required_fields": ["decision"]}
+                for stage_id in stage_names
             ],
         }
         revision = "a" * 40
@@ -242,6 +245,30 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         self.add_archive_bytes(archive, f"workflow/artifacts/{root_digest}", root_bytes)
         self.add_archive_bytes(archive, f"workflow/artifacts/{output_digest}", output_bytes)
         return archive, anchor_key, tsa_ca, output_digest
+
+    def test_registry_history_is_verified_once_for_multi_stage_archive(self) -> None:
+        import runtime_archive_verification
+
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(
+                Path(temp), stage_count=3
+            )
+            original_verify = runtime_archive_verification.verify_registry_history
+            with patch(
+                "runtime_archive_verification.verify_registry_history",
+                wraps=original_verify,
+            ) as history_verifier:
+                _, _, stage_verifier = self.verify_with_fixtures(
+                    archive, anchor_key, tsa_ca
+                )
+        self.assertEqual(history_verifier.call_count, 1)
+        self.assertEqual(len(stage_verifier.call_args_list), 3)
+        reports = [
+            call.kwargs["_verified_history_report"]
+            for call in stage_verifier.call_args_list
+        ]
+        self.assertIs(reports[0], reports[1])
+        self.assertIs(reports[1], reports[2])
 
     def test_content_bound_archive_verifies_exact_root_and_output_bytes_offline(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
