@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from safe_archive_io import read_regular_file
 from strict_json import StrictJSONError, loads_strict
 
 from workflow_catalog import validate_workflow_catalog
@@ -19,8 +20,8 @@ def main() -> int:
     parser.add_argument("--pretty", action="store_true")
     args = parser.parse_args()
     try:
-        catalog: dict[str, Any] = loads_strict(args.catalog.read_text(encoding="utf-8"))
-        skill_map: dict[str, Any] = loads_strict(args.skill_map.read_text(encoding="utf-8"))
+        catalog: dict[str, Any] = loads_strict(read_regular_file(args.catalog.parent, args.catalog.name, max_bytes=16 * 1024 * 1024).decode("utf-8"))
+        skill_map: dict[str, Any] = loads_strict(read_regular_file(args.skill_map.parent, args.skill_map.name, max_bytes=16 * 1024 * 1024).decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         print(json.dumps({"status": "failed", "error": type(exc).__name__}))
         return 2
