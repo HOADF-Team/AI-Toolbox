@@ -65,11 +65,13 @@ class BoundedProcessTests(unittest.TestCase):
             "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(10)']); "
             "print('leader finished', flush=True)"
         )
+        started = time.monotonic()
         result = run_bounded_process(
             [sys.executable, "-c", code],
             text=True,
             timeout=2,
         )
+        self.assertLess(time.monotonic() - started, 3)
         self.assertEqual(result.stdout, "leader finished\n")
 
     @unittest.skipUnless(os.name == "posix", "process-group termination is POSIX-specific")
