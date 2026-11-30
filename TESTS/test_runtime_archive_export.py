@@ -276,6 +276,32 @@ class RuntimeArchiveExportTests(unittest.TestCase):
                 )
 
 
+    def test_export_preflight_rejects_symlink_swap_before_json_read(self) -> None:
+        import safe_archive_io
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            contract = source / "workflow/contract.json"
+            outside = root / "outside.json"
+            outside.write_text(contract.read_text(encoding="utf-8"), encoding="utf-8")
+            original_read = safe_archive_io.read_regular_file
+
+            def swap_then_read(read_root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024) -> bytes:
+                if relative == "workflow/contract.json":
+                    contract.unlink()
+                    contract.symlink_to(outside)
+                return original_read(read_root, relative, max_bytes=max_bytes)
+
+            with patch("runtime_archive_export.read_regular_file", side_effect=swap_then_read):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveExportError, "source_file_unavailable_or_unsafe"
+                ):
+                    create_cryptographic_runtime_archive(
+                        source, root / "archive", metadata, files
+                    )
+            self.assertFalse((root / "archive").exists())
+
     def test_export_rejects_duplicate_keys_in_source_contract(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
