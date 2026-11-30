@@ -89,6 +89,22 @@ class BoundedProcessTests(unittest.TestCase):
             )
         self.assertLess(time.monotonic() - started, 3)
 
+    @unittest.skipUnless(os.name == "posix", "process-group termination is POSIX-specific")
+    def test_output_limit_kills_descendant_holding_output_pipes(self) -> None:
+        code = (
+            "import subprocess,sys,time; "
+            "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(10)']); "
+            "print('x' * 4096, flush=True); time.sleep(10)"
+        )
+        started = time.monotonic()
+        with self.assertRaises(ProcessOutputLimitError):
+            run_bounded_process(
+                [sys.executable, "-c", code],
+                max_output_bytes=128,
+                timeout=2,
+            )
+        self.assertLess(time.monotonic() - started, 3)
+
     def test_check_raises_called_process_error(self) -> None:
         with self.assertRaises(subprocess.CalledProcessError):
             run_bounded_process(
