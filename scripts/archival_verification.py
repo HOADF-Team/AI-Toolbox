@@ -41,6 +41,7 @@ def verify_archived_bundle(
     historical_tsa_crl_file: Path | None = None,
     current_tsa_crl_file: Path | None = None,
     require_tsa_revocation: bool = False,
+    _verified_history_report: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Verify an archived signature using the key's signed-time validity and retirement record."""
     if not isinstance(envelope, dict) or not isinstance(bundle, dict):
@@ -147,7 +148,19 @@ def verify_archived_bundle(
     if require_history:
         if history_records is None or history_checkpoint is None or registry_snapshots is None:
             raise RegistryHistoryError("authenticated_registry_history_and_snapshots_required")
-        history_report = verify_registry_history(history_records, history_checkpoint, registry_snapshots)
+        if _verified_history_report is None:
+            history_report = verify_registry_history(
+                history_records, history_checkpoint, registry_snapshots
+            )
+        else:
+            if (
+                not isinstance(_verified_history_report, dict)
+                or _verified_history_report.get("status") != "verified"
+                or not isinstance(_verified_history_report.get("events"), list)
+                or not isinstance(_verified_history_report.get("key_lifecycle"), dict)
+            ):
+                raise RegistryHistoryError("preverified_registry_history_invalid")
+            history_report = _verified_history_report
         key_id = resolved["trusted_key_id"]
         key_events = [
             event for event in history_report["events"]
