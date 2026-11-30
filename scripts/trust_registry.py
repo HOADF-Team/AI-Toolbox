@@ -15,7 +15,13 @@ from pathlib import Path
 from typing import Any
 
 from strict_json import StrictJSONError, loads_strict
-from safe_archive_io import SafeFileError, read_regular_file
+from safe_archive_io import (
+    MAX_PATH_COMPONENT_BYTES,
+    MAX_PATH_COMPONENTS,
+    MAX_RELATIVE_PATH_BYTES,
+    SafeFileError,
+    read_regular_file,
+)
 
 
 class TrustRegistryError(ValueError):
@@ -41,8 +47,17 @@ def _parse_time(value: Any, field: str) -> datetime:
 def _confined_file(root: Path, relative: Any) -> Path:
     if not isinstance(relative, str) or not relative.strip():
         raise TrustRegistryError("public_key_path_required")
+    if (
+        len(relative) > MAX_RELATIVE_PATH_BYTES
+        or any(0xD800 <= ord(char) <= 0xDFFF for char in relative)
+    ):
+        raise TrustRegistryError("public_key_path_must_be_relative_and_confined")
     rel = Path(relative)
-    if rel.is_absolute() or ".." in rel.parts:
+    if (
+        rel.is_absolute() or ".." in rel.parts
+        or len(rel.parts) > MAX_PATH_COMPONENTS
+        or any(len(part) > MAX_PATH_COMPONENT_BYTES for part in rel.parts)
+    ):
         raise TrustRegistryError("public_key_path_must_be_relative_and_confined")
     base = root.resolve(strict=True)
     current = base
