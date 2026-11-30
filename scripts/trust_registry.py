@@ -5,6 +5,7 @@ must be provisioned by the host from an authenticated configuration source.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import re
@@ -14,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from strict_json import StrictJSONError, loads_strict
+from safe_archive_io import SafeFileError, read_regular_file
 
 
 class TrustRegistryError(ValueError):
@@ -58,14 +60,22 @@ def _confined_file(root: Path, relative: Any) -> Path:
     return path
 
 
-def public_key_fingerprint(public_key: Path) -> str:
-    """Return SHA-256 fingerprint of DER-encoded SubjectPublicKeyInfo."""
+def public_key_fingerprint(public_key: Path | bytes) -> str:
+    """Return SHA-256 fingerprint of DER SubjectPublicKeyInfo from pinned bytes."""
     try:
+        if isinstance(public_key, bytes):
+            key_bytes = public_key
+        elif isinstance(public_key, Path):
+            key_bytes = read_regular_file(
+                public_key.parent, public_key.name, max_bytes=1024 * 1024
+            )
+        else:
+            raise TrustRegistryError("public_key_fingerprint_unavailable")
         result = subprocess.run(
-            ["openssl", "pkey", "-pubin", "-in", str(public_key), "-outform", "DER"],
-            check=True, capture_output=True, timeout=15,
+            ["openssl", "pkey", "-pubin", "-inform", "PEM", "-outform", "DER"],
+            input=key_bytes, check=True, capture_output=True, timeout=15,
         )
-    except (OSError, subprocess.SubprocessError) as exc:
+    except (OSError, subprocess.SubprocessError, SafeFileError) as exc:
         raise TrustRegistryError("public_key_fingerprint_unavailable") from exc
     return hashlib.sha256(result.stdout).hexdigest()
 
@@ -88,8 +98,11 @@ def resolve_trusted_key(
     if not isinstance(artifact_type, str) or not artifact_type:
         raise TrustRegistryError("artifact_type_required")
     try:
-        registry = loads_strict(registry_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
+        registry_bytes = read_regular_file(
+            registry_path.parent, registry_path.name, max_bytes=16 * 1024 * 1024
+        )
+        registry = loads_strict(registry_bytes.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError, SafeFileError) as exc:
         raise TrustRegistryError("trust_registry_unavailable_or_invalid_json") from exc
     if not isinstance(registry, dict) or registry.get("registry_version") != "1.0":
         raise TrustRegistryError("unsupported_trust_registry_version")
@@ -152,11 +165,19 @@ def resolve_trusted_key(
     if not isinstance(expected_fingerprint, str) or not _SHA256.fullmatch(expected_fingerprint):
         raise TrustRegistryError("invalid_registered_public_key_fingerprint")
     public_key = _confined_file(key_root, entry.get("public_key_file"))
-    actual_fingerprint = public_key_fingerprint(public_key)
+    try:
+        public_key_bytes = read_regular_file(
+            key_root.resolve(strict=True), str(entry.get("public_key_file")),
+            max_bytes=1024 * 1024,
+        )
+    except (OSError, SafeFileError) as exc:
+        raise TrustRegistryError("public_key_file_missing_or_outside_root") from exc
+    actual_fingerprint = public_key_fingerprint(public_key_bytes)
     if actual_fingerprint != expected_fingerprint:
         raise TrustRegistryError("trusted_public_key_fingerprint_mismatch")
     return {
         "trusted_public_key": str(public_key),
+        "trusted_public_key_base64": base64.b64encode(public_key_bytes).decode("ascii"),
         "trusted_key_id": key_id,
         "public_key_sha256": actual_fingerprint,
         "status": status,

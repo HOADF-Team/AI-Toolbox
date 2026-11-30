@@ -13,9 +13,9 @@ import subprocess
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from safe_archive_io import SafeFileError, read_regular_file
-from typing import Any
 
 
 class IntegrityVerificationError(ValueError):
@@ -131,7 +131,7 @@ def _validate_execution_context(
 def verify_integrity_bundle(
     envelope: dict[str, Any],
     bundle: dict[str, Any],
-    trusted_public_key: Path,
+    trusted_public_key: Path | bytes,
     trusted_key_id: str,
     evidence_root: Path,
     expected_execution_context: dict[str, str] | None = None,
@@ -253,19 +253,31 @@ def verify_integrity_bundle(
         signature = base64.b64decode(signature_text, validate=True)
     except ValueError as exc:
         raise IntegrityVerificationError("signature_is_not_valid_base64") from exc
-    if not trusted_public_key.is_file():
-        raise IntegrityVerificationError("trusted_public_key_unavailable")
+    try:
+        if isinstance(trusted_public_key, bytes):
+            public_key_bytes = trusted_public_key
+        elif isinstance(trusted_public_key, Path):
+            public_key_bytes = read_regular_file(
+                trusted_public_key.parent, trusted_public_key.name,
+                max_bytes=1024 * 1024,
+            )
+        else:
+            raise IntegrityVerificationError("trusted_public_key_unavailable")
+    except (OSError, SafeFileError, AttributeError) as exc:
+        raise IntegrityVerificationError("trusted_public_key_unavailable") from exc
 
     with tempfile.TemporaryDirectory(prefix="artifact-integrity-") as temp_dir:
         statement_path = Path(temp_dir) / "statement.json"
         signature_path = Path(temp_dir) / "statement.sig"
+        public_key_path = Path(temp_dir) / "trusted-public-key.pem"
         statement_path.write_bytes(canonical_json_bytes(statement))
         signature_path.write_bytes(signature)
+        public_key_path.write_bytes(public_key_bytes)
         try:
             completed = subprocess.run(
                 [
                     "openssl", "pkeyutl", "-verify", "-pubin", "-inkey",
-                    str(trusted_public_key), "-rawin", "-in", str(statement_path),
+                    str(public_key_path), "-rawin", "-in", str(statement_path),
                     "-sigfile", str(signature_path),
                 ],
                 check=False, capture_output=True, text=True, timeout=15,
