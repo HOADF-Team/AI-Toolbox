@@ -79,7 +79,7 @@ Keep the staging directory private (mode 0700 where supported). This reduces exp
 
 ## Threat model boundary
 
-Directory descriptors pin the directory objects used by the operation and prevent ancestor-path substitution from redirecting operations after the descriptors have been opened. The publisher rejects destination parents with group/other write bits unless the sticky bit is set. This prevents unprivileged principals from replacing staging entries in ordinary shared-writable directories; sticky directories such as `/tmp` remain eligible.
+Directory descriptors pin the directory objects used by the operation and prevent ancestor-path substitution from redirecting operations after the descriptors have been opened. The publisher rejects destination parents with group/other write bits unless the sticky bit is set and the parent is owned by the effective user or root. The ownership condition matters because the owner of a sticky directory can still remove or rename entries created by other users. This permits ordinary user-owned output directories and trusted system sticky directories such as `/tmp`, while rejecting sticky directories controlled by another unprivileged principal.
 
 This does **not** make a directory immune to a malicious process running under the same effective user identity with sufficient permission to mutate entries in the selected parent or staging directory. The implementation must not claim protection against arbitrary same-UID interference or privileged actors.
 
