@@ -6,6 +6,7 @@ LLM, loads Skill instructions as executable code, installs tools, or performs si
 from __future__ import annotations
 
 from collections.abc import Callable
+import base64
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -284,7 +285,9 @@ def _validate_stage_result(
                         producer,
                         artifact_type,
                     )
-                    trusted_public_key = Path(resolved["trusted_public_key"])
+                    trusted_public_key = base64.b64decode(
+                        resolved["trusted_public_key_base64"], validate=True
+                    )
                     trusted_key_id = resolved["trusted_key_id"]
                 else:
                     trusted_public_key = Path(integrity_policy["trusted_public_key"])
