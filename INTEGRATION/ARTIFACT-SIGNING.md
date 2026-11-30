@@ -84,7 +84,7 @@ integrity_policy = {
 }
 ```
 
-If `require_execution_context` is omitted or false, compatibility verification accepts the earlier statement format and does not claim replay protection. The host must persist run IDs and ensure they are never reused. This mechanism binds signatures to a host-declared run context; it is not a globally distributed nonce database and cannot stop a compromised host from deliberately reusing its own run ID.
+If `require_execution_context` is omitted or false, compatibility verification accepts the earlier statement format and does not claim replay protection. The host must persist run IDs and ensure they are never reused. This mechanism binds signatures to a host-declared run context; it is not a globally distributed nonce database and cannot stop a compromised host from deliberately reusing its own run ID. Content-bound live handoff is stricter: it rejects a missing/false `require_execution_context` or a missing/blank `run_id`, because replay protection is mandatory whenever exact artifact bytes are handed between stages.
 
 
 ## RFC 3161 trusted time for artifact signatures
