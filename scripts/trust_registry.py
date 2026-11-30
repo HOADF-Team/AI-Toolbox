@@ -62,10 +62,14 @@ def _confined_file(root: Path, relative: Any) -> Path:
 def public_key_fingerprint(public_key: Path | bytes) -> str:
     """Return SHA-256 fingerprint of DER SubjectPublicKeyInfo from pinned bytes."""
     try:
-        key_bytes = (
-            public_key if type(public_key) is bytes
-            else read_regular_file(public_key.parent, public_key.name, max_bytes=1024 * 1024)
-        )
+        if isinstance(public_key, bytes):
+            key_bytes = public_key
+        elif isinstance(public_key, Path):
+            key_bytes = read_regular_file(
+                public_key.parent, public_key.name, max_bytes=1024 * 1024
+            )
+        else:
+            raise TrustRegistryError("public_key_fingerprint_unavailable")
         result = subprocess.run(
             ["openssl", "pkey", "-pubin", "-inform", "PEM", "-outform", "DER"],
             input=key_bytes, check=True, capture_output=True, timeout=15,
