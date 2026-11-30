@@ -135,6 +135,7 @@ def create_runtime_archive(
     destination: Path,
     metadata: dict[str, Any],
     files: dict[str, str],
+    file_validator: Callable[[str, bytes], None] | None = None,
 ) -> dict[str, Any]:
     """Create an archive directory from an explicit archive-path -> source-path map.
 
@@ -258,11 +259,17 @@ def create_runtime_archive(
         if total_bytes + len(manifest_bytes) > MAX_ARCHIVE_TOTAL_BYTES:
             raise RuntimeArchiveError("archive_total_size_limit_exceeded")
         (temp_dir / MANIFEST_NAME).write_bytes(manifest_bytes)
+        # Validate the exact private staging tree before making it visible at
+        # the caller's destination. A validator failure must never require
+        # deleting a published destination by a mutable path.
+        report = verify_runtime_archive(
+            temp_dir, file_validator=file_validator
+        )
         os.replace(temp_dir, target)
     except Exception:
         shutil.rmtree(temp_dir, ignore_errors=True)
         raise
-    return verify_runtime_archive(target)
+    return report
 
 
 def verify_runtime_archive(
