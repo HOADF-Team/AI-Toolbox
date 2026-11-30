@@ -113,6 +113,9 @@ def create_runtime_archive(
     """
     if not isinstance(metadata, dict) or not _REQUIRED_METADATA.issubset(metadata):
         raise RuntimeArchiveError("archive_metadata_missing_required_fields")
+    run_id = metadata.get("run_id")
+    if not isinstance(run_id, str) or not run_id.strip():
+        raise RuntimeArchiveError("archive_run_id_required")
     if {"archive_format", "archive_version"}.intersection(metadata):
         raise RuntimeArchiveError("archive_metadata_uses_reserved_fields")
     if metadata.get("run_status") not in {"completed", "blocked", "incomplete"}:
@@ -261,6 +264,9 @@ def verify_runtime_archive(archive_root: Path) -> dict[str, Any]:
         or not _REQUIRED_METADATA.issubset(metadata)
     ):
         raise RuntimeArchiveError("invalid_archive_metadata")
+    run_id = metadata.get("run_id")
+    if not isinstance(run_id, str) or not run_id.strip():
+        raise RuntimeArchiveError("archive_run_id_required")
     return {
         "status": "archive_integrity_verified",
         "archive_format": ARCHIVE_FORMAT,

@@ -70,7 +70,7 @@ A future signed archive-manifest statement MAY be added as a separately versione
 
 `archive.json` MUST include:
 - archive format and schema version;
-- run ID and workflow ID;
+- a non-empty string run ID and workflow ID;
 - ordered stage IDs and Skill IDs;
 - exact Personal-AI-Library repository revision used for the run;
 - AI-Toolbox repository revision used for the runtime implementation;

@@ -59,6 +59,34 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         self.assertEqual(report["run_id"], "run-fixture-001")
         self.assertEqual(report["verification_scope"], "file_integrity_only")
 
+    def test_create_rejects_missing_or_blank_run_id(self) -> None:
+        for invalid_run_id in ("", "   ", None, 123):
+            with self.subTest(run_id=invalid_run_id):
+                metadata = dict(self.metadata)
+                metadata["run_id"] = invalid_run_id
+                with self.assertRaisesRegex(RuntimeArchiveError, "archive_run_id_required"):
+                    create_runtime_archive(
+                        self.source, self.destination, metadata, self.files
+                    )
+
+    def test_verify_rejects_blank_run_id_even_with_rebuilt_manifest(self) -> None:
+        import hashlib
+
+        self.create()
+        metadata_path = self.destination / "archive.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        metadata["run_id"] = " "
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+        manifest_path = self.destination / "MANIFEST.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        entry = next(item for item in manifest["entries"] if item["path"] == "archive.json")
+        data = metadata_path.read_bytes()
+        entry["size"] = len(data)
+        entry["sha256"] = hashlib.sha256(data).hexdigest()
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeArchiveError, "archive_run_id_required"):
+            verify_runtime_archive(self.destination)
+
     def test_manifest_is_deterministically_sorted(self) -> None:
         self.create()
         manifest = json.loads((self.destination / "MANIFEST.json").read_text(encoding="utf-8"))

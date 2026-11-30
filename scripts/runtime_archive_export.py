@@ -90,6 +90,9 @@ def create_cryptographic_runtime_archive(
     """
     if not isinstance(metadata, dict) or not isinstance(files, dict):
         raise RuntimeArchiveExportError("metadata_and_file_map_required")
+    run_id = metadata.get("run_id")
+    if not isinstance(run_id, str) or not run_id.strip():
+        raise RuntimeArchiveExportError("export_run_id_required")
     policy = metadata.get("verification_policy")
     if not isinstance(policy, dict) or policy.get("require_trusted_timestamp") is not True:
         raise RuntimeArchiveExportError("cryptographic_archive_requires_trusted_timestamps")
