@@ -19,7 +19,7 @@ from handoff_contract import validate_handoff_chain
 from handoff_runtime import stage_result_sha256
 from artifact_provenance import validate_provenance_envelope
 from runtime_run_archive import verify_runtime_archive
-from safe_archive_io import read_regular_file
+from safe_archive_io import SafeFileError, read_regular_file
 from trust_registry_history import verify_history_anchor
 from strict_json import StrictJSONError, loads_strict
 from artifact_content_binding import (
@@ -173,7 +173,7 @@ def _snapshot_external_trust_policy(
             content = read_regular_file(
                 source.parent, source.name, max_bytes=16 * 1024 * 1024
             )
-        except (OSError, ValueError) as exc:
+        except (OSError, SafeFileError) as exc:
             raise RuntimeArchiveVerificationError(
                 f"external_trust_input_unavailable:{field}"
             ) from exc
