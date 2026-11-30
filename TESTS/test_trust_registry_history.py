@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from trust_registry_history import (  # noqa: E402
     GENESIS_HASH,
     RegistryHistoryError,
-    RFC3161TrustSnapshot,
+    _make_rfc3161_trust_snapshot_from_pinned_paths,
     build_history_checkpoint,
     build_history_record,
     build_history_anchor_statement,
@@ -788,7 +788,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             ca_file = root / "trusted-ca.pem"
             response.write_bytes(b"timestamp response")
             ca_file.write_bytes(b"already pinned trusted CA")
-            snapshot = RFC3161TrustSnapshot(trusted_ca_file=ca_file)
+            snapshot = _make_rfc3161_trust_snapshot_from_pinned_paths(trusted_ca_file=ca_file)
             details = subprocess.CompletedProcess(
                 args=["openssl"], returncode=0,
                 stdout="Time Stamp: Nov 28 11:22:33 2026 GMT", stderr=""
