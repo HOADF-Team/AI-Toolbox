@@ -6,7 +6,7 @@
 
 ## Current implementation state
 
-The audit branch now:
+The implementation on `main`:
 - keeps the destination-parent directory descriptor open through staging, verification, publication, and cleanup;
 - creates the staging directory relative to that descriptor with mode 0700;
 - writes and verifies staged files relative to the retained staging descriptor;
@@ -14,7 +14,7 @@ The audit branch now:
 - removes failed staging trees through descriptor-relative traversal and checks the staging root device/inode before removing its directory entry;
 - fails closed outside Linux or when the no-replace primitive is unavailable.
 
-The implementation was merged after the Python quality suite (584 tests), catalog validation, and post-merge SBOM/SLSA attestation verification all passed. The no-replace and race regressions execute on the GitHub-hosted Ubuntu 26.04.1 runner. No filesystem type or cross-platform compatibility is claimed beyond that tested environment. Linux is the only supported publication platform; other platforms and filesystems that reject the required primitive fail closed. Same-effective-UID interference and crash durability remain outside the guarantees.
+The implementation was merged to `main`. The complete Python quality suite passed with 587 unit tests, including the archive publication and race regressions; Ruff and mypy also passed. Catalog validation and SBOM/SLSA attestation verification passed on the preceding implementation commit. The no-replace and race regressions execute on the GitHub-hosted Ubuntu 26.04.1 runner. No filesystem type or cross-platform compatibility is claimed beyond that tested environment. Linux is the only supported publication platform; other platforms and filesystems that reject the required primitive fail closed. Same-effective-UID interference and crash durability remain outside the guarantees.
 
 ## Problem statement
 
