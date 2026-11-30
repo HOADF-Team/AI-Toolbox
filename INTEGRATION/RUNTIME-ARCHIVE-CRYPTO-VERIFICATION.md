@@ -170,7 +170,7 @@ Create a JSON file such as `export-request.json`:
 }
 ```
 
-The example file map is intentionally abbreviated: the request must explicitly map every required stage result, stage timestamp, evidence file, registry key, registry snapshot, history record, checkpoint, anchor, and anchor timestamp. Use the actual stage and Skill IDs from the contract. The exporter rejects incomplete or extra mappings and never scans the staging directory. It applies the runtime archive resource limits: at most 10,000 data files, 10,000 directories, 64 MiB per file, and 512 MiB total archive size. These limits are enforced during preflight, packaging, and offline verification.
+The example file map is intentionally abbreviated: the request must explicitly map every required stage result, stage timestamp, evidence file, registry key, registry snapshot, history record, checkpoint, anchor, and anchor timestamp. Use the actual stage and Skill IDs from the contract. The exporter rejects incomplete or extra mappings and never scans the staging directory. It applies the runtime archive resource limits: at most 10,000 data files, 10,000 directories, 64 MiB per file, and 512 MiB total archive size. The exporter also caps cumulative preflight reads (including repeated JSON inspection and the full source scan) at 1 GiB. These limits are enforced during preflight, packaging, and offline verification.
 
 Run:
 
