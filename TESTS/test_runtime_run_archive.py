@@ -249,5 +249,42 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b'{"status":"attacker"}\n')
 
 
+    def test_descriptor_reader_accepts_file_at_size_limit(self) -> None:
+        target = self.source / "bounded.bin"
+        target.write_bytes(b"12345")
+        self.assertEqual(
+            read_regular_file(self.source, "bounded.bin", max_bytes=5),
+            b"12345",
+        )
+
+    def test_descriptor_reader_rejects_file_over_size_limit(self) -> None:
+        target = self.source / "bounded.bin"
+        target.write_bytes(b"123456")
+        with self.assertRaisesRegex(SafeFileError, "file_size_limit_exceeded"):
+            read_regular_file(self.source, "bounded.bin", max_bytes=5)
+
+    def test_descriptor_reader_rejects_growth_after_open(self) -> None:
+        target = self.source / "bounded.bin"
+        target.write_bytes(b"1234")
+        real_read = os.read
+        grown = False
+
+        def grow_open_file_then_read(fd: int, size: int) -> bytes:
+            nonlocal grown
+            if not grown:
+                with target.open("ab") as stream:
+                    stream.write(b"56")
+                grown = True
+            return real_read(fd, size)
+
+        with patch("safe_archive_io.os.read", side_effect=grow_open_file_then_read):
+            with self.assertRaisesRegex(SafeFileError, "file_size_limit_exceeded"):
+                read_regular_file(self.source, "bounded.bin", max_bytes=5)
+        self.assertTrue(grown)
+
+    def test_descriptor_reader_rejects_invalid_size_limit(self) -> None:
+        with self.assertRaisesRegex(SafeFileError, "invalid_file_size_limit"):
+            read_regular_file(self.source, "report.json", max_bytes=True)
+
 if __name__ == "__main__":
     unittest.main()
