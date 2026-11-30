@@ -15,6 +15,9 @@ from typing import Any, Callable
 from runtime_run_archive import (
     MAX_ARCHIVE_DIRECTORIES,
     MAX_ARCHIVE_FILES,
+    MAX_PATH_COMPONENT_BYTES,
+    MAX_PATH_COMPONENTS,
+    MAX_RELATIVE_PATH_BYTES,
     MAX_ARCHIVE_TOTAL_BYTES,
     RuntimeArchiveError,
     create_runtime_archive,
@@ -49,9 +52,15 @@ _PRIVATE_KEY_MARKERS = (
 def _relative(value: str) -> PurePosixPath:
     if not isinstance(value, str) or not value or chr(92) in value:
         raise RuntimeArchiveExportError("unsafe_export_path")
+    if len(value) > MAX_RELATIVE_PATH_BYTES or len(value.encode("utf-8")) > MAX_RELATIVE_PATH_BYTES:
+        raise RuntimeArchiveExportError("export_path_too_long")
     path = PurePosixPath(value)
     if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
         raise RuntimeArchiveExportError("unsafe_export_path")
+    if len(path.parts) > MAX_PATH_COMPONENTS:
+        raise RuntimeArchiveExportError("export_path_too_deep")
+    if any(len(part.encode("utf-8")) > MAX_PATH_COMPONENT_BYTES for part in path.parts):
+        raise RuntimeArchiveExportError("export_path_component_too_long")
     if path.as_posix() != value or ":" in path.parts[0]:
         raise RuntimeArchiveExportError("non_normalized_export_path")
     return path
