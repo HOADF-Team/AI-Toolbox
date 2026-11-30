@@ -17,7 +17,7 @@ class SafeFileError(OSError):
 
 def read_regular_file(root: Path, relative: str) -> bytes:
     if (
-        not isinstance(relative, str) or not relative or "\\\\" in relative
+        not isinstance(relative, str) or not relative or chr(92) in relative
     ):
         raise SafeFileError("unsafe_relative_path")
     rel = PurePosixPath(relative)
