@@ -161,6 +161,7 @@ def create_cryptographic_runtime_archive(
 
     previous_content_binding: dict[str, Any] | None = None
     content_bound_mode: bool | None = None
+    content_bindings: list[dict[str, Any]] = []
     for index, stage_id in enumerate(stage_ids):
         result_path = f"workflow/stages/{stage_id}.json"
         required_paths.add(result_path)
@@ -199,6 +200,7 @@ def create_cryptographic_runtime_archive(
                 except ArtifactContentBindingError as exc:
                     raise RuntimeArchiveExportError(f"export_content_binding_handoff_mismatch:{stage_id}:{exc}") from exc
             required_paths.add(f"workflow/artifacts/{input_binding['sha256']}")
+            content_bindings.append(input_binding)
             payload_v2 = envelope.get("payload")
             if not isinstance(payload_v2, dict):
                 raise RuntimeArchiveExportError(f"export_content_bound_output_invalid:{stage_id}")
@@ -217,6 +219,7 @@ def create_cryptographic_runtime_archive(
             if output_binding.get("ref") != result.get("output_ref"):
                 raise RuntimeArchiveExportError(f"export_content_bound_output_ref_mismatch:{stage_id}")
             required_paths.add(f"workflow/artifacts/{output_binding['sha256']}")
+            content_bindings.append(output_binding)
             previous_content_binding = output_binding
         bundle = result.get("integrity_bundle")
         if not isinstance(bundle, dict) or not isinstance(bundle.get("statement"), dict):
@@ -253,6 +256,19 @@ def create_cryptographic_runtime_archive(
         raise RuntimeArchiveExportError("export_required_files_missing:" + ",".join(missing))
     if unexpected:
         raise RuntimeArchiveExportError("export_unexpected_files:" + ",".join(unexpected))
+
+    for binding in content_bindings:
+        archive_path = f"workflow/artifacts/{binding['sha256']}"
+        source_name = normalized[archive_path]
+        try:
+            artifact_bytes = _source_file(source_base, source_name).read_bytes()
+        except OSError as exc:
+            raise RuntimeArchiveExportError("export_content_artifact_unreadable") from exc
+        if len(artifact_bytes) != binding["size_bytes"]:
+            raise RuntimeArchiveExportError("export_content_artifact_size_mismatch")
+        import hashlib
+        if hashlib.sha256(artifact_bytes).hexdigest() != binding["sha256"]:
+            raise RuntimeArchiveExportError("export_content_artifact_digest_mismatch")
 
     for archive_name, source_name in normalized.items():
         if "private" in archive_name.lower().split("/")[-1] or "private" in source_name.lower().split("/")[-1]:
