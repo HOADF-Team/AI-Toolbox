@@ -30,7 +30,7 @@ class RunSkillPreflightTests(unittest.TestCase):
                 link.symlink_to(target)
             except (OSError, NotImplementedError):
                 self.skipTest("symlinks are unavailable on this platform")
-            with self.assertRaises(OSError):
+            with self.assertRaisesRegex(ValueError, "report_destination_already_exists"):
                 _write_new_report(link, '{"status":"new"}\\n')
             self.assertEqual(target.read_text(encoding="utf-8"), "do not overwrite")
 
