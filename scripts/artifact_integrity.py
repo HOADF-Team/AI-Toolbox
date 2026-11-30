@@ -254,13 +254,15 @@ def verify_integrity_bundle(
     except ValueError as exc:
         raise IntegrityVerificationError("signature_is_not_valid_base64") from exc
     try:
-        public_key_bytes = (
-            trusted_public_key if type(trusted_public_key) is bytes
-            else read_regular_file(
+        if isinstance(trusted_public_key, bytes):
+            public_key_bytes = trusted_public_key
+        elif isinstance(trusted_public_key, Path):
+            public_key_bytes = read_regular_file(
                 trusted_public_key.parent, trusted_public_key.name,
                 max_bytes=1024 * 1024,
             )
-        )
+        else:
+            raise IntegrityVerificationError("trusted_public_key_unavailable")
     except (OSError, SafeFileError, AttributeError) as exc:
         raise IntegrityVerificationError("trusted_public_key_unavailable") from exc
 
