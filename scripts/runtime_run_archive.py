@@ -15,7 +15,12 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 from strict_json import StrictJSONError, loads_strict
-from safe_archive_io import DEFAULT_MAX_FILE_BYTES, SafeFileError, read_regular_file
+from safe_archive_io import (
+    DEFAULT_MAX_FILE_BYTES,
+    SafeFileError,
+    _open_root_directory,
+    read_regular_file,
+)
 
 ARCHIVE_FORMAT = "hoadf.runtime-run-archive"
 ARCHIVE_VERSION = "1.0"
@@ -83,7 +88,7 @@ def _regular_source(root: Path, relative: str) -> Path:
 
 def _open_archive_directory(name: str | Path, flags: int, *, dir_fd: int | None = None) -> int:
     if dir_fd is None:
-        return os.open(name, flags)
+        return _open_root_directory(Path(name), flags)
     return os.open(name, flags, dir_fd=dir_fd)
 
 
