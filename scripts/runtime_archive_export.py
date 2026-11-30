@@ -16,7 +16,9 @@ from runtime_run_archive import (
     MAX_ARCHIVE_DIRECTORIES,
     MAX_ARCHIVE_FILES,
     MAX_ARCHIVE_TOTAL_BYTES,
+    RuntimeArchiveError,
     create_runtime_archive,
+    verify_runtime_archive,
 )
 from safe_archive_io import SafeFileError, read_regular_file
 from strict_json import StrictJSONError, loads_strict
@@ -325,4 +327,11 @@ def create_cryptographic_runtime_archive(
         ):
             shutil.rmtree(destination_path, ignore_errors=True)
             raise RuntimeArchiveExportError("export_packaged_content_artifact_mismatch")
-    return archive_report
+    try:
+        final_report = verify_runtime_archive(destination_path)
+    except (OSError, RuntimeArchiveError) as exc:
+        shutil.rmtree(destination_path, ignore_errors=True)
+        raise RuntimeArchiveExportError(
+            "export_packaged_archive_verification_failed"
+        ) from exc
+    return final_report
