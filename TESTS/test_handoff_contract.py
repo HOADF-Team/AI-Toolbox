@@ -17,6 +17,7 @@ from validate_handoff_chain import read_object  # noqa: E402
 
 class GenericHandoffContractTests(unittest.TestCase):
     @classmethod
+
     def setUpClass(cls) -> None:
         cls.contract: dict[str, Any] = json.loads(
             (FIXTURE / "workflow-contract.json").read_text(encoding="utf-8")
@@ -120,6 +121,20 @@ class GenericHandoffContractTests(unittest.TestCase):
         self.assertEqual(self.contract["workflow_id"], "security-review-four-skill-chain")
         self.assertTrue(all(stage["require_evidence"] for stage in self.contract["stages"]))
 
+
+    def test_object_reader_rejects_symlink_and_oversized_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.json"
+            target.write_text('{"value":"ok"}', encoding="utf-8")
+            link = root / "linked.json"
+            link.symlink_to(target)
+            with self.assertRaises(OSError):
+                read_object(link)
+            oversized = root / "oversized.json"
+            oversized.write_bytes(b" " * (16 * 1024 * 1024 + 1))
+            with self.assertRaises(OSError):
+                read_object(oversized)
 
 if __name__ == "__main__":
     unittest.main()

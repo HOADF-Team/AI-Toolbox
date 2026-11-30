@@ -12,10 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from skill_selection import validate_skill_selection  # noqa: E402
 from strict_json import loads_strict  # noqa: E402
+from safe_archive_io import read_regular_file  # noqa: E402
 
 
 def load_object(path: Path) -> dict[str, Any]:
-    value = loads_strict(path.read_text(encoding="utf-8"))
+    value = loads_strict(read_regular_file(path.parent, path.name, max_bytes=16 * 1024 * 1024).decode("utf-8"))
     if not isinstance(value, dict):
         raise ValueError(f"{path} must contain a JSON object")
     return value
