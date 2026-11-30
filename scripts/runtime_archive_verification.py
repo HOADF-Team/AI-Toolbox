@@ -525,6 +525,16 @@ def verify_runtime_archive_cryptographically(
     return {
         "status": "runtime_archive_cryptographically_verified",
         "run_id": metadata["run_id"],
+        "run_identity_verification": {
+            "status": (
+                "host_expected_run_id_matched"
+                if expected_run_id is not None
+                else "archive_signed_context_only"
+            ),
+            "archive_run_id": metadata["run_id"],
+            "host_expected_run_id": expected_run_id,
+            "global_replay_prevention": "not_provided",
+        },
         "workflow_id": metadata["workflow_id"],
         "archive_integrity": package_report,
         "history_anchor": anchor_report,
