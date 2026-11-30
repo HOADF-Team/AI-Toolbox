@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from runtime_archive_export import create_cryptographic_runtime_archive
+from safe_archive_io import SafeFileError, read_regular_file
 from runtime_archive_verification import verify_runtime_archive_cryptographically
 from strict_json import StrictJSONError, loads_strict
 
@@ -167,27 +168,40 @@ def load_trust_policy(config_path: Path) -> dict[str, Any]:
 
 
 
+def _read_trust_pin_input(path: Path, label: str, max_bytes: int) -> bytes:
+    """Read one bounded trust input through a pinned, no-follow descriptor."""
+    try:
+        data = read_regular_file(path.parent, path.name, max_bytes=max_bytes)
+    except (OSError, SafeFileError) as exc:
+        raise RuntimeArchiveCLIError(f"{label}_file_unavailable_or_unsafe") from exc
+    if any(marker in data for marker in _PRIVATE_MARKERS):
+        raise RuntimeArchiveCLIError(f"{label}_private_key_material_not_allowed")
+    return data
+
+
 def compute_trust_pins(
     registry_file: Path, timestamp_ca_file: Path, history_anchor_public_key: Path
 ) -> dict[str, str]:
-    """Compute v2 host pins from independently authenticated trust material."""
-    registry = _validate_trust_file(registry_file, "registry")
-    tsa_bundle = _validate_trust_file(timestamp_ca_file, "timestamp_ca")
-    anchor_key = _validate_trust_file(
-        history_anchor_public_key, "history_anchor_public_key"
+    """Compute v2 host pins from the exact bounded bytes supplied to each check."""
+    registry_bytes = _read_trust_pin_input(registry_file, "registry", 16 * 1024 * 1024)
+    tsa_bundle_bytes = _read_trust_pin_input(
+        timestamp_ca_file, "timestamp_ca", 16 * 1024 * 1024
+    )
+    anchor_key_bytes = _read_trust_pin_input(
+        history_anchor_public_key, "history_anchor_public_key", 1024 * 1024
     )
     try:
         completed = subprocess.run(
-            ["openssl", "pkey", "-pubin", "-in", str(anchor_key), "-outform", "DER"],
-            check=False, capture_output=True, timeout=15,
+            ["openssl", "pkey", "-pubin", "-inform", "PEM", "-outform", "DER"],
+            input=anchor_key_bytes, check=False, capture_output=True, timeout=15,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RuntimeArchiveCLIError("history_anchor_spki_export_failed") from exc
     if completed.returncode != 0 or not completed.stdout:
         raise RuntimeArchiveCLIError("history_anchor_spki_export_failed")
     return {
-        "registry_sha256": hashlib.sha256(registry.read_bytes()).hexdigest(),
-        "timestamp_ca_sha256": hashlib.sha256(tsa_bundle.read_bytes()).hexdigest(),
+        "registry_sha256": hashlib.sha256(registry_bytes).hexdigest(),
+        "timestamp_ca_sha256": hashlib.sha256(tsa_bundle_bytes).hexdigest(),
         "history_anchor_public_key_spki_sha256": hashlib.sha256(
             completed.stdout
         ).hexdigest(),
