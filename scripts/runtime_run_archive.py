@@ -12,7 +12,7 @@ import shutil
 import stat
 import tempfile
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Callable
 
 from strict_json import StrictJSONError, loads_strict
 from safe_archive_io import DEFAULT_MAX_FILE_BYTES, SafeFileError, read_regular_file
@@ -227,8 +227,11 @@ def create_runtime_archive(
     return verify_runtime_archive(target)
 
 
-def verify_runtime_archive(archive_root: Path) -> dict[str, Any]:
-    """Verify exact archive file set, path safety, sizes and SHA-256 digests."""
+def verify_runtime_archive(
+    archive_root: Path,
+    file_validator: Callable[[str, bytes], None] | None = None,
+) -> dict[str, Any]:
+    """Verify the archive and optionally validate each exact file byte sequence."""
     root = Path(archive_root)
     if root.is_symlink() or not root.is_dir():
         raise RuntimeArchiveError("archive_root_must_be_directory")
@@ -295,6 +298,8 @@ def verify_runtime_archive(archive_root: Path) -> dict[str, Any]:
         digest = _sha256(data)
         if digest != entry["sha256"]:
             raise RuntimeArchiveError(f"archive_file_digest_mismatch:{relative}")
+        if file_validator is not None:
+            file_validator(relative, data)
         verified.append({"path": relative, "sha256": digest, "size": len(data)})
 
     metadata_path = files.get("archive.json")
