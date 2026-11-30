@@ -39,10 +39,16 @@ def run_bounded_process(
         or max_output_bytes > MAX_PROCESS_OUTPUT_BYTES
     ):
         raise ValueError("invalid_process_output_limit")
+    timeout_is_finite = True
+    if isinstance(timeout, (int, float)) and not isinstance(timeout, bool):
+        try:
+            timeout_is_finite = math.isfinite(timeout)
+        except OverflowError:
+            timeout_is_finite = False
     if timeout is not None and (
         isinstance(timeout, bool)
         or not isinstance(timeout, (int, float))
-        or not math.isfinite(timeout)
+        or not timeout_is_finite
         or timeout <= 0
     ):
         raise ValueError("invalid_process_timeout")
