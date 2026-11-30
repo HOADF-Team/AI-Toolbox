@@ -275,6 +275,12 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         ]
         self.assertIs(caches[0], caches[1])
         self.assertIs(caches[1], caches[2])
+        tsa_snapshots = [
+            call.kwargs["_tsa_trust_snapshot"]
+            for call in stage_verifier.call_args_list
+        ]
+        self.assertIs(tsa_snapshots[0], tsa_snapshots[1])
+        self.assertIs(tsa_snapshots[1], tsa_snapshots[2])
 
     def test_content_bound_archive_verifies_exact_root_and_output_bytes_offline(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
