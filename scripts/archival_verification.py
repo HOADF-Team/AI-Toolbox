@@ -117,7 +117,7 @@ def verify_archived_bundle(
     report = verify_integrity_bundle(
         envelope,
         bundle,
-        Path(resolved["trusted_public_key"]),
+        resolved["trusted_public_key_bytes"],
         resolved["trusted_key_id"],
         evidence_root,
         timestamp_response=timestamp_response,
