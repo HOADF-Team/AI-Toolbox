@@ -192,11 +192,23 @@ def verify_runtime_archive_cryptographically(
     if not isinstance(trust_policy, dict):
         raise RuntimeArchiveVerificationError("external_trust_policy_required")
     with tempfile.TemporaryDirectory(prefix="runtime-archive-trust-") as temp_dir:
+        snapshot_directory = Path(temp_dir)
         snapshot_policy = _snapshot_external_trust_policy(
-            trust_policy, Path(temp_dir)
+            trust_policy, snapshot_directory
         )
+        try:
+            registry_bytes = read_regular_file(
+                Path(archive_root), "trust/registry.json",
+                max_bytes=16 * 1024 * 1024,
+            )
+        except (OSError, SafeFileError) as exc:
+            raise RuntimeArchiveVerificationError(
+                "archived_trust_registry_unreadable"
+            ) from exc
+        registry_snapshot = snapshot_directory / "archived-trust-registry.json"
+        registry_snapshot.write_bytes(registry_bytes)
         return _verify_runtime_archive_cryptographically_with_snapshots(
-            archive_root, snapshot_policy, now
+            archive_root, snapshot_policy, now, registry_snapshot
         )
 
 
@@ -204,6 +216,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
     archive_root: Path,
     trust_policy: dict[str, Any],
     now: datetime | None = None,
+    registry_snapshot: Path | None = None,
 ) -> dict[str, Any]:
     """Verify every stage signature, timestamp, registry history and handoff link.
 
@@ -323,7 +336,11 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             _public_key_spki_sha256(anchor_key),
         )
 
-    registry_path = _safe_file(root, "trust/registry.json")
+    registry_path = (
+        registry_snapshot
+        if registry_snapshot is not None
+        else _safe_file(root, "trust/registry.json")
+    )
     if strict_pins:
         _verify_trust_pin(
             trust_policy, "registry_sha256",
@@ -340,7 +357,12 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
     # cryptographic trust anchor. Enforce the verifier's schema-derived file
     # allowlist so an attacker cannot append an unrelated file and simply
     # rewrite MANIFEST.json to make the expanded package self-consistent.
-    registry = _read_json(root, "trust/registry.json")
+    try:
+        registry = loads_strict(registry_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
+        raise RuntimeArchiveVerificationError(
+            "invalid_archive_json:trust/registry.json"
+        ) from exc
     registry_keys = registry.get("keys") if isinstance(registry, dict) else None
     if not isinstance(registry_keys, list):
         raise RuntimeArchiveVerificationError("trust_registry_package_invalid")
