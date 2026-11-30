@@ -110,7 +110,7 @@ class ArtifactIntegrityTests(unittest.TestCase):
             ["openssl", "pkey", "-in", str(self.root / "other-private.pem"), "-pubout", "-out", str(replacement)],
             check=True, capture_output=True, timeout=15,
         )
-        original_run = subprocess.run
+        original_run = __import__("artifact_integrity").run_bounded_process
         replaced = False
 
         def replace_before_openssl(*args, **kwargs):
@@ -121,7 +121,7 @@ class ArtifactIntegrityTests(unittest.TestCase):
                 replaced = True
             return original_run(*args, **kwargs)
 
-        with patch("artifact_integrity.subprocess.run", side_effect=replace_before_openssl):
+        with patch("artifact_integrity.run_bounded_process", side_effect=replace_before_openssl):
             report = self.verify()
         self.assertTrue(replaced)
         self.assertEqual(report["status"], "verified")
