@@ -201,6 +201,47 @@ class RuntimeArchiveExportTests(unittest.TestCase):
                     source, root / "archive", metadata, files
                 )
 
+    def test_export_rejects_source_symlink_swap_during_preflight(self) -> None:
+        import safe_archive_io
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            evidence = source / "workflow/stages/alpha/evidence/proof.txt"
+            outside = root / "outside.txt"
+            outside.write_text("outside content", encoding="utf-8")
+            original_read = safe_archive_io.read_regular_file
+
+            def swap_then_read(read_root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024) -> bytes:
+                if relative == "workflow/stages/alpha/evidence/proof.txt":
+                    evidence.unlink()
+                    evidence.symlink_to(outside)
+                return original_read(read_root, relative, max_bytes=max_bytes)
+
+            with patch("runtime_archive_export.read_regular_file", side_effect=swap_then_read):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveExportError, "source_file_unavailable_or_unsafe"
+                ):
+                    create_cryptographic_runtime_archive(
+                        source, root / "archive", metadata, files
+                    )
+            self.assertFalse((root / "archive").exists())
+
+    def test_export_preflight_enforces_per_file_size_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            evidence = source / "workflow/stages/alpha/evidence/proof.txt"
+            with evidence.open("wb") as stream:
+                stream.truncate(64 * 1024 * 1024 + 1)
+            with self.assertRaisesRegex(
+                RuntimeArchiveExportError, "source_file_unavailable_or_unsafe"
+            ):
+                create_cryptographic_runtime_archive(
+                    source, root / "archive", metadata, files
+                )
+            self.assertFalse((root / "archive").exists())
+
     def test_private_key_material_is_never_exported(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
