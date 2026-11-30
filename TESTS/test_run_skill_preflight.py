@@ -31,7 +31,7 @@ class RunSkillPreflightTests(unittest.TestCase):
             except (OSError, NotImplementedError):
                 self.skipTest("symlinks are unavailable on this platform")
             with self.assertRaisesRegex(ValueError, "report_destination_already_exists"):
-                _write_new_report(link, '{"status":"new"}\\n')
+                _write_new_report(link, '{"status":"new"}\n')
             self.assertEqual(target.read_text(encoding="utf-8"), "do not overwrite")
 
     def test_report_writer_does_not_overwrite_existing_file(self) -> None:
@@ -39,7 +39,7 @@ class RunSkillPreflightTests(unittest.TestCase):
             path = Path(directory) / "report.json"
             path.write_text("original", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "report_destination_already_exists"):
-                _write_new_report(path, '{"status":"new"}\\n')
+                _write_new_report(path, '{"status":"new"}\n')
             self.assertEqual(path.read_text(encoding="utf-8"), "original")
 
     def test_selected_security_skill_returns_full_evidence_bundle(self) -> None:
