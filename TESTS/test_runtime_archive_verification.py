@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from runtime_archive_verification import (  # noqa: E402
     RuntimeArchiveVerificationError,
+    _file_sha256,
     verify_runtime_archive_cryptographically,
 )
 from runtime_run_archive import create_runtime_archive  # noqa: E402
@@ -779,6 +780,31 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                     },
                 )
             self.assertEqual(report["status"], "verified_snapshot_used")
+
+
+    def test_file_sha256_uses_bounded_no_follow_reads(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            regular = root / "trusted.pem"
+            regular.write_bytes(b"trusted bytes")
+            import hashlib
+
+            self.assertEqual(
+                _file_sha256(regular, "fixture"),
+                hashlib.sha256(b"trusted bytes").hexdigest(),
+            )
+            oversized = root / "oversized.pem"
+            oversized.write_bytes(b"x" * (16 * 1024 * 1024 + 1))
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError, "fixture_unreadable"
+            ):
+                _file_sha256(oversized, "fixture")
+            link = root / "linked.pem"
+            link.symlink_to(regular)
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError, "fixture_unreadable"
+            ):
+                _file_sha256(link, "fixture")
 
 
 if __name__ == "__main__":
