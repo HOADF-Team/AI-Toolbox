@@ -82,33 +82,64 @@ def _regular_source(root: Path, relative: str) -> Path:
 
 
 def _archive_files(root: Path) -> dict[str, Path]:
-    """Enumerate a bounded archive tree without materializing directory listings."""
+    """Enumerate a bounded archive tree through pinned directory descriptors."""
+    if (
+        not hasattr(os, "O_NOFOLLOW")
+        or not hasattr(os, "O_DIRECTORY")
+        or os.open not in os.supports_dir_fd
+    ):
+        raise RuntimeArchiveError("archive_directory_scan_unsupported")
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     files: dict[str, Path] = {}
-    pending = [root]
+    pending: list[tuple[int, PurePosixPath]] = []
+    try:
+        pending.append((os.open(root, directory_flags), PurePosixPath()))
+    except OSError as exc:
+        raise RuntimeArchiveError("archive_tree_unavailable") from exc
     directory_count = 0
-    while pending:
-        current_path = pending.pop()
-        try:
-            with os.scandir(current_path) as entries:
-                for entry in entries:
-                    candidate = current_path / entry.name
-                    if entry.is_symlink():
-                        raise RuntimeArchiveError("archive_symlink_not_allowed")
-                    if entry.is_dir(follow_symlinks=False):
-                        directory_count += 1
-                        if directory_count > MAX_ARCHIVE_DIRECTORIES:
-                            raise RuntimeArchiveError("archive_directory_count_limit_exceeded")
-                        pending.append(candidate)
-                        continue
-                    if not entry.is_file(follow_symlinks=False):
-                        raise RuntimeArchiveError("archive_non_regular_file")
-                    if len(files) >= MAX_ARCHIVE_FILES + 1:
-                        raise RuntimeArchiveError("archive_file_count_limit_exceeded")
-                    relative = candidate.relative_to(root).as_posix()
-                    _safe_relative_path(relative)
-                    files[relative] = candidate
-        except OSError as exc:
-            raise RuntimeArchiveError("archive_tree_unavailable") from exc
+    try:
+        while pending:
+            directory_fd, prefix = pending.pop()
+            iterator = None
+            try:
+                iterator = os.scandir(directory_fd)
+                with iterator as entries:
+                    for entry in entries:
+                        relative = prefix / entry.name
+                        if entry.is_symlink():
+                            raise RuntimeArchiveError("archive_symlink_not_allowed")
+                        if entry.is_dir(follow_symlinks=False):
+                            directory_count += 1
+                            if directory_count > MAX_ARCHIVE_DIRECTORIES:
+                                raise RuntimeArchiveError(
+                                    "archive_directory_count_limit_exceeded"
+                                )
+                            child_fd = os.open(
+                                entry.name, directory_flags, dir_fd=directory_fd
+                            )
+                            pending.append((child_fd, relative))
+                            continue
+                        if not entry.is_file(follow_symlinks=False):
+                            raise RuntimeArchiveError("archive_non_regular_file")
+                        if len(files) >= MAX_ARCHIVE_FILES + 1:
+                            raise RuntimeArchiveError("archive_file_count_limit_exceeded")
+                        relative_name = relative.as_posix()
+                        _safe_relative_path(relative_name)
+                        files[relative_name] = root.joinpath(*relative.parts)
+            except RuntimeArchiveError:
+                raise
+            except OSError as exc:
+                raise RuntimeArchiveError("archive_tree_unavailable") from exc
+            finally:
+                # scandir(fd) owns and closes directory_fd when its iterator closes.
+                if iterator is None:
+                    os.close(directory_fd)
+    finally:
+        for directory_fd, _relative in pending:
+            try:
+                os.close(directory_fd)
+            except OSError:
+                pass
     return files
 
 def create_runtime_archive(
