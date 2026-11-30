@@ -188,3 +188,15 @@ The source map is an allowlist: no directory is recursively copied and no secret
 Version 1 packages files and checks local file integrity only. To verify signed stage artifacts, TSA timestamps, and registry history against independently supplied trust roots, see [Cryptographic verification of portable runtime archives](RUNTIME-ARCHIVE-CRYPTO-VERIFICATION.md) and `scripts/runtime_archive_verification.py`.
 
 This second layer is retrospective and audit-only; it does not authorize a live runtime handoff.
+
+
+## 10. Implemented operational resource limits
+
+The current implementation applies the same limits during archive creation and offline verification:
+
+- At most **10,000 data files**, including `archive.json` and excluding the generated `MANIFEST.json`.
+- At most **10,000 directories**.
+- At most **64 MiB per file**, including the metadata and manifest files.
+- At most **512 MiB total**, including all data files and `MANIFEST.json`.
+
+The cryptographic exporter also enforces file-count, directory-count, and aggregate source-byte limits during preflight, before packaging. These are implementation resource limits, not a change to the archive format version. Archives exceeding a limit are rejected; verifiers must not silently truncate or skip entries.
