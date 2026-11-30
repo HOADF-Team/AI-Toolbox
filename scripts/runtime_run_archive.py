@@ -72,6 +72,8 @@ def _open_archive_directory(name: str | Path | int, flags: int, *, dir_fd: int |
         if isinstance(name, int):
             return os.dup(name)
         return _open_root_directory(Path(name), flags)
+    if isinstance(name, int):
+        raise RuntimeArchiveError("invalid_archive_directory_reference")
     return os.open(name, flags, dir_fd=dir_fd)
 
 
