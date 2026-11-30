@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from runtime_archive_verification import (  # noqa: E402
     RuntimeArchiveVerificationError,
     _file_sha256,
+    _read_registry_snapshot,
     verify_runtime_archive_cryptographically,
 )
 from runtime_run_archive import create_runtime_archive  # noqa: E402
@@ -805,6 +806,26 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                 RuntimeArchiveVerificationError, "fixture_unreadable"
             ):
                 _file_sha256(link, "fixture")
+
+
+    def test_registry_snapshot_reader_is_bounded_and_rejects_symlinks(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            registry = root / "registry.json"
+            registry.write_text('{"registry_version":"1.0","keys":[]}', encoding="utf-8")
+            self.assertEqual(_read_registry_snapshot(registry)["registry_version"], "1.0")
+            oversized = root / "oversized.json"
+            oversized.write_bytes(b" " * (16 * 1024 * 1024 + 1))
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError, "invalid_archive_json"
+            ):
+                _read_registry_snapshot(oversized)
+            link = root / "linked.json"
+            link.symlink_to(registry)
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError, "invalid_archive_json"
+            ):
+                _read_registry_snapshot(link)
 
 
 if __name__ == "__main__":
