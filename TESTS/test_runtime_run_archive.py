@@ -221,6 +221,15 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         with self.assertRaises(SafeFileError):
             read_regular_file(self.source, "linked-dir/secret.txt")
 
+    def test_descriptor_reader_rejects_null_byte_in_relative_path(self) -> None:
+        with self.assertRaisesRegex(SafeFileError, "unsafe_relative_path"):
+            read_regular_file(self.source, "report.json\x00/other")
+
+    def test_descriptor_reader_normalizes_invalid_root_path_errors(self) -> None:
+        invalid_root = Path(str(self.source) + "\x00")
+        with self.assertRaisesRegex(SafeFileError, "secure_file_read_failed"):
+            read_regular_file(invalid_root, "report.json")
+
     def test_descriptor_reader_reads_regular_file_bytes(self) -> None:
         self.assertEqual(
             read_regular_file(self.source, "report.json"),
