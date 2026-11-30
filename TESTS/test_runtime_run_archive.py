@@ -112,7 +112,9 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         except (OSError, NotImplementedError):
             self.skipTest("symlinks are unavailable on this platform")
         destination = alias / "new-parent" / "archive"
-        with self.assertRaises(OSError):
+        with self.assertRaisesRegex(
+            RuntimeArchiveError, "archive_destination_parent_unavailable_or_unsafe"
+        ):
             create_runtime_archive(
                 self.source, destination, self.metadata, self.files
             )
