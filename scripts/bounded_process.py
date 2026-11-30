@@ -63,7 +63,7 @@ def run_bounded_process(
     def drain(stream: BinaryIO, name: str) -> None:
         buffer = output[name]
         while True:
-            chunk = stream.read(_READ_CHUNK_BYTES)
+            chunk = stream.read1(_READ_CHUNK_BYTES)
             if not chunk:
                 return
             if len(buffer) + len(chunk) > max_output_bytes:
