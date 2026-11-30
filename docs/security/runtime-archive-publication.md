@@ -1,8 +1,20 @@
 # Runtime archive publication: security design
 
-**Status:** proposed design; implementation and platform verification pending  
+**Status:** Linux implementation added on the audit branch; CI and race-test verification pending  
 **Scope:** `scripts/runtime_run_archive.py:create_runtime_archive`  
 **Baseline reviewed:** `701643ef73de80ecf4b058a2744a6620df17d44c`
+
+## Current implementation state
+
+The audit branch now:
+- keeps the destination-parent directory descriptor open through staging, verification, publication, and cleanup;
+- creates the staging directory relative to that descriptor with mode 0700;
+- writes and verifies staged files relative to the retained staging descriptor;
+- publishes with Linux `renameat2(RENAME_NOREPLACE)`, with no ordinary-rename fallback;
+- removes failed staging trees through descriptor-relative traversal and checks the staging root device/inode before removing its directory entry;
+- fails closed outside Linux or when the no-replace primitive is unavailable.
+
+This is not yet accepted as complete. CI must validate the implementation, and deterministic race tests must pass before merge. Linux support is the only implementation target currently claimed. Same-effective-UID interference and crash durability remain outside the guarantees.
 
 ## Problem statement
 
