@@ -19,6 +19,19 @@ from artifact_integrity import canonical_json_bytes, sha256_bytes
 from safe_archive_io import SafeFileError, read_regular_file
 
 GENESIS_HASH = "0" * 64
+
+MAX_TSA_TRUST_FILE_BYTES = 16 * 1024 * 1024
+MAX_TSA_CHAIN_BYTES = 32 * 1024 * 1024
+
+
+def _read_bounded_file(path: Path, max_bytes: int, error_code: str) -> bytes:
+    """Read a regular file through a pinned descriptor with an explicit size cap."""
+    try:
+        return read_regular_file(path.parent, path.name, max_bytes=max_bytes)
+    except (OSError, SafeFileError) as exc:
+        raise RegistryHistoryError(error_code) from exc
+
+
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _ACTIONS = {"key_added", "key_retired", "key_revoked", "key_rotated"}
 
@@ -549,7 +562,10 @@ def verify_rfc3161_timestamp(
 
             pem_blocks = re.findall(
                 rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
-                token_certs_path.read_bytes(),
+                _read_bounded_file(
+                    token_certs_path, MAX_TSA_TRUST_FILE_BYTES,
+                    "rfc3161_certificate_chain_output_too_large_or_unsafe",
+                ),
                 flags=re.DOTALL,
             )
             if not pem_blocks:
@@ -557,7 +573,10 @@ def verify_rfc3161_timestamp(
             chain_path = work / "untrusted-chain.pem"
             chain_bytes = b"\n".join(pem_blocks) + b"\n"
             if untrusted_chain_file is not None:
-                chain_bytes += untrusted_chain_file.read_bytes()
+                chain_bytes += _read_bounded_file(
+                    untrusted_chain_file, MAX_TSA_TRUST_FILE_BYTES,
+                    "timestamp_untrusted_chain_unavailable",
+                )
             chain_path.write_bytes(chain_bytes)
 
             # Treat CRL inputs as PEM bundles. Validate every non-root
@@ -565,11 +584,17 @@ def verify_rfc3161_timestamp(
             # -crl_check_all, which would also require a CRL for the trust anchor.
             certificate_blocks = re.findall(
                 rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
-                chain_path.read_bytes(), flags=re.DOTALL,
+                _read_bounded_file(
+                    chain_path, MAX_TSA_CHAIN_BYTES,
+                    "rfc3161_certificate_chain_output_too_large_or_unsafe",
+                ), flags=re.DOTALL,
             )
             root_blocks = re.findall(
                 rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
-                trusted_ca_file.read_bytes(), flags=re.DOTALL,
+                _read_bounded_file(
+                    trusted_ca_file, MAX_TSA_TRUST_FILE_BYTES,
+                    "timestamp_trust_bundle_unavailable",
+                ), flags=re.DOTALL,
             )
 
             def certificate_fingerprint(block: bytes, label: str) -> str:
@@ -592,7 +617,10 @@ def verify_rfc3161_timestamp(
             }
             signer_blocks = re.findall(
                 rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
-                signer_path.read_bytes(), flags=re.DOTALL,
+                _read_bounded_file(
+                    signer_path, MAX_TSA_TRUST_FILE_BYTES,
+                    "rfc3161_signer_certificate_output_too_large_or_unsafe",
+                ), flags=re.DOTALL,
             )
             if len(signer_blocks) != 1:
                 raise RegistryHistoryError("rfc3161_signer_certificate_invalid")
@@ -607,7 +635,10 @@ def verify_rfc3161_timestamp(
             def crl_bundle_dates(path: Path, label: str) -> list[tuple[datetime, datetime]]:
                 blocks = re.findall(
                     rb"-----BEGIN X509 CRL-----.*?-----END X509 CRL-----",
-                    path.read_bytes(), flags=re.DOTALL,
+                    _read_bounded_file(
+                        path, MAX_TSA_TRUST_FILE_BYTES,
+                        f"{label}_crl_too_large_or_unsafe",
+                    ), flags=re.DOTALL,
                 )
                 if not blocks:
                     raise RegistryHistoryError(f"{label}_crl_invalid")
