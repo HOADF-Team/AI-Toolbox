@@ -723,6 +723,8 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             "trusted_public_key": "/tmp/mock-public-key.pem",
             "trusted_key_id": "test-key",
             "evidence_root": "/tmp/mock-evidence",
+            "require_execution_context": True,
+            "run_id": "content-run-001",
         }
         with patch("handoff_runtime.verify_integrity_bundle", return_value={"status": "verified"}):
             report = execute_with_adapter(
@@ -761,15 +763,33 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             "require_execution_context": True,
             "run_id": "content-run-001",
         }
-        for policy in (
-            {**base_policy, "require_execution_context": False, "run_id": "run-001"},
-            {**base_policy, "require_execution_context": True},
-            {**base_policy, "require_execution_context": True, "run_id": ""},
-        ):
-            with self.subTest(policy=policy):
+        invalid_policies = (
+            {
+                "trusted_public_key": base_policy["trusted_public_key"],
+                "trusted_key_id": base_policy["trusted_key_id"],
+                "evidence_root": base_policy["evidence_root"],
+                "require_execution_context": False,
+                "run_id": "run-001",
+            },
+            {
+                "trusted_public_key": base_policy["trusted_public_key"],
+                "trusted_key_id": base_policy["trusted_key_id"],
+                "evidence_root": base_policy["evidence_root"],
+                "require_execution_context": True,
+            },
+            {
+                "trusted_public_key": base_policy["trusted_public_key"],
+                "trusted_key_id": base_policy["trusted_key_id"],
+                "evidence_root": base_policy["evidence_root"],
+                "require_execution_context": True,
+                "run_id": "",
+            },
+        )
+        for invalid_policy in invalid_policies:
+            with self.subTest(policy=invalid_policy):
                 report = execute_with_adapter(
                     self.contract, plan, adapter,
-                    integrity_policy=policy,
+                    integrity_policy=invalid_policy,
                     artifact_resolver=resolver,
                     root_input_content_binding=root.content_binding(),
                 )
