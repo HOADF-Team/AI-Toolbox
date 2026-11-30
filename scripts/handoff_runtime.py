@@ -410,6 +410,15 @@ def execute_with_adapter(
     content_binding_enabled = artifact_resolver is not None or root_input_content_binding is not None
     if content_binding_enabled and integrity_policy is None:
         stopped_reason = "content_binding_requires_integrity_policy"
+    elif content_binding_enabled and integrity_policy is not None:
+        # Content-bound execution must be signed for this exact run. Without
+        # this requirement, a valid bundle from another run could be replayed.
+        if (
+            integrity_policy.get("require_execution_context") is not True
+            or not isinstance(integrity_policy.get("run_id"), str)
+            or not integrity_policy["run_id"].strip()
+        ):
+            stopped_reason = "content_binding_requires_run_bound_integrity_policy"
     if stopped_reason is None and content_binding_enabled and (artifact_resolver is None or root_input_content_binding is None):
         stopped_reason = "content_binding_requires_resolver_and_root_binding"
     elif stopped_reason is None and content_binding_enabled:

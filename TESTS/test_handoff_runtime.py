@@ -679,6 +679,8 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             "trusted_public_key": "/tmp/mock-public-key.pem",
             "trusted_key_id": "test-key",
             "evidence_root": "/tmp/mock-evidence",
+            "require_execution_context": True,
+            "run_id": "content-run-001",
         }
         with patch("handoff_runtime.verify_integrity_bundle", return_value={"status": "verified"}):
             report = execute_with_adapter(
@@ -721,6 +723,8 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             "trusted_public_key": "/tmp/mock-public-key.pem",
             "trusted_key_id": "test-key",
             "evidence_root": "/tmp/mock-evidence",
+            "require_execution_context": True,
+            "run_id": "content-run-001",
         }
         with patch("handoff_runtime.verify_integrity_bundle", return_value={"status": "verified"}):
             report = execute_with_adapter(
@@ -739,10 +743,60 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
                 "trusted_public_key": "/tmp/mock-public-key.pem",
                 "trusted_key_id": "test-key",
                 "evidence_root": "/tmp/mock-evidence",
+                "require_execution_context": True,
+                "run_id": "content-run-001",
             },
             root_input_content_binding={"ref": "scenario:demo"},
         )
         self.assertEqual(report["stopped_reason"], "content_binding_requires_resolver_and_root_binding")
+
+    def test_content_bound_live_handoff_requires_run_bound_integrity_policy(self) -> None:
+        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:", "root"))
+        plan = self.plan()
+        root_ref = plan[0]["envelope"]["input_ref"]
+        root = resolver.put(root_ref, b"root", media_type="text/plain", storage_version="root-v1")
+        adapter, _ = self.adapter_for()
+        base_policy = {
+            "trusted_public_key": "/tmp/mock-public-key.pem",
+            "trusted_key_id": "test-key",
+            "evidence_root": "/tmp/mock-evidence",
+            "require_execution_context": True,
+            "run_id": "content-run-001",
+        }
+        invalid_policies = (
+            {
+                "trusted_public_key": base_policy["trusted_public_key"],
+                "trusted_key_id": base_policy["trusted_key_id"],
+                "evidence_root": base_policy["evidence_root"],
+                "require_execution_context": False,
+                "run_id": "run-001",
+            },
+            {
+                "trusted_public_key": base_policy["trusted_public_key"],
+                "trusted_key_id": base_policy["trusted_key_id"],
+                "evidence_root": base_policy["evidence_root"],
+                "require_execution_context": True,
+            },
+            {
+                "trusted_public_key": base_policy["trusted_public_key"],
+                "trusted_key_id": base_policy["trusted_key_id"],
+                "evidence_root": base_policy["evidence_root"],
+                "require_execution_context": True,
+                "run_id": "",
+            },
+        )
+        for invalid_policy in invalid_policies:
+            with self.subTest(policy=invalid_policy):
+                report = execute_with_adapter(
+                    self.contract, plan, adapter,
+                    integrity_policy=invalid_policy,
+                    artifact_resolver=resolver,
+                    root_input_content_binding=root.content_binding(),
+                )
+                self.assertEqual(
+                    report["stopped_reason"],
+                    "content_binding_requires_run_bound_integrity_policy",
+                )
 
     def test_content_bound_live_handoff_requires_integrity_policy(self) -> None:
         resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:", "root"))
