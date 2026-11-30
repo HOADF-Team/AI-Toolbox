@@ -370,6 +370,20 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                     },
                 )
 
+    def test_verifier_rejects_excessive_aggregate_json_bytes_before_parsing(self) -> None:
+        import runtime_archive_verification
+
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            with patch(
+                "runtime_archive_verification.MAX_ARCHIVE_JSON_BYTES", 0
+            ):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveVerificationError,
+                    "archive_json_size_limit_exceeded",
+                ):
+                    self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
     def test_verifier_rejects_excessive_stage_count_before_stage_processing(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
