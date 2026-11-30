@@ -70,6 +70,19 @@ class RuntimeRunArchiveTests(unittest.TestCase):
                 self.create()
         self.assertFalse(self.destination.exists())
 
+    def test_create_rejects_excessive_stage_metadata_count(self) -> None:
+        metadata = dict(self.metadata)
+        metadata["stage_ids"] = ["stage-a", "stage-b", "stage-c"]
+        metadata["skill_ids"] = ["skill-a", "skill-b", "skill-c"]
+        with patch("runtime_run_archive.MAX_ARCHIVE_FILES", 2):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_stage_count_limit_exceeded"
+            ):
+                create_runtime_archive(
+                    self.source, self.destination, metadata, self.files
+                )
+        self.assertFalse(self.destination.exists())
+
     def test_create_enforces_archive_file_count_limit(self) -> None:
         import runtime_run_archive
 
