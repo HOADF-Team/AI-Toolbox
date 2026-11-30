@@ -457,6 +457,24 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
         bundle = result.get("integrity_bundle")
         if not isinstance(envelope, dict) or not isinstance(bundle, dict):
             raise RuntimeArchiveVerificationError(f"stage_signature_material_missing:{stage_id}")
+        provenance_inputs = envelope.get("inputs")
+        if (
+            not isinstance(provenance_inputs, list)
+            or len(provenance_inputs) != 1
+            or not isinstance(provenance_inputs[0], dict)
+            or provenance_inputs[0].get("ref") != result.get("input_ref")
+        ):
+            raise RuntimeArchiveVerificationError(f"stage_provenance_input_ref_mismatch:{stage_id}")
+        provenance_evidence = envelope.get("evidence")
+        if isinstance(provenance_evidence, list) and len(provenance_evidence) > MAX_ARCHIVE_FILES:
+            raise RuntimeArchiveVerificationError(f"stage_provenance_evidence_count_limit_exceeded:{stage_id}")
+        verification_metadata = envelope.get("verification")
+        limitations = (
+            verification_metadata.get("limitations")
+            if isinstance(verification_metadata, dict) else None
+        )
+        if isinstance(limitations, list) and len(limitations) > MAX_ARCHIVE_FILES:
+            raise RuntimeArchiveVerificationError(f"stage_provenance_limitation_count_limit_exceeded:{stage_id}")
         provenance_report = validate_provenance_envelope(envelope)
         if provenance_report.get("status") != "passed":
             raise RuntimeArchiveVerificationError(f"stage_provenance_invalid:{stage_id}")

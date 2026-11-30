@@ -360,6 +360,42 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                 ):
                     self.verify_with_fixtures(archive, anchor_key, tsa_ca)
 
+    def test_verifier_rejects_excessive_provenance_evidence_refs_early(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            stage_path = archive / "workflow/stages/alpha.json"
+            stage = json.loads(stage_path.read_text(encoding="utf-8"))
+            stage["artifact_provenance"]["evidence"] = [
+                f"evidence.ref.{index}" for index in range(11)
+            ]
+            self.rewrite_archive_json(
+                archive, "workflow/stages/alpha.json", json.dumps(stage)
+            )
+            with patch("runtime_archive_verification.MAX_ARCHIVE_FILES", 10):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveVerificationError,
+                    "stage_provenance_evidence_count_limit_exceeded:alpha",
+                ):
+                    self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
+    def test_verifier_rejects_excessive_provenance_limitations_early(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            stage_path = archive / "workflow/stages/alpha.json"
+            stage = json.loads(stage_path.read_text(encoding="utf-8"))
+            stage["artifact_provenance"]["verification"] = {
+                "limitations": [f"limitation-{index}" for index in range(11)]
+            }
+            self.rewrite_archive_json(
+                archive, "workflow/stages/alpha.json", json.dumps(stage)
+            )
+            with patch("runtime_archive_verification.MAX_ARCHIVE_FILES", 10):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveVerificationError,
+                    "stage_provenance_limitation_count_limit_exceeded:alpha",
+                ):
+                    self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
     def test_complete_archive_is_verified_with_external_trust_roots(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
