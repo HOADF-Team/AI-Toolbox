@@ -88,16 +88,17 @@ def probe_node_package(name: str) -> dict[str, str | bool | None]:
         "catch (_) { process.exitCode = 1; }"
     )
     try:
-        result = subprocess.run(
+        result = run_bounded_process(
             [node, "-e", source, name],
             capture_output=True,
             text=True,
             timeout=4,
             check=False,
+            max_output_bytes=16 * 1024,
         )
         resolved = result.stdout.strip() if result.returncode == 0 else None
         return {"available": resolved is not None, "resolved_path": resolved}
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, ProcessOutputLimitError):
         return {"available": False, "resolved_path": None}
 
 

@@ -6,12 +6,16 @@ import json
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = ROOT / "scripts" / "inventory.py"
+sys.path.insert(0, str(ROOT / "scripts"))
+import inventory  # noqa: E402
+from bounded_process import ProcessOutputLimitError  # noqa: E402
 
 
 class InventorySmokeTests(unittest.TestCase):
@@ -33,6 +37,30 @@ class InventorySmokeTests(unittest.TestCase):
             cls.report: dict[str, Any] = json.loads(result.stdout)
         except json.JSONDecodeError as exc:
             raise AssertionError("inventory.py did not emit valid JSON") from exc
+
+    def test_node_package_probe_uses_bounded_process_output(self) -> None:
+        completed = subprocess.CompletedProcess(
+            ["node", "-e", "source", "package"], 0, "/resolved/package.js", ""
+        )
+        with (
+            patch("inventory.shutil.which", return_value="/usr/bin/node"),
+            patch("inventory.run_bounded_process", return_value=completed) as run,
+        ):
+            result = inventory.probe_node_package("package")
+        self.assertEqual(result, {"available": True, "resolved_path": "/resolved/package.js"})
+        self.assertEqual(run.call_args.kwargs["max_output_bytes"], 16 * 1024)
+        self.assertEqual(run.call_args.kwargs["timeout"], 4)
+
+    def test_node_package_probe_fails_closed_on_output_limit(self) -> None:
+        with (
+            patch("inventory.shutil.which", return_value="/usr/bin/node"),
+            patch(
+                "inventory.run_bounded_process",
+                side_effect=ProcessOutputLimitError("process_output_limit_exceeded"),
+            ),
+        ):
+            result = inventory.probe_node_package("package")
+        self.assertEqual(result, {"available": False, "resolved_path": None})
 
     def test_report_has_environment_scope_and_timestamp(self) -> None:
         report = self.report
