@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from skill_selection import validate_skill_selection  # noqa: E402
 from strict_json import loads_strict  # noqa: E402
-from safe_archive_io import read_regular_file  # noqa: E402
+from safe_archive_io import read_regular_file, write_regular_file  # noqa: E402
 
 
 def load_object(path: Path) -> dict[str, Any]:
@@ -36,8 +36,7 @@ def main() -> int:
     report = validate_skill_selection(selection, contract, skill_map)
     rendered = json.dumps(report, ensure_ascii=False, indent=2 if args.pretty else None) + "\n"
     if args.output:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(rendered, encoding="utf-8")
+        write_regular_file(args.output.parent, args.output.name, rendered.encode("utf-8"))
     else:
         sys.stdout.write(rendered)
     return 0 if report["status"] == "passed" else 1
