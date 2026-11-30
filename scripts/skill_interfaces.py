@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from safe_archive_io import read_regular_file
 from strict_json import StrictJSONError, loads_strict
 
 _TOKEN = re.compile(r"^[a-z][a-z0-9_]*(?:[.-][a-z0-9_]+)*$")
@@ -135,7 +136,7 @@ def validate_workflow_compatibility(
 
 def load_skill_interfaces(path: Path, skill_map: dict[str, Any]) -> dict[str, Any]:
     try:
-        catalog = loads_strict(path.read_text(encoding="utf-8"))
+        catalog = loads_strict(read_regular_file(path.parent, path.name, max_bytes=16 * 1024 * 1024).decode("utf-8"))
     except (OSError, UnicodeDecodeError, StrictJSONError) as exc:
         raise SkillInterfaceError(f"cannot load Skill interface catalog: {type(exc).__name__}") from exc
     report = validate_skill_interfaces(catalog, skill_map)
