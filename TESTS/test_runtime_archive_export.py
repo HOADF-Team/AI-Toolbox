@@ -4,6 +4,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -157,6 +158,25 @@ class RuntimeArchiveExportTests(unittest.TestCase):
             source, files, metadata = self.make_content_bound_source(root, wrong_bytes=True)
             with self.assertRaisesRegex(RuntimeArchiveExportError, "export_content_artifact_(size|digest)_mismatch"):
                 create_cryptographic_runtime_archive(source, root / "archive", metadata, files)
+
+    def test_export_rejects_source_swap_between_precheck_and_packaging(self) -> None:
+        import runtime_archive_export
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_content_bound_source(root)
+            stage = json.loads((source / "workflow/stages/alpha.json").read_text(encoding="utf-8"))
+            output_digest = stage["artifact_provenance"]["payload"]["output_sha256"]
+            original_packager = runtime_archive_export.create_runtime_archive
+
+            def swap_then_package(source_root, destination, archive_metadata, file_map):
+                (source / f"workflow/artifacts/{output_digest}").write_bytes(b"raced substitution")
+                return original_packager(source_root, destination, archive_metadata, file_map)
+
+            with patch("runtime_archive_export.create_runtime_archive", side_effect=swap_then_package):
+                with self.assertRaisesRegex(RuntimeArchiveExportError, "export_packaged_content_artifact_mismatch"):
+                    create_cryptographic_runtime_archive(source, root / "archive", metadata, files)
+            self.assertFalse((root / "archive").exists())
 
     def test_missing_stage_timestamp_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
