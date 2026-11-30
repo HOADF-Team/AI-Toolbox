@@ -15,7 +15,14 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 from strict_json import StrictJSONError, loads_strict
-from safe_archive_io import DEFAULT_MAX_FILE_BYTES, SafeFileError, read_regular_file
+from safe_archive_io import (
+    DEFAULT_MAX_FILE_BYTES,
+    MAX_PATH_COMPONENT_BYTES,
+    MAX_PATH_COMPONENTS,
+    MAX_RELATIVE_PATH_BYTES,
+    SafeFileError,
+    read_regular_file,
+)
 
 ARCHIVE_FORMAT = "hoadf.runtime-run-archive"
 ARCHIVE_VERSION = "1.0"
@@ -51,9 +58,15 @@ def _json_bytes(value: Any) -> bytes:
 def _safe_relative_path(value: str) -> PurePosixPath:
     if not isinstance(value, str) or not value or "\\" in value:
         raise RuntimeArchiveError("unsafe_archive_path")
+    if len(value) > MAX_RELATIVE_PATH_BYTES or len(value.encode("utf-8")) > MAX_RELATIVE_PATH_BYTES:
+        raise RuntimeArchiveError("archive_path_too_long")
     path = PurePosixPath(value)
     if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
         raise RuntimeArchiveError("unsafe_archive_path")
+    if len(path.parts) > MAX_PATH_COMPONENTS:
+        raise RuntimeArchiveError("archive_path_too_deep")
+    if any(len(part.encode("utf-8")) > MAX_PATH_COMPONENT_BYTES for part in path.parts):
+        raise RuntimeArchiveError("archive_path_component_too_long")
     if path.as_posix() != value or ":" in path.parts[0]:
         raise RuntimeArchiveError("non_normalized_archive_path")
     return path
