@@ -20,7 +20,7 @@ from handoff_runtime import stage_result_sha256
 from artifact_provenance import validate_provenance_envelope
 from runtime_run_archive import MAX_ARCHIVE_FILES, verify_runtime_archive
 from safe_archive_io import SafeFileError, read_regular_file
-from trust_registry_history import verify_history_anchor
+from trust_registry_history import verify_history_anchor, verify_registry_history
 from strict_json import StrictJSONError, loads_strict
 from artifact_content_binding import (
     ArtifactContentBindingError,
@@ -448,6 +448,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             snapshots[digest] = snapshot
             add_expected_archive_path(snapshot_path)
 
+    verified_history_report = verify_registry_history(history, checkpoint, snapshots)
     stage_results: list[dict[str, Any]] = []
     stage_reports: list[dict[str, Any]] = []
     seen_artifact_ids: set[str] = set()
@@ -623,6 +624,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             historical_tsa_crl_file=historical_crl if use_tsa_crls else None,
             current_tsa_crl_file=current_crl if use_tsa_crls else None,
             require_tsa_revocation=require_tsa_revocation,
+            _verified_history_report=verified_history_report,
         )
         if report.get("status") != "archived_verified":
             raise RuntimeArchiveVerificationError(f"stage_archival_verification_failed:{stage_id}")
