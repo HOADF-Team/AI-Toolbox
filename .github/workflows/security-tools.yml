@@ -1,27 +1,12 @@
 name: Security tools smoke tests
 
 on:
+  # These scanners inspect the repository as a whole. Run them for every PR
+  # and every main-branch push so path filters cannot leave changed files
+  # outside the secret, vulnerability, and misconfiguration scan.
   pull_request:
-    paths:
-      - "CATALOG/tools.json"
-      - "TOOLS/security/**"
-      - "scripts/inventory.py"
-      - "scripts/match_inventory.py"
-      - "TESTS/test_inventory.py"
-      - ".github/workflows/security-tools.yml"
-      - ".github/workflows/sbom-attestation.yml"
-      - "requirements-dev.txt"
   push:
     branches: [main]
-    paths:
-      - "CATALOG/tools.json"
-      - "TOOLS/security/**"
-      - "scripts/inventory.py"
-      - "scripts/match_inventory.py"
-      - "TESTS/test_inventory.py"
-      - ".github/workflows/security-tools.yml"
-      - ".github/workflows/sbom-attestation.yml"
-      - "requirements-dev.txt"
   workflow_dispatch:
 
 permissions:
