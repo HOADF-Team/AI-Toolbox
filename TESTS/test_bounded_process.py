@@ -132,7 +132,10 @@ class BoundedProcessTests(unittest.TestCase):
             )
 
     def test_rejects_invalid_timeouts_before_spawning(self) -> None:
-        for timeout in (0, -1, float("nan"), float("inf"), True, "1", float("-inf")):
+        for timeout in (
+            0, -1, float("nan"), float("inf"), True, "1", float("-inf"),
+            10**10_000,
+        ):
             with self.subTest(timeout=timeout):
                 with self.assertRaisesRegex(ValueError, "invalid_process_timeout"):
                     run_bounded_process(
