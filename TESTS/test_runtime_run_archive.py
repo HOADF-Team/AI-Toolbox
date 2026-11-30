@@ -64,18 +64,21 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         outside = self.root / "outside"
         outside.mkdir()
         (outside / "outside.txt").write_text("outside", encoding="utf-8")
-        original_open = os.open
+        original_open = runtime_run_archive._open_archive_directory
         swapped = False
 
-        def swap_before_open(path, flags, *args, **kwargs):
+        def swap_before_open(path, flags, *, dir_fd=None):
             nonlocal swapped
-            if path == "nested" and kwargs.get("dir_fd") is not None and not swapped:
+            if path == "nested" and dir_fd is not None and not swapped:
                 nested.rename(scan_root / "nested-original")
                 nested.symlink_to(outside, target_is_directory=True)
                 swapped = True
-            return original_open(path, flags, *args, **kwargs)
+            return original_open(path, flags, dir_fd=dir_fd)
 
-        with patch("runtime_run_archive.os.open", side_effect=swap_before_open):
+        with patch(
+            "runtime_run_archive._open_archive_directory",
+            side_effect=swap_before_open,
+        ):
             with self.assertRaisesRegex(
                 RuntimeArchiveError, "archive_tree_unavailable"
             ):
