@@ -27,14 +27,49 @@ class RegistryHistoryError(ValueError):
     """Raised when a registry lifecycle history fails validation."""
 
 
-@dataclass(frozen=True)
+_TSA_TRUST_SNAPSHOT_TOKEN = object()
+
+
+@dataclass(frozen=True, init=False)
 class RFC3161TrustSnapshot:
     """Private, already pinned host TSA trust files shared by one archive audit."""
 
     trusted_ca_file: Path
-    untrusted_chain_file: Path | None = None
-    historical_tsa_crl_file: Path | None = None
-    current_tsa_crl_file: Path | None = None
+    untrusted_chain_file: Path | None
+    historical_tsa_crl_file: Path | None
+    current_tsa_crl_file: Path | None
+
+    def __init__(
+        self,
+        trusted_ca_file: Path,
+        untrusted_chain_file: Path | None = None,
+        historical_tsa_crl_file: Path | None = None,
+        current_tsa_crl_file: Path | None = None,
+        *,
+        _token: object,
+    ) -> None:
+        if _token is not _TSA_TRUST_SNAPSHOT_TOKEN:
+            raise RegistryHistoryError("timestamp_trust_snapshot_must_be_host_pinned")
+        object.__setattr__(self, "trusted_ca_file", trusted_ca_file)
+        object.__setattr__(self, "untrusted_chain_file", untrusted_chain_file)
+        object.__setattr__(self, "historical_tsa_crl_file", historical_tsa_crl_file)
+        object.__setattr__(self, "current_tsa_crl_file", current_tsa_crl_file)
+
+
+def _make_rfc3161_trust_snapshot_from_pinned_paths(
+    trusted_ca_file: Path,
+    untrusted_chain_file: Path | None = None,
+    historical_tsa_crl_file: Path | None = None,
+    current_tsa_crl_file: Path | None = None,
+) -> RFC3161TrustSnapshot:
+    """Wrap paths already pinned by the archive verifier's private snapshot step."""
+    return RFC3161TrustSnapshot(
+        trusted_ca_file,
+        untrusted_chain_file,
+        historical_tsa_crl_file,
+        current_tsa_crl_file,
+        _token=_TSA_TRUST_SNAPSHOT_TOKEN,
+    )
 
 
 def _validate_event(event: Any) -> dict[str, Any]:
