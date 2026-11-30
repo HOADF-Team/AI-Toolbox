@@ -19,7 +19,13 @@ from handoff_contract import validate_handoff_chain
 from handoff_runtime import stage_result_sha256
 from artifact_provenance import validate_provenance_envelope
 from runtime_run_archive import MAX_ARCHIVE_FILES, verify_runtime_archive
-from safe_archive_io import SafeFileError, read_regular_file
+from safe_archive_io import (
+    MAX_PATH_COMPONENT_BYTES,
+    MAX_PATH_COMPONENTS,
+    MAX_RELATIVE_PATH_BYTES,
+    SafeFileError,
+    read_regular_file,
+)
 from trust_registry_history import verify_history_anchor
 from strict_json import StrictJSONError, loads_strict
 from artifact_content_binding import (
@@ -399,9 +405,16 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
         if not isinstance(entry, dict) or not isinstance(entry.get("public_key_file"), str):
             raise RuntimeArchiveVerificationError("trust_registry_key_reference_invalid")
         key_path = entry["public_key_file"]
+        if (
+            not key_path or len(key_path) > MAX_RELATIVE_PATH_BYTES
+            or len(key_path.encode("utf-8")) > MAX_RELATIVE_PATH_BYTES
+        ):
+            raise RuntimeArchiveVerificationError("trust_registry_key_reference_invalid")
         key_parts = Path(key_path)
         if (
-            not key_path or chr(92) in key_path or key_parts.is_absolute()
+            chr(92) in key_path or key_parts.is_absolute()
+            or len(key_parts.parts) > MAX_PATH_COMPONENTS
+            or any(len(part.encode("utf-8")) > MAX_PATH_COMPONENT_BYTES for part in key_parts.parts)
             or not key_parts.parts or key_parts.as_posix() != key_path
             or ":" in key_parts.parts[0]
             or any(part in {"", ".", ".."} for part in key_parts.parts)
@@ -584,9 +597,17 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
         seen_evidence_paths: set[str] = set()
         for evidence_entry in evidence_entries:
             evidence_name = evidence_entry.get("path") if isinstance(evidence_entry, dict) else None
-            if not isinstance(evidence_name, str) or not evidence_name or chr(92) in evidence_name:
+            if (
+                not isinstance(evidence_name, str) or not evidence_name or chr(92) in evidence_name
+                or len(evidence_name) > MAX_RELATIVE_PATH_BYTES
+                or len(evidence_name.encode("utf-8")) > MAX_RELATIVE_PATH_BYTES
+            ):
                 raise RuntimeArchiveVerificationError(f"stage_evidence_reference_invalid:{stage_id}")
             evidence_parts = Path(evidence_name).parts
+            if len(evidence_parts) > MAX_PATH_COMPONENTS or any(
+                len(part.encode("utf-8")) > MAX_PATH_COMPONENT_BYTES for part in evidence_parts
+            ):
+                raise RuntimeArchiveVerificationError(f"stage_evidence_reference_invalid:{stage_id}")
             evidence_path = Path(evidence_name)
             if (
                 evidence_path.is_absolute() or not evidence_path.parts
