@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from skill_selection_benchmark import load_json, score_benchmark, validate_benchmark  # noqa: E402
+from safe_archive_io import write_regular_file  # noqa: E402
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 DECISIONS = {"select", "abstain", "clarify"}
@@ -286,10 +287,10 @@ def main() -> int:
                 load_json(args.responses),
                 skill_map,
             )
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
+        write_regular_file(
+            args.output.parent,
+            args.output.name,
+            (json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
         )
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         parser.error(str(exc))
