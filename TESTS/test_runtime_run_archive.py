@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from safe_archive_io import SafeFileError, read_regular_file  # noqa: E402
 from runtime_run_archive import (  # noqa: E402
     RuntimeArchiveError,
     create_runtime_archive,
@@ -193,6 +194,36 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
         with self.assertRaisesRegex(RuntimeArchiveError, "archive_metadata_invalid_json"):
             verify_runtime_archive(self.destination)
+
+
+    def test_descriptor_reader_rejects_symlinked_final_component(self) -> None:
+        outside = self.root / "outside.txt"
+        outside.write_text("outside", encoding="utf-8")
+        link = self.source / "linked.txt"
+        try:
+            link.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable on this platform")
+        with self.assertRaises(SafeFileError):
+            read_regular_file(self.source, "linked.txt")
+
+    def test_descriptor_reader_rejects_symlinked_parent_component(self) -> None:
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "secret.txt").write_text("outside", encoding="utf-8")
+        link = self.source / "linked-dir"
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable on this platform")
+        with self.assertRaises(SafeFileError):
+            read_regular_file(self.source, "linked-dir/secret.txt")
+
+    def test_descriptor_reader_reads_regular_file_bytes(self) -> None:
+        self.assertEqual(
+            read_regular_file(self.source, "report.json"),
+            b'{"status":"synthetic"}\\n',
+        )
 
 
 if __name__ == "__main__":
