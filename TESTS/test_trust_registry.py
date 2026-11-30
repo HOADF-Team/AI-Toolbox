@@ -70,6 +70,7 @@ class TrustRegistryTests(unittest.TestCase):
         result = self.resolve()
         self.assertEqual(result["status"], "active")
         self.assertEqual(result["public_key_sha256"], self.entry["public_key_sha256"])
+        self.assertEqual(result["trusted_public_key_bytes"], self.public_key.read_bytes())
 
     def test_revoked_key_is_rejected(self) -> None:
         entry = {**self.entry, "status": "revoked"}
