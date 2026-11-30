@@ -13,6 +13,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import artifact_integrity  # noqa: E402
 from artifact_integrity import (  # noqa: E402
     IntegrityVerificationError,
     canonical_json_bytes,
@@ -110,7 +111,7 @@ class ArtifactIntegrityTests(unittest.TestCase):
             ["openssl", "pkey", "-in", str(self.root / "other-private.pem"), "-pubout", "-out", str(replacement)],
             check=True, capture_output=True, timeout=15,
         )
-        original_run = __import__("artifact_integrity").run_bounded_process
+        original_run = artifact_integrity.run_bounded_process
         replaced = False
 
         def replace_before_openssl(*args, **kwargs):
