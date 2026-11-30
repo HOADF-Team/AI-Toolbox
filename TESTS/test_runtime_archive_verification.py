@@ -509,5 +509,44 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                 self.verify_with_fixtures(archive, anchor_key, tsa_ca)
 
 
+    def test_external_trust_inputs_are_snapshotted_before_verification(self) -> None:
+        import runtime_archive_verification as verification_module
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sources = {
+                "history_anchor_public_key": root / "anchor.pem",
+                "timestamp_ca_file": root / "tsa-ca.pem",
+                "timestamp_untrusted_chain_file": root / "tsa-chain.pem",
+                "historical_tsa_crl_file": root / "historical.crl",
+                "current_tsa_crl_file": root / "current.crl",
+            }
+            original = {}
+            for field, path in sources.items():
+                original[field] = f"original:{field}".encode("ascii")
+                path.write_bytes(original[field])
+
+            def verify_after_replacement(
+                archive_root: Path, trust_policy: dict[str, object], now: object = None
+            ) -> dict[str, str]:
+                for path in sources.values():
+                    path.write_bytes(b"attacker replacement")
+                for field, expected in original.items():
+                    snapshot_path = trust_policy[field]
+                    self.assertIsInstance(snapshot_path, Path)
+                    self.assertEqual(snapshot_path.read_bytes(), expected)
+                return {"status": "snapshots_pinned"}
+
+            with patch.object(
+                verification_module,
+                "_verify_runtime_archive_cryptographically_with_snapshots",
+                side_effect=verify_after_replacement,
+            ):
+                report = verify_runtime_archive_cryptographically(
+                    root,
+                    {field: path for field, path in sources.items()},
+                )
+            self.assertEqual(report["status"], "snapshots_pinned")
+
 if __name__ == "__main__":
     unittest.main()
