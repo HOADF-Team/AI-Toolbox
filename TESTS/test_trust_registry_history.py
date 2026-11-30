@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import trust_registry_history
+import trust_registry_history  # noqa: E402
 from trust_registry_history import (  # noqa: E402
     GENESIS_HASH,
     _read_bounded_file,
