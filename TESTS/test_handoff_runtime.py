@@ -740,11 +740,13 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         self.assertEqual(report["stopped_reason"], "content_binding_requires_resolver_and_root_binding")
 
     def test_content_bound_live_handoff_requires_integrity_policy(self) -> None:
-        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:"))
-        root = resolver.put("scenario:demo", b"root", media_type="text/plain", storage_version="root-v1")
+        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:", "root"))
+        plan = self.plan()
+        root_ref = plan[0]["envelope"]["input_ref"]
+        root = resolver.put(root_ref, b"root", media_type="text/plain", storage_version="root-v1")
         adapter, _ = self.adapter_for()
         report = execute_with_adapter(
-            self.contract, self.plan(), adapter,
+            self.contract, plan, adapter,
             artifact_resolver=resolver,
             root_input_content_binding=root.content_binding(),
         )
