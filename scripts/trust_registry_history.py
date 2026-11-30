@@ -10,13 +10,13 @@ import re
 from email.utils import parsedate_to_datetime
 import subprocess
 import tempfile
-import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import Any
 
 from artifact_integrity import canonical_json_bytes, sha256_bytes
+from bounded_process import ProcessOutputLimitError, run_bounded_process
 from safe_archive_io import SafeFileError, read_regular_file
 
 GENESIS_HASH = "0" * 64
@@ -62,69 +62,18 @@ def _run_bounded_process(
     text: bool = True,
     timeout: float = 20,
 ) -> subprocess.CompletedProcess:
-    """Run a child process while bounding captured stdout and stderr independently."""
-    if not capture_output:
-        raise RegistryHistoryError("bounded_process_capture_required")
-    process = subprocess.Popen(
-        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-    )
-    assert process.stdout is not None and process.stderr is not None
-    output = {"stdout": bytearray(), "stderr": bytearray()}
-    exceeded = threading.Event()
-
-    def drain(stream: BinaryIO, name: str) -> None:
-        while True:
-            chunk = stream.read(8192)
-            if not chunk:
-                return
-            buffer = output[name]
-            if len(buffer) + len(chunk) > MAX_OPENSSL_OUTPUT_BYTES:
-                exceeded.set()
-                try:
-                    process.kill()
-                except OSError:
-                    pass
-                return
-            buffer.extend(chunk)
-
-    readers = [
-        threading.Thread(
-            target=drain, args=(process.stdout, "stdout"), daemon=True
-        ),
-        threading.Thread(
-            target=drain, args=(process.stderr, "stderr"), daemon=True
-        ),
-    ]
-    for reader in readers:
-        reader.start()
+    """Run OpenSSL with bounded output and guaranteed pipe cleanup."""
     try:
-        returncode = process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired as exc:
-        process.kill()
-        process.wait()
-        for reader in readers:
-            reader.join()
-        raise subprocess.TimeoutExpired(
-            command, timeout, output=bytes(output["stdout"]),
-            stderr=bytes(output["stderr"]),
-        ) from exc
-    for reader in readers:
-        reader.join()
-    if exceeded.is_set():
-        raise RegistryHistoryError("openssl_output_limit_exceeded")
-    raw_stdout = bytes(output["stdout"])
-    raw_stderr = bytes(output["stderr"])
-    stdout: str | bytes = raw_stdout
-    stderr: str | bytes = raw_stderr
-    if text:
-        stdout = raw_stdout.decode("utf-8", errors="replace")
-        stderr = raw_stderr.decode("utf-8", errors="replace")
-    completed = subprocess.CompletedProcess(command, returncode, stdout, stderr)
-    if check and returncode != 0:
-        raise subprocess.CalledProcessError(
-            returncode, command, output=stdout, stderr=stderr
+        return run_bounded_process(
+            command,
+            check=check,
+            capture_output=capture_output,
+            text=text,
+            timeout=timeout,
+            max_output_bytes=MAX_OPENSSL_OUTPUT_BYTES,
         )
-    return completed
+    except ProcessOutputLimitError as exc:
+        raise RegistryHistoryError("openssl_output_limit_exceeded") from exc
 
 
 
