@@ -9,7 +9,6 @@ import base64
 import hashlib
 import os
 import re
-import stat
 import subprocess
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -48,37 +47,27 @@ def _confined_evidence_file(root: Path, relative: str) -> Path:
 
 def _read_signing_private_key(path: Path) -> bytes:
     """Read one bounded private-key file through a pinned no-follow descriptor."""
-    if not isinstance(path, Path) or not hasattr(os, "O_NOFOLLOW"):
+    if not isinstance(path, Path):
         raise IntegrityVerificationError("signing_private_key_unavailable_or_unsafe")
-    descriptor = -1
     try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-        details = os.fstat(descriptor)
-        if not stat.S_ISREG(details.st_mode):
-            raise IntegrityVerificationError("signing_private_key_unavailable_or_unsafe")
-        if os.name == "posix" and details.st_mode & 0o077:
-            raise IntegrityVerificationError("signing_private_key_permissions_too_open")
-        max_bytes = 1024 * 1024
-        if details.st_size > max_bytes:
-            raise IntegrityVerificationError("signing_private_key_too_large")
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            chunk = os.read(descriptor, min(1024 * 1024, max_bytes - total + 1))
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise IntegrityVerificationError("signing_private_key_too_large")
-            chunks.append(chunk)
-        return b"".join(chunks)
-    except IntegrityVerificationError:
-        raise
+        return read_regular_file(
+            path.parent,
+            path.name,
+            max_bytes=1024 * 1024,
+            require_private_permissions=True,
+        )
+    except SafeFileError as exc:
+        if str(exc) == "file_permissions_too_open":
+            raise IntegrityVerificationError(
+                "signing_private_key_permissions_too_open"
+            ) from exc
+        raise IntegrityVerificationError(
+            "signing_private_key_unavailable_or_unsafe"
+        ) from exc
     except OSError as exc:
-        raise IntegrityVerificationError("signing_private_key_unavailable_or_unsafe") from exc
-    finally:
-        if descriptor >= 0:
-            os.close(descriptor)
+        raise IntegrityVerificationError(
+            "signing_private_key_unavailable_or_unsafe"
+        ) from exc
 
 
 def _write_private_key_snapshot(path: Path, key_bytes: bytes) -> None:
