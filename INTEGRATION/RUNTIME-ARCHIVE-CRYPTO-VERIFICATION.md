@@ -60,8 +60,10 @@ report = verify_runtime_archive_cryptographically(
         "history_anchor_public_key": Path("/host-trust/registry-anchor.pub"),
         "history_anchor_key_id": "registry-anchor-2026",
         "timestamp_ca_file": Path("/host-trust/tsa-roots.pem"),
+        # Optional: require this exact run identity from the verifier host.
+        "expected_run_id": "run-2026-001",
         # Optional:
-        # "timestamp_untrusted_chain_file": Path("/host-trust/tsa-chain.pem",
+        # "timestamp_untrusted_chain_file": Path("/host-trust/tsa-chain.pem"),
         # "require_trusted_timestamps": True,
     },
 )
@@ -76,6 +78,25 @@ The verifier performs these checks in order:
 6. four-stage (or contract-declared) order, required fields, evidence, and input/output reference continuity.
 
 Missing anchors, invalid signatures, missing timestamps under strict policy, revoked keys, changed snapshots, tampering, or broken handoff references fail closed.
+
+## Verifier-side expected run identity
+
+A verifier host may set the optional `expected_run_id` trust-policy field (or the
+same field in the CLI trust configuration). When configured, the verifier compares
+it with `archive.json` before accepting the archive and rejects a mismatch with
+`archive_run_id_mismatch`. Blank or non-string values are invalid.
+
+This binds an audit request to the run the caller intended to inspect and prevents
+an older, otherwise valid archive from being substituted for that expected run.
+The field is optional for backward compatibility; deployments that need this
+protection must provision it from an independently trusted workflow/request
+context, not copy it from the archive being checked.
+
+This is not global one-time replay prevention. An offline verifier with no
+persistent acceptance ledger cannot know whether the same correctly identified
+archive was verified or accepted previously. Preventing duplicate acceptance
+requires caller-managed durable state (for example, recording accepted run IDs
+and refusing duplicates).
 
 ## Security limitations
 
