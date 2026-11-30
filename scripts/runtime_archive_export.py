@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from runtime_run_archive import (
+    MAX_ARCHIVE_DIRECTORIES,
     MAX_ARCHIVE_FILES,
     MAX_ARCHIVE_TOTAL_BYTES,
     create_runtime_archive,
@@ -110,12 +111,18 @@ def create_cryptographic_runtime_archive(
         raise RuntimeArchiveExportError("invalid_export_stage_metadata")
 
     normalized: dict[str, str] = {}
+    archive_directories: set[str] = set()
     for archive_name, source_name in files.items():
-        archive_path = _relative(archive_name).as_posix()
+        archive_relative = _relative(archive_name)
+        archive_path = archive_relative.as_posix()
         source_path = _relative(source_name).as_posix()
         if archive_path in normalized:
             raise RuntimeArchiveExportError("duplicate_export_path")
         normalized[archive_path] = source_path
+        for depth in range(1, len(archive_relative.parts)):
+            archive_directories.add("/".join(archive_relative.parts[:depth]))
+        if len(archive_directories) > MAX_ARCHIVE_DIRECTORIES:
+            raise RuntimeArchiveExportError("export_directory_count_limit_exceeded")
     if len(normalized) + 1 > MAX_ARCHIVE_FILES:
         raise RuntimeArchiveExportError("export_file_count_limit_exceeded")
 
