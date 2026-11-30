@@ -316,6 +316,10 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             )
         self.assertEqual(report["status"], "runtime_archive_cryptographically_verified")
         self.assertEqual(report["verification_scope"], "offline_audit_only")
+        self.assertEqual(
+            report["run_identity_verification"]["status"],
+            "archive_signed_context_only",
+        )
         self.assertEqual(anchor_verifier.call_args.args[2], anchor_key)
         self.assertEqual(stage_verifier.call_count, 1)
         self.assertTrue(report["limitations"])
