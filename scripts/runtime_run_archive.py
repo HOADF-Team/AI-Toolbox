@@ -58,7 +58,11 @@ def _json_bytes(value: Any) -> bytes:
 def _safe_relative_path(value: str) -> PurePosixPath:
     if not isinstance(value, str) or not value or "\\" in value:
         raise RuntimeArchiveError("unsafe_archive_path")
-    if len(value) > MAX_RELATIVE_PATH_BYTES or len(value.encode("utf-8")) > MAX_RELATIVE_PATH_BYTES:
+    if (
+        len(value) > MAX_RELATIVE_PATH_BYTES
+        or any(0xD800 <= ord(char) <= 0xDFFF for char in value)
+        or len(value.encode("utf-8")) > MAX_RELATIVE_PATH_BYTES
+    ):
         raise RuntimeArchiveError("archive_path_too_long")
     path = PurePosixPath(value)
     if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
