@@ -109,6 +109,8 @@ def create_cryptographic_runtime_archive(
         raise RuntimeArchiveExportError("version_2_policy_requires_tsa_revocation")
     stage_ids = metadata.get("stage_ids")
     skill_ids = metadata.get("skill_ids")
+    if isinstance(stage_ids, list) and len(stage_ids) > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveExportError("export_stage_count_limit_exceeded")
     if (
         not isinstance(stage_ids, list) or not stage_ids
         or any(not isinstance(item, str) or not _STAGE_ID.fullmatch(item) for item in stage_ids)
@@ -151,6 +153,8 @@ def create_cryptographic_runtime_archive(
     if not isinstance(contract, dict) or contract.get("workflow_id") != metadata.get("workflow_id"):
         raise RuntimeArchiveExportError("export_workflow_contract_mismatch")
     stages = contract.get("stages")
+    if isinstance(stages, list) and len(stages) > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveExportError("export_contract_stage_count_limit_exceeded")
     if not isinstance(stages, list) or [item.get("id") for item in stages if isinstance(item, dict)] != stage_ids:
         raise RuntimeArchiveExportError("export_contract_stage_sequence_mismatch")
     contract_skills = [
