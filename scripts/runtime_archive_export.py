@@ -293,6 +293,6 @@ def create_cryptographic_runtime_archive(
             len(packaged_bytes) != binding["size_bytes"]
             or hashlib.sha256(packaged_bytes).hexdigest() != binding["sha256"]
         ):
-            shutil.rmtree(archive_path, ignore_errors=True)
+            shutil.rmtree(destination_path, ignore_errors=True)
             raise RuntimeArchiveExportError("export_packaged_content_artifact_mismatch")
     return archive_report
