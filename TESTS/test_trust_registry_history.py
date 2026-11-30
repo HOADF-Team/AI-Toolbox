@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from trust_registry_history import (  # noqa: E402
     GENESIS_HASH,
     _read_bounded_file,
+    _run_bounded_process,
     _enforce_pem_block_limit,
     RegistryHistoryError,
     _make_rfc3161_trust_snapshot_from_pinned_paths,
@@ -46,6 +47,30 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 RegistryHistoryError, "test_output_too_large_or_unsafe"
             ):
                 _read_bounded_file(path, 8, "test_output_too_large_or_unsafe")
+
+    def test_bounded_process_accepts_output_within_limit(self) -> None:
+        result = _run_bounded_process(
+            [sys.executable, "-c", "print('ok')"], timeout=5
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "ok\\n")
+
+    def test_bounded_process_kills_child_on_output_limit(self) -> None:
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "openssl_output_limit_exceeded"
+        ):
+            with patch("trust_registry_history.MAX_OPENSSL_OUTPUT_BYTES", 1024):
+                _run_bounded_process(
+                    [sys.executable, "-c", "import sys; sys.stdout.write('x' * 8192)"],
+                    timeout=5,
+                )
+
+    def test_bounded_process_enforces_timeout(self) -> None:
+        with self.assertRaises(subprocess.TimeoutExpired):
+            _run_bounded_process(
+                [sys.executable, "-c", "import time; time.sleep(2)"],
+                timeout=0.05,
+            )
 
     def test_pem_bundle_rejects_excessive_certificate_count(self) -> None:
         blocks = [b"certificate"] * 3
