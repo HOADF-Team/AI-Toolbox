@@ -96,6 +96,36 @@ class RuntimeArchiveExportTests(unittest.TestCase):
         }
         return source, files, metadata
 
+    def test_export_preflight_enforces_file_count_limit(self) -> None:
+        import runtime_archive_export
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            with patch("runtime_archive_export.MAX_ARCHIVE_FILES", 2):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveExportError, "export_file_count_limit_exceeded"
+                ):
+                    create_cryptographic_runtime_archive(
+                        source, root / "archive", metadata, files
+                    )
+            self.assertFalse((root / "archive").exists())
+
+    def test_export_preflight_enforces_aggregate_size_limit(self) -> None:
+        import runtime_archive_export
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            with patch("runtime_archive_export.MAX_ARCHIVE_TOTAL_BYTES", 1):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveExportError, "export_total_size_limit_exceeded"
+                ):
+                    create_cryptographic_runtime_archive(
+                        source, root / "archive", metadata, files
+                    )
+            self.assertFalse((root / "archive").exists())
+
     def test_export_rejects_missing_or_blank_run_id_before_processing(self) -> None:
         for invalid_run_id in ("", "   ", None, 123):
             with self.subTest(run_id=invalid_run_id), tempfile.TemporaryDirectory() as temp:

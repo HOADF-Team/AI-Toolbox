@@ -12,7 +12,11 @@ import shutil
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from runtime_run_archive import create_runtime_archive
+from runtime_run_archive import (
+    MAX_ARCHIVE_FILES,
+    MAX_ARCHIVE_TOTAL_BYTES,
+    create_runtime_archive,
+)
 from safe_archive_io import SafeFileError, read_regular_file
 from strict_json import StrictJSONError, loads_strict
 from artifact_content_binding import (
@@ -81,6 +85,8 @@ def create_cryptographic_runtime_archive(
     """
     if not isinstance(metadata, dict) or not isinstance(files, dict):
         raise RuntimeArchiveExportError("metadata_and_file_map_required")
+    if len(files) + 1 > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveExportError("export_file_count_limit_exceeded")
     run_id = metadata.get("run_id")
     if not isinstance(run_id, str) or not run_id.strip():
         raise RuntimeArchiveExportError("export_run_id_required")
@@ -110,6 +116,8 @@ def create_cryptographic_runtime_archive(
         if archive_path in normalized:
             raise RuntimeArchiveExportError("duplicate_export_path")
         normalized[archive_path] = source_path
+    if len(normalized) + 1 > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveExportError("export_file_count_limit_exceeded")
 
     source_base = Path(source_root).resolve(strict=True)
     contract = _json_file(source_base, normalized, "workflow/contract.json")
@@ -253,22 +261,29 @@ def create_cryptographic_runtime_archive(
     if unexpected:
         raise RuntimeArchiveExportError("export_unexpected_files:" + ",".join(unexpected))
 
-    for binding in content_bindings:
-        archive_path = f"workflow/artifacts/{binding['sha256']}"
-        source_name = normalized[archive_path]
-        try:
-            artifact_bytes = _source_bytes(source_base, source_name)
-        except RuntimeArchiveExportError as exc:
-            raise RuntimeArchiveExportError("export_content_artifact_unreadable") from exc
-        if len(artifact_bytes) != binding["size_bytes"]:
-            raise RuntimeArchiveExportError("export_content_artifact_size_mismatch")
-        if hashlib.sha256(artifact_bytes).hexdigest() != binding["sha256"]:
-            raise RuntimeArchiveExportError("export_content_artifact_digest_mismatch")
-
+    bindings_by_archive_path = {
+        f"workflow/artifacts/{binding['sha256']}": binding
+        for binding in content_bindings
+    }
+    total_source_bytes = 0
     for archive_name, source_name in normalized.items():
         if "private" in archive_name.lower().split("/")[-1] or "private" in source_name.lower().split("/")[-1]:
             raise RuntimeArchiveExportError("private_key_filename_not_allowed")
-        data = _source_bytes(source_base, source_name)
+        try:
+            data = _source_bytes(source_base, source_name)
+        except RuntimeArchiveExportError as exc:
+            if archive_name in bindings_by_archive_path:
+                raise RuntimeArchiveExportError("export_content_artifact_unreadable") from exc
+            raise
+        total_source_bytes += len(data)
+        if total_source_bytes > MAX_ARCHIVE_TOTAL_BYTES:
+            raise RuntimeArchiveExportError("export_total_size_limit_exceeded")
+        binding = bindings_by_archive_path.get(archive_name)
+        if binding is not None:
+            if len(data) != binding["size_bytes"]:
+                raise RuntimeArchiveExportError("export_content_artifact_size_mismatch")
+            if hashlib.sha256(data).hexdigest() != binding["sha256"]:
+                raise RuntimeArchiveExportError("export_content_artifact_digest_mismatch")
         if any(marker in data for marker in _PRIVATE_KEY_MARKERS):
             raise RuntimeArchiveExportError("private_key_material_not_allowed")
 
