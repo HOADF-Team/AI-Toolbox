@@ -333,6 +333,21 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             self.assertEqual(target.read_text(encoding="utf-8"), "keep this content")
             self.assertTrue(output.is_symlink())
 
+    def test_report_does_not_create_parent_through_symlink_ancestor(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            outside = root / "outside"
+            outside.mkdir()
+            alias = root / "alias"
+            alias.symlink_to(outside, target_is_directory=True)
+            output = alias / "new-parent" / "report.json"
+
+            with self.assertRaisesRegex(
+                RuntimeArchiveCLIError, "report_destination_unavailable_or_unsafe"
+            ):
+                _write_report({"status": "verified"}, output)
+
+            self.assertFalse((outside / "new-parent").exists())
     def test_cli_returns_nonzero_for_invalid_trust_configuration(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

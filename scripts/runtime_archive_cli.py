@@ -242,7 +242,8 @@ def _write_report(report: dict[str, Any], output: Path | None) -> None:
     if output is None:
         sys.stdout.write(rendered)
         return
-    output.parent.mkdir(parents=True, exist_ok=True)
+    # Parent directories must already exist; creating them through a path that
+    # contains symlinked ancestors could mutate an unintended location.
     try:
         write_regular_file(
             output.parent,
