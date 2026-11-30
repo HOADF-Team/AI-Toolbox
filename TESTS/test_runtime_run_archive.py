@@ -89,6 +89,23 @@ class RuntimeRunArchiveTests(unittest.TestCase):
                 self.create()
         self.assertFalse(self.destination.exists())
 
+    def test_verify_rejects_manifest_entry_count_over_limit(self) -> None:
+        import runtime_run_archive
+
+        create_runtime_archive(
+            self.source, self.destination, self.metadata,
+            {"report/runtime-report.json": "report.json"},
+        )
+        manifest_path = self.destination / "MANIFEST.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["entries"].append(dict(manifest["entries"][0]))
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with patch("runtime_run_archive.MAX_ARCHIVE_FILES", 2):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_file_count_limit_exceeded"
+            ):
+                verify_runtime_archive(self.destination)
+
     def test_verify_enforces_archive_file_count_limit(self) -> None:
         import runtime_run_archive
 
