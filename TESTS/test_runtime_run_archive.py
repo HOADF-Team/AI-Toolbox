@@ -380,6 +380,34 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         self.assertTrue((moved_parent / "archive" / "MANIFEST.json").is_file())
         self.assertEqual(list(outside.iterdir()), [])
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux descriptor-rooted publication is required")
+    def test_replaced_staging_name_is_not_published(self) -> None:
+        import runtime_run_archive
+
+        original_assert = runtime_run_archive._assert_staging_identity
+        replacement_name = ".runtime-archive-renamed"
+
+        def replace_then_assert(parent_fd, staging_name, expected_identity):
+            os.rename(
+                staging_name, replacement_name,
+                src_dir_fd=parent_fd, dst_dir_fd=parent_fd,
+            )
+            os.symlink("attacker-target", staging_name, dir_fd=parent_fd)
+            original_assert(parent_fd, staging_name, expected_identity)
+
+        with patch(
+            "runtime_run_archive._assert_staging_identity",
+            side_effect=replace_then_assert,
+        ):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_staging_directory_replaced"
+            ):
+                self.create()
+
+        self.assertFalse(self.destination.exists())
+        self.assertFalse(self.destination.is_symlink())
+        self.assertTrue((self.root / replacement_name).is_dir())
+
     @unittest.skipUnless(sys.platform == "linux", "Linux descriptor cleanup is required")
     def test_validator_failure_removes_only_private_staging_tree(self) -> None:
         import runtime_run_archive
