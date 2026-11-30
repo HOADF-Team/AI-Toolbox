@@ -52,7 +52,11 @@ _PRIVATE_KEY_MARKERS = (
 def _relative(value: str) -> PurePosixPath:
     if not isinstance(value, str) or not value or chr(92) in value:
         raise RuntimeArchiveExportError("unsafe_export_path")
-    if len(value) > MAX_RELATIVE_PATH_BYTES or len(value.encode("utf-8")) > MAX_RELATIVE_PATH_BYTES:
+    if (
+        len(value) > MAX_RELATIVE_PATH_BYTES
+        or any(0xD800 <= ord(char) <= 0xDFFF for char in value)
+        or len(value.encode("utf-8")) > MAX_RELATIVE_PATH_BYTES
+    ):
         raise RuntimeArchiveExportError("export_path_too_long")
     path = PurePosixPath(value)
     if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
