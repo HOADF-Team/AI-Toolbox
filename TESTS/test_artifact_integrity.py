@@ -133,7 +133,7 @@ class ArtifactIntegrityTests(unittest.TestCase):
             nonlocal replaced
             if not replaced:
                 target.rename(original)
-                target.write_text("attacker replacement\\n", encoding="utf-8")
+                target.write_text("attacker replacement\n", encoding="utf-8")
                 replaced = True
             return real_read(fd, size)
 
@@ -142,8 +142,8 @@ class ArtifactIntegrityTests(unittest.TestCase):
 
         self.assertTrue(replaced)
         self.assertEqual(report["status"], "verified")
-        self.assertEqual(original.read_text(encoding="utf-8"), "clean fixture\\n")
-        self.assertEqual(target.read_text(encoding="utf-8"), "attacker replacement\\n")
+        self.assertEqual(original.read_text(encoding="utf-8"), "clean fixture\n")
+        self.assertEqual(target.read_text(encoding="utf-8"), "attacker replacement\n")
 
     def test_wrong_trust_key_id_is_rejected(self) -> None:
         with self.assertRaisesRegex(IntegrityVerificationError, "untrusted_signing_key_id"):
