@@ -62,6 +62,58 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         self.assertEqual(report["run_id"], "run-fixture-001")
         self.assertEqual(report["verification_scope"], "file_integrity_only")
 
+    def test_create_enforces_archive_file_count_limit(self) -> None:
+        import runtime_run_archive
+
+        with patch("runtime_run_archive.MAX_ARCHIVE_FILES", 2):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_file_count_limit_exceeded"
+            ):
+                self.create()
+        self.assertFalse(self.destination.exists())
+
+    def test_create_enforces_aggregate_archive_size_limit(self) -> None:
+        import runtime_run_archive
+
+        metadata_bytes = runtime_run_archive._json_bytes({
+            "archive_format": runtime_run_archive.ARCHIVE_FORMAT,
+            "archive_version": runtime_run_archive.ARCHIVE_VERSION,
+            **self.metadata,
+        })
+        with patch(
+            "runtime_run_archive.MAX_ARCHIVE_TOTAL_BYTES", len(metadata_bytes) + 1
+        ):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_total_size_limit_exceeded"
+            ):
+                self.create()
+        self.assertFalse(self.destination.exists())
+
+    def test_verify_enforces_archive_file_count_limit(self) -> None:
+        import runtime_run_archive
+
+        self.create()
+        with patch("runtime_run_archive.MAX_ARCHIVE_FILES", 2):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_file_count_limit_exceeded"
+            ):
+                verify_runtime_archive(self.destination)
+
+    def test_verify_enforces_aggregate_archive_size_limit(self) -> None:
+        import runtime_run_archive
+
+        self.create()
+        total_size = sum(
+            path.stat().st_size
+            for path in self.destination.rglob("*")
+            if path.is_file()
+        )
+        with patch("runtime_run_archive.MAX_ARCHIVE_TOTAL_BYTES", total_size - 1):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_total_size_limit_exceeded"
+            ):
+                verify_runtime_archive(self.destination)
+
     def test_create_rejects_missing_or_blank_run_id(self) -> None:
         for invalid_run_id in ("", "   ", None, 123):
             with self.subTest(run_id=invalid_run_id):
