@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from artifact_integrity import IntegrityVerificationError, canonical_json_bytes, sha256_bytes
-from safe_archive_io import SafeFileError, read_regular_file
+from safe_archive_io import SafeFileError, _open_root_directory, read_regular_file
 from bounded_process import ProcessOutputLimitError, run_bounded_process
 from trust_registry import TrustRegistryError, public_key_fingerprint
 
@@ -143,20 +143,31 @@ def create_integrity_bundle(
         raise IntegrityVerificationError("evidence_paths_must_match_envelope_refs_exactly")
 
     private_key_bytes = _read_signing_private_key(private_key)
-    root = evidence_root.resolve(strict=True)
+    try:
+        root = evidence_root.resolve(strict=True)
+        evidence_root_fd = _open_root_directory(
+            root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        )
+    except (OSError, SafeFileError) as exc:
+        raise IntegrityVerificationError("evidence_root_unavailable_or_unsafe") from exc
     manifest: list[dict[str, str]] = []
-    for ref in refs:
-        relative_path = evidence_paths[ref]
-        _confined_evidence_file(root, relative_path)
-        try:
-            evidence_bytes = read_regular_file(root, relative_path)
-        except (OSError, SafeFileError) as exc:
-            raise IntegrityVerificationError("evidence_file_missing_or_unsafe") from exc
-        manifest.append({
-            "ref": ref,
-            "path": relative_path,
-            "sha256": sha256_bytes(evidence_bytes),
-        })
+    try:
+        for ref in refs:
+            relative_path = evidence_paths[ref]
+            _confined_evidence_file(root, relative_path)
+            try:
+                # Read from the already-open root object. A later replacement
+                # of the textual evidence_root path cannot redirect this read.
+                evidence_bytes = read_regular_file(evidence_root_fd, relative_path)
+            except (OSError, SafeFileError) as exc:
+                raise IntegrityVerificationError("evidence_file_missing_or_unsafe") from exc
+            manifest.append({
+                "ref": ref,
+                "path": relative_path,
+                "sha256": sha256_bytes(evidence_bytes),
+            })
+    finally:
+        os.close(evidence_root_fd)
 
     statement: dict[str, Any] = {
         "statement_version": "1.0",
