@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from artifact_integrity import canonical_json_bytes, sha256_bytes
+from safe_archive_io import SafeFileError, read_regular_file
 
 GENESIS_HASH = "0" * 64
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -308,6 +309,25 @@ def build_history_anchor_statement(
     }
 
 
+
+def _snapshot_trust_input(
+    source: Path,
+    destination: Path,
+    error_code: str,
+) -> Path:
+    """Copy one host trust input from pinned bytes into a private work directory."""
+    if not isinstance(source, Path):
+        raise RegistryHistoryError(error_code)
+    try:
+        content = read_regular_file(
+            source.parent, source.name, max_bytes=16 * 1024 * 1024
+        )
+    except (OSError, SafeFileError) as exc:
+        raise RegistryHistoryError(error_code) from exc
+    destination.write_bytes(content)
+    return destination
+
+
 def verify_rfc3161_timestamp(
     data: bytes,
     timestamp_response: Path,
@@ -369,6 +389,32 @@ def verify_rfc3161_timestamp(
 
     with tempfile.TemporaryDirectory(prefix="rfc3161-verify-") as temp_dir:
         work = Path(temp_dir)
+        # Read each host-supplied trust input once through a pinned descriptor.
+        # OpenSSL and all subsequent parsing use only these private snapshots.
+        timestamp_response = _snapshot_trust_input(
+            timestamp_response, work / "timestamp-response.tsr",
+            "timestamp_response_unavailable",
+        )
+        trusted_ca_file = _snapshot_trust_input(
+            trusted_ca_file, work / "trusted-ca.pem",
+            "timestamp_trust_bundle_unavailable",
+        )
+        if untrusted_chain_file is not None:
+            untrusted_chain_file = _snapshot_trust_input(
+                untrusted_chain_file, work / "untrusted-chain-input.pem",
+                "timestamp_untrusted_chain_unavailable",
+            )
+        if historical_tsa_crl_file is not None:
+            historical_tsa_crl_file = _snapshot_trust_input(
+                historical_tsa_crl_file, work / "historical-input.crl",
+                "historical_tsa_crl_unavailable",
+            )
+        if current_tsa_crl_file is not None:
+            current_tsa_crl_file = _snapshot_trust_input(
+                current_tsa_crl_file, work / "current-input.crl",
+                "current_tsa_crl_unavailable",
+            )
+        assert timestamp_response is not None and trusted_ca_file is not None
         data_path = work / "timestamped-data.bin"
         data_path.write_bytes(data)
         try:

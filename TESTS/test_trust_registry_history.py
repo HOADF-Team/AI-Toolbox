@@ -745,5 +745,49 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             verify_registry_history(records, checkpoint, snapshots)
 
 
+    def test_rfc3161_uses_pinned_snapshots_after_source_paths_are_replaced(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            response = root / "response.tsr"
+            ca_file = root / "trusted-ca.pem"
+            response.write_bytes(b"original timestamp response")
+            ca_file.write_bytes(b"original trusted CA")
+            details = subprocess.CompletedProcess(
+                args=["openssl"], returncode=0,
+                stdout="Time Stamp: Nov 28 11:22:33 2026 GMT", stderr=""
+            )
+            verified = subprocess.CompletedProcess(
+                args=["openssl"], returncode=0, stdout="Verification: OK", stderr=""
+            )
+            real_run = subprocess.run
+            calls = 0
+
+            def replace_sources_after_snapshot(*args, **kwargs):
+                nonlocal calls
+                calls += 1
+                command = args[0]
+                if calls == 1:
+                    response.write_bytes(b"attacker replacement response")
+                    ca_file.write_bytes(b"attacker replacement CA")
+                    return details
+                if calls == 2:
+                    response_snapshot = Path(command[command.index("-in") + 1])
+                    ca_snapshot = Path(command[command.index("-CAfile") + 1])
+                    self.assertEqual(response_snapshot.read_bytes(), b"original timestamp response")
+                    self.assertEqual(ca_snapshot.read_bytes(), b"original trusted CA")
+                    return verified
+                return real_run(*args, **kwargs)
+
+            with patch(
+                "trust_registry_history.subprocess.run",
+                side_effect=replace_sources_after_snapshot,
+            ):
+                report = verify_rfc3161_timestamp(b"exact signed data", response, ca_file)
+            self.assertEqual(report["status"], "verified")
+            self.assertEqual(calls, 2)
+            self.assertEqual(response.read_bytes(), b"attacker replacement response")
+            self.assertEqual(ca_file.read_bytes(), b"attacker replacement CA")
+
+
 if __name__ == "__main__":
     unittest.main()
