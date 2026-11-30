@@ -289,35 +289,42 @@ class RuntimeArchiveExportTests(unittest.TestCase):
                 )
             self.assertFalse((root / "archive").exists())
 
-    def test_export_rejects_unlisted_file_added_after_packaging(self) -> None:
+    def test_export_failure_does_not_delete_replaced_destination(self) -> None:
         import runtime_archive_export
+        from runtime_run_archive import RuntimeArchiveError
 
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source, files, metadata = self.make_source(root)
-            original_packager = runtime_archive_export.create_runtime_archive
+            destination = root / "archive"
 
-            def package_then_add_file(source_root, destination, archive_metadata, file_map):
-                report = original_packager(
-                    source_root, destination, archive_metadata, file_map
+            def publish_unrelated_directory_then_fail(
+                source_root, archive_destination, archive_metadata, file_map,
+                file_validator=None,
+            ):
+                archive_destination.mkdir()
+                (archive_destination / "sentinel.txt").write_text(
+                    "unrelated destination", encoding="utf-8"
                 )
-                (destination / "late-extra.txt").write_text(
-                    "added after package verification", encoding="utf-8"
+                raise RuntimeArchiveError(
+                    "export_packaged_private_key_material_not_allowed"
                 )
-                return report
 
             with patch(
                 "runtime_archive_export.create_runtime_archive",
-                side_effect=package_then_add_file,
+                side_effect=publish_unrelated_directory_then_fail,
             ):
                 with self.assertRaisesRegex(
                     RuntimeArchiveExportError,
-                    "export_packaged_archive_verification_failed",
+                    "export_packaged_private_key_material_not_allowed",
                 ):
                     create_cryptographic_runtime_archive(
-                        source, root / "archive", metadata, files
+                        source, destination, metadata, files
                     )
-            self.assertFalse((root / "archive").exists())
+            self.assertEqual(
+                (destination / "sentinel.txt").read_text(encoding="utf-8"),
+                "unrelated destination",
+            )
 
     def test_export_rejects_source_swap_between_precheck_and_packaging(self) -> None:
         import runtime_archive_export
@@ -329,9 +336,15 @@ class RuntimeArchiveExportTests(unittest.TestCase):
             output_digest = stage["artifact_provenance"]["payload"]["output_sha256"]
             original_packager = runtime_archive_export.create_runtime_archive
 
-            def swap_then_package(source_root, destination, archive_metadata, file_map):
+            def swap_then_package(
+                source_root, destination, archive_metadata, file_map,
+                file_validator=None,
+            ):
                 (source / f"workflow/artifacts/{output_digest}").write_bytes(b"raced substitution")
-                return original_packager(source_root, destination, archive_metadata, file_map)
+                return original_packager(
+                    source_root, destination, archive_metadata, file_map,
+                    file_validator=file_validator,
+                )
 
             with patch("runtime_archive_export.create_runtime_archive", side_effect=swap_then_package):
                 with self.assertRaisesRegex(RuntimeArchiveExportError, "export_packaged_content_artifact_mismatch"):
@@ -472,10 +485,16 @@ class RuntimeArchiveExportTests(unittest.TestCase):
             source, files, metadata = self.make_source(root)
             original_packager = runtime_archive_export.create_runtime_archive
 
-            def swap_private_key_then_package(source_root, destination, archive_metadata, file_map):
+            def swap_private_key_then_package(
+                source_root, destination, archive_metadata, file_map,
+                file_validator=None,
+            ):
                 evidence = source / "workflow/stages/alpha/evidence/proof.txt"
                 evidence.write_bytes(b"-----BEGIN PRIVATE KEY-----\\nsecret\\n")
-                return original_packager(source_root, destination, archive_metadata, file_map)
+                return original_packager(
+                    source_root, destination, archive_metadata, file_map,
+                    file_validator=file_validator,
+                )
 
             with patch(
                 "runtime_archive_export.create_runtime_archive",
