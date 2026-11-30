@@ -228,7 +228,7 @@ def create_runtime_archive(
         raise RuntimeArchiveError("archive_file_size_limit_exceeded")
     total_bytes = len(metadata_bytes)
     temp_parent = target.parent
-    temp_parent.mkdir(parents=True, exist_ok=True)
+    # The destination parent must already exist; do not follow symlinked ancestors.
     temp_dir = Path(tempfile.mkdtemp(prefix=".runtime-archive-", dir=temp_parent))
     try:
         (temp_dir / "archive.json").write_bytes(metadata_bytes)

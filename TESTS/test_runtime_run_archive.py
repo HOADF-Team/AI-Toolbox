@@ -103,6 +103,20 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         ):
             runtime_run_archive._archive_files(alias / "nested")
 
+    def test_export_does_not_create_destination_parent_through_symlink(self) -> None:
+        outside = self.root / "outside-parent"
+        outside.mkdir()
+        alias = self.root / "destination-alias"
+        try:
+            alias.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable on this platform")
+        destination = alias / "new-parent" / "archive"
+        with self.assertRaises(OSError):
+            create_runtime_archive(
+                self.source, destination, self.metadata, self.files
+            )
+        self.assertFalse((outside / "new-parent").exists())
     def test_create_and_verify_archive(self) -> None:
         report = self.create()
         self.assertEqual(report["status"], "archive_integrity_verified")
