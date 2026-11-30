@@ -115,6 +115,17 @@ def _private_key_matches_registry(
         raise IntegrityVerificationError("registered_public_key_fingerprint_mismatch")
 
 
+def _read_ed25519_signature(path: Path) -> bytes:
+    """Read an exact-size Ed25519 signature from a pinned regular file."""
+    try:
+        signature = read_regular_file(path.parent, path.name, max_bytes=64)
+    except (OSError, SafeFileError) as exc:
+        raise IntegrityVerificationError("openssl_signature_output_invalid") from exc
+    if len(signature) != 64:
+        raise IntegrityVerificationError("openssl_signature_output_invalid")
+    return signature
+
+
 def create_integrity_bundle(
     envelope: dict[str, Any],
     key_id: str,
@@ -200,7 +211,8 @@ def create_integrity_bundle(
             )
         except (OSError, subprocess.SubprocessError) as exc:
             raise IntegrityVerificationError("openssl_signing_unavailable_or_failed") from exc
-        signature = base64.b64encode(signature_path.read_bytes()).decode("ascii")
+        signature_bytes = _read_ed25519_signature(signature_path)
+        signature = base64.b64encode(signature_bytes).decode("ascii")
 
     return {
         "bundle_version": "1.0",

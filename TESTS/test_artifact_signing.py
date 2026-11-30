@@ -15,11 +15,23 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "TESTS"))
 from local_tsa_fixture import issue_local_rfc3161_timestamp  # noqa: E402
 from artifact_integrity import IntegrityVerificationError, verify_integrity_bundle  # noqa: E402
-from artifact_signing import create_integrity_bundle  # noqa: E402
+from artifact_signing import (  # noqa: E402
+    _read_ed25519_signature,
+    create_integrity_bundle,
+)
 from trust_registry import public_key_fingerprint  # noqa: E402
 
 
 class ArtifactSigningTests(unittest.TestCase):
+    def test_signature_reader_rejects_non_64_byte_output(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "signature.bin"
+            path.write_bytes(b"x" * 65)
+            with self.assertRaisesRegex(
+                IntegrityVerificationError, "openssl_signature_output_invalid"
+            ):
+                _read_ed25519_signature(path)
+
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
