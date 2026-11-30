@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import unittest
@@ -54,6 +55,19 @@ class BoundedProcessTests(unittest.TestCase):
             run_bounded_process(
                 [sys.executable, "-c", "import time; time.sleep(10)"],
                 timeout=0.05,
+            )
+
+    @unittest.skipUnless(os.name == "posix", "process-group termination is POSIX-specific")
+    def test_timeout_kills_descendant_holding_output_pipes(self) -> None:
+        code = (
+            "import subprocess,sys,time; "
+            "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(10)']); "
+            "time.sleep(10)"
+        )
+        with self.assertRaises(subprocess.TimeoutExpired):
+            run_bounded_process(
+                [sys.executable, "-c", code],
+                timeout=0.1,
             )
 
     def test_check_raises_called_process_error(self) -> None:
