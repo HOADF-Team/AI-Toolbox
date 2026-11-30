@@ -222,7 +222,7 @@ class RuntimeRunArchiveTests(unittest.TestCase):
     def test_descriptor_reader_reads_regular_file_bytes(self) -> None:
         self.assertEqual(
             read_regular_file(self.source, "report.json"),
-            b'{"status":"synthetic"}\\n',
+            b'{"status":"synthetic"}\n',
         )
 
 
