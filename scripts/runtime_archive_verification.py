@@ -129,7 +129,10 @@ def _content_artifact_path(binding: dict[str, Any]) -> str:
     return f"workflow/artifacts/{binding['sha256']}"
 
 
-def _verify_archived_content_binding(root: Path, binding: Any, stage_id: Any) -> str:
+def _verify_archived_content_binding(
+    verified_files: dict[str, dict[str, Any]], binding: Any, stage_id: Any
+) -> str:
+    """Match a binding against bytes already read and hashed by archive verification."""
     try:
         normalized = validate_content_binding(binding)
     except ArtifactContentBindingError as exc:
@@ -137,15 +140,14 @@ def _verify_archived_content_binding(root: Path, binding: Any, stage_id: Any) ->
             f"stage_content_binding_invalid:{stage_id}:{exc}"
         ) from exc
     path = _content_artifact_path(normalized)
-    try:
-        data = read_regular_file(root, path)
-    except OSError as exc:
+    entry = verified_files.get(path)
+    if entry is None:
         raise RuntimeArchiveVerificationError(
             f"stage_content_artifact_unreadable:{stage_id}"
-        ) from exc
-    if len(data) != normalized["size_bytes"]:
+        )
+    if entry.get("size") != normalized["size_bytes"]:
         raise RuntimeArchiveVerificationError(f"stage_content_size_mismatch:{stage_id}")
-    if hashlib.sha256(data).hexdigest() != normalized["sha256"]:
+    if entry.get("sha256") != normalized["sha256"]:
         raise RuntimeArchiveVerificationError(f"stage_content_digest_mismatch:{stage_id}")
     return path
 
@@ -284,6 +286,11 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
 
     root = Path(archive_root)
     package_report = verify_runtime_archive(root)
+    verified_archive_files = {
+        item["path"]: item
+        for item in package_report["files"]
+        if isinstance(item, dict) and isinstance(item.get("path"), str)
+    }
     metadata = _read_json(root, "archive.json")
     expected_run_id = trust_policy.get("expected_run_id")
     if expected_run_id is not None:
@@ -521,7 +528,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
                     validate_content_binding_pair(previous_content_binding, input_binding)
                 except ArtifactContentBindingError as exc:
                     raise RuntimeArchiveVerificationError(f"stage_handoff_content_binding_mismatch:{stage_id}:{exc}") from exc
-            input_archive_path = _verify_archived_content_binding(root, input_binding, stage_id)
+            input_archive_path = _verify_archived_content_binding(verified_archive_files, input_binding, stage_id)
             add_expected_archive_path(input_archive_path)
             payload_v2 = envelope.get("payload")
             if not isinstance(payload_v2, dict):
@@ -540,7 +547,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
                 raise RuntimeArchiveVerificationError(f"stage_output_content_binding_invalid:{stage_id}:{exc}") from exc
             if output_binding.get("ref") != result.get("output_ref"):
                 raise RuntimeArchiveVerificationError(f"stage_output_content_binding_ref_mismatch:{stage_id}")
-            output_archive_path = _verify_archived_content_binding(root, output_binding, stage_id)
+            output_archive_path = _verify_archived_content_binding(verified_archive_files, output_binding, stage_id)
             add_expected_archive_path(output_archive_path)
             previous_content_binding = output_binding
 
