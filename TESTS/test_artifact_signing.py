@@ -115,6 +115,25 @@ class ArtifactSigningTests(unittest.TestCase):
         with self.assertRaisesRegex(IntegrityVerificationError, "evidence_symlink_not_allowed"):
             self.sign(evidence_paths={"evidence:scan": "linked.txt"})
 
+    def test_evidence_symlink_swap_after_path_validation_is_rejected(self) -> None:
+        import safe_archive_io
+
+        evidence_path = self.evidence_root / "scan.txt"
+        outside_path = self.root / "outside.txt"
+        outside_path.write_text("outside evidence", encoding="utf-8")
+        original_read = safe_archive_io.read_regular_file
+
+        def swap_then_read(root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024) -> bytes:
+            evidence_path.unlink()
+            evidence_path.symlink_to(outside_path)
+            return original_read(root, relative, max_bytes=max_bytes)
+
+        with patch("artifact_signing.read_regular_file", side_effect=swap_then_read):
+            with self.assertRaisesRegex(
+                IntegrityVerificationError, "evidence_file_missing_or_unsafe"
+            ):
+                self.sign()
+
     def test_envelope_change_invalidates_created_bundle(self) -> None:
         bundle = self.sign()
         changed = {**self.envelope, "payload": {"result": "tampered"}}
