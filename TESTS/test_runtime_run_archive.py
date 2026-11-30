@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -224,6 +226,27 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             read_regular_file(self.source, "report.json"),
             b'{"status":"synthetic"}\n',
         )
+
+    def test_descriptor_reader_keeps_open_file_when_path_is_replaced(self) -> None:
+        target = self.source / "report.json"
+        original = self.source / "report.original"
+        real_read = os.read
+        replaced = False
+
+        def replace_path_then_read(fd: int, size: int) -> bytes:
+            nonlocal replaced
+            if not replaced:
+                target.rename(original)
+                target.write_bytes(b'{"status":"attacker"}\\n')
+                replaced = True
+            return real_read(fd, size)
+
+        with patch("safe_archive_io.os.read", side_effect=replace_path_then_read):
+            actual = read_regular_file(self.source, "report.json")
+
+        self.assertTrue(replaced)
+        self.assertEqual(actual, b'{"status":"synthetic"}\\n')
+        self.assertEqual(target.read_bytes(), b'{"status":"attacker"}\\n')
 
 
 if __name__ == "__main__":
