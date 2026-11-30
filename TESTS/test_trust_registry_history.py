@@ -851,7 +851,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             with (
                 patch("trust_registry_history.read_regular_file", wraps=original_read) as read_file,
                 patch(
-                    "trust_registry_history.subprocess.run",
+                    "trust_registry_history._run_bounded_process",
                     side_effect=[details, verified],
                 ),
             ):
@@ -877,7 +877,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             verified = subprocess.CompletedProcess(
                 args=["openssl"], returncode=0, stdout="Verification: OK", stderr=""
             )
-            real_run = subprocess.run
+            real_run = trust_registry_history._run_bounded_process
             calls = 0
 
             def replace_sources_after_snapshot(*args, **kwargs):
@@ -897,7 +897,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 return real_run(*args, **kwargs)
 
             with patch(
-                "trust_registry_history.subprocess.run",
+                "trust_registry_history._run_bounded_process",
                 side_effect=replace_sources_after_snapshot,
             ):
                 report = verify_rfc3161_timestamp(b"exact signed data", response, ca_file)
