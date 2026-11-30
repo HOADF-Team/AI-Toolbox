@@ -165,6 +165,20 @@ def _publish_directory_noreplace(parent_fd: int, staging_name: str, destination_
     raise RuntimeArchiveError("archive_atomic_publication_failed")
 
 
+
+def _assert_staging_identity(
+    parent_fd: int, staging_name: str, expected_identity: tuple[int, int]
+) -> None:
+    """Fail closed if the staging name no longer identifies our open directory."""
+    try:
+        current = os.stat(staging_name, dir_fd=parent_fd, follow_symlinks=False)
+    except OSError as exc:
+        raise RuntimeArchiveError("archive_staging_directory_replaced") from exc
+    if not stat.S_ISDIR(current.st_mode) or (
+        current.st_dev, current.st_ino
+    ) != expected_identity:
+        raise RuntimeArchiveError("archive_staging_directory_replaced")
+
 def _remove_tree_fd(directory_fd: int) -> None:
     """Remove entries below an already-open private directory descriptor."""
     for name in os.listdir(directory_fd):
@@ -367,6 +381,8 @@ def create_runtime_archive(
         write_regular_file(staging_fd, MANIFEST_NAME, manifest_bytes, overwrite=False)
 
         report = verify_runtime_archive(staging_fd, file_validator=file_validator)
+        assert staging_name is not None and staging_identity is not None
+        _assert_staging_identity(parent_fd, staging_name, staging_identity)
         _publish_directory_noreplace(
             parent_fd, staging_name, target.name
         )
