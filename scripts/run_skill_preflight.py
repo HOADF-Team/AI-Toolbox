@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,6 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from check_skill_tools import check_skill  # noqa: E402
 from match_inventory import match_catalog  # noqa: E402
 from strict_json import loads_strict  # noqa: E402
+from bounded_process import ProcessOutputLimitError, run_bounded_process  # noqa: E402
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -32,10 +32,13 @@ def run_preflight(
     """Collect a fresh local inventory and evaluate selected Skills."""
     mapping = load_json(mapping_path)
     catalog = load_json(catalog_path)
-    completed = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "inventory.py")],
-        cwd=ROOT, capture_output=True, text=True, timeout=60, check=False,
-    )
+    try:
+        completed = run_bounded_process(
+            [sys.executable, str(ROOT / "scripts" / "inventory.py")],
+            capture_output=True, text=True, timeout=60, check=False,
+        )
+    except ProcessOutputLimitError as exc:
+        raise RuntimeError("inventory_output_limit_exceeded") from exc
     if completed.returncode:
         raise RuntimeError(
             f"inventory.py exited {completed.returncode}: {completed.stderr.strip()}"
