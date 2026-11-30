@@ -321,7 +321,8 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             "archive_signed_context_only",
         )
         self.assertEqual(
-            anchor_verifier.call_args.args[2].read_bytes(), anchor_key.read_bytes()
+            anchor_verifier.call_args.args[2].name,
+            "history-anchor-public-key.pem",
         )
         self.assertEqual(stage_verifier.call_count, 1)
         self.assertTrue(report["limitations"])
@@ -552,7 +553,10 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             ):
                 report = verify_runtime_archive_cryptographically(
                     root,
-                    {field: path for field, path in sources.items()},
+                    {
+                        **{field: path for field, path in sources.items()},
+                        "history_anchor_key_id": "external-anchor",
+                    },
                 )
             self.assertEqual(report["status"], "snapshots_pinned")
 
