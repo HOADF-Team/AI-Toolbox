@@ -18,7 +18,7 @@ from archival_verification import verify_archived_bundle
 from handoff_contract import validate_handoff_chain
 from handoff_runtime import stage_result_sha256
 from artifact_provenance import validate_provenance_envelope
-from runtime_run_archive import verify_runtime_archive
+from runtime_run_archive import MAX_ARCHIVE_FILES, verify_runtime_archive
 from safe_archive_io import SafeFileError, read_regular_file
 from trust_registry_history import verify_history_anchor
 from strict_json import StrictJSONError, loads_strict
@@ -295,6 +295,8 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
     stages = contract.get("stages") if isinstance(contract, dict) else None
     if not isinstance(stages, list) or not stages:
         raise RuntimeArchiveVerificationError("archive_workflow_contract_invalid")
+    if len(stages) > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveVerificationError("archive_stage_count_limit_exceeded")
     expected_ids = [item.get("id") for item in stages if isinstance(item, dict)]
     if len(expected_ids) != len(stages) or any(
         not isinstance(item, str) or not _STAGE_ID.fullmatch(item) for item in expected_ids
@@ -357,6 +359,8 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
     anchor = _read_json(root, "trust/history-anchor.json")
     if not isinstance(history, list) or not isinstance(checkpoint, dict):
         raise RuntimeArchiveVerificationError("registry_history_package_invalid")
+    if len(history) > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveVerificationError("registry_history_event_count_limit_exceeded")
 
     # The package manifest proves byte integrity, but it is not itself a
     # cryptographic trust anchor. Enforce the verifier's schema-derived file
@@ -371,6 +375,8 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
     registry_keys = registry.get("keys") if isinstance(registry, dict) else None
     if not isinstance(registry_keys, list):
         raise RuntimeArchiveVerificationError("trust_registry_package_invalid")
+    if len(registry_keys) > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveVerificationError("trust_registry_key_count_limit_exceeded")
     expected_archive_paths = {
         "archive.json",
         "workflow/contract.json",
@@ -379,8 +385,16 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
         "trust/history-checkpoint.json",
         "trust/history-anchor.json",
     }
+    if len(expected_archive_paths) > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveVerificationError("archive_expected_file_count_limit_exceeded")
+
+    def add_expected_archive_path(relative: str) -> None:
+        expected_archive_paths.add(relative)
+        if len(expected_archive_paths) > MAX_ARCHIVE_FILES:
+            raise RuntimeArchiveVerificationError("archive_expected_file_count_limit_exceeded")
+
     if require_timestamps:
-        expected_archive_paths.add("trust/history-anchor.tsr")
+        add_expected_archive_path("trust/history-anchor.tsr")
     for entry in registry_keys:
         if not isinstance(entry, dict) or not isinstance(entry.get("public_key_file"), str):
             raise RuntimeArchiveVerificationError("trust_registry_key_reference_invalid")
@@ -393,7 +407,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             or any(part in {"", ".", ".."} for part in key_parts.parts)
         ):
             raise RuntimeArchiveVerificationError("trust_registry_key_reference_invalid")
-        expected_archive_paths.add(f"trust/keys/{key_path}")
+        add_expected_archive_path(f"trust/keys/{key_path}")
 
     anchor_timestamp = None
     if require_timestamps:
@@ -425,11 +439,12 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             snapshot_path = f"trust/registry-snapshots/{digest}.json"
             snapshot = _read_json(root, snapshot_path)
             snapshots[digest] = snapshot
-            expected_archive_paths.add(snapshot_path)
+            add_expected_archive_path(snapshot_path)
 
     stage_results: list[dict[str, Any]] = []
     stage_reports: list[dict[str, Any]] = []
     seen_artifact_ids: set[str] = set()
+    total_evidence_entries = 0
     previous_content_binding: dict[str, Any] | None = None
     content_bound_mode: bool | None = None
     for stage_spec, stage_id in zip(stages, expected_ids, strict=True):
@@ -489,7 +504,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
                 except ArtifactContentBindingError as exc:
                     raise RuntimeArchiveVerificationError(f"stage_handoff_content_binding_mismatch:{stage_id}:{exc}") from exc
             input_archive_path = _verify_archived_content_binding(root, input_binding, stage_id)
-            expected_archive_paths.add(input_archive_path)
+            add_expected_archive_path(input_archive_path)
             payload_v2 = envelope.get("payload")
             if not isinstance(payload_v2, dict):
                 raise RuntimeArchiveVerificationError(f"stage_output_content_binding_missing:{stage_id}")
@@ -508,7 +523,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             if output_binding.get("ref") != result.get("output_ref"):
                 raise RuntimeArchiveVerificationError(f"stage_output_content_binding_ref_mismatch:{stage_id}")
             output_archive_path = _verify_archived_content_binding(root, output_binding, stage_id)
-            expected_archive_paths.add(output_archive_path)
+            add_expected_archive_path(output_archive_path)
             previous_content_binding = output_binding
 
         context = bundle.get("statement", {}).get("execution_context")
@@ -533,16 +548,21 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
         ):
             raise RuntimeArchiveVerificationError(f"signed_stage_result_binding_mismatch:{stage_id}")
         stage_result_path = f"workflow/stages/{stage_id}.json"
-        expected_archive_paths.add(stage_result_path)
+        add_expected_archive_path(stage_result_path)
         if require_timestamps:
             stage_timestamp_path = f"workflow/stages/{stage_id}/timestamp.tsr"
             timestamp_response = _safe_file(root, stage_timestamp_path)
-            expected_archive_paths.add(stage_timestamp_path)
+            add_expected_archive_path(stage_timestamp_path)
         else:
             timestamp_response = None
         evidence_entries = bundle.get("statement", {}).get("evidence")
         if not isinstance(evidence_entries, list) or not evidence_entries:
             raise RuntimeArchiveVerificationError(f"stage_evidence_manifest_invalid:{stage_id}")
+        if len(evidence_entries) > MAX_ARCHIVE_FILES:
+            raise RuntimeArchiveVerificationError(f"stage_evidence_count_limit_exceeded:{stage_id}")
+        total_evidence_entries += len(evidence_entries)
+        if total_evidence_entries > MAX_ARCHIVE_FILES:
+            raise RuntimeArchiveVerificationError("archive_total_evidence_count_limit_exceeded")
         seen_evidence_paths: set[str] = set()
         for evidence_entry in evidence_entries:
             evidence_name = evidence_entry.get("path") if isinstance(evidence_entry, dict) else None
@@ -560,7 +580,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             if evidence_name in seen_evidence_paths:
                 raise RuntimeArchiveVerificationError(f"stage_evidence_reference_duplicate:{stage_id}")
             seen_evidence_paths.add(evidence_name)
-            expected_archive_paths.add(
+            add_expected_archive_path(
                 f"workflow/stages/{stage_id}/evidence/{Path(*evidence_parts).as_posix()}"
             )
         report = verify_archived_bundle(
