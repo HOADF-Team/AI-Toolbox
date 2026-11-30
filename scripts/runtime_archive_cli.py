@@ -18,6 +18,7 @@ from runtime_archive_export import create_cryptographic_runtime_archive
 from safe_archive_io import SafeFileError, read_regular_file
 from runtime_archive_verification import verify_runtime_archive_cryptographically
 from strict_json import StrictJSONError, loads_strict
+from bounded_process import ProcessOutputLimitError, run_bounded_process
 
 
 class RuntimeArchiveCLIError(ValueError):
@@ -194,11 +195,11 @@ def compute_trust_pins(
         history_anchor_public_key, "history_anchor_public_key", 1024 * 1024
     )
     try:
-        completed = subprocess.run(
+        completed = run_bounded_process(
             ["openssl", "pkey", "-pubin", "-inform", "PEM", "-outform", "DER"],
             input=anchor_key_bytes, check=False, capture_output=True, timeout=15,
         )
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except (OSError, subprocess.TimeoutExpired, ProcessOutputLimitError) as exc:
         raise RuntimeArchiveCLIError("history_anchor_spki_export_failed") from exc
     if completed.returncode != 0 or not completed.stdout:
         raise RuntimeArchiveCLIError("history_anchor_spki_export_failed")

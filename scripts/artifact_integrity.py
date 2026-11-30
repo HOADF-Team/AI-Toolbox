@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from safe_archive_io import SafeFileError, read_regular_file
+from bounded_process import ProcessOutputLimitError, run_bounded_process
 
 
 class IntegrityVerificationError(ValueError):
@@ -304,7 +305,7 @@ def verify_integrity_bundle(
         signature_path.write_bytes(signature)
         public_key_path.write_bytes(public_key_bytes)
         try:
-            completed = subprocess.run(
+            completed = run_bounded_process(
                 [
                     "openssl", "pkeyutl", "-verify", "-pubin", "-inkey",
                     str(public_key_path), "-rawin", "-in", str(statement_path),
@@ -312,7 +313,7 @@ def verify_integrity_bundle(
                 ],
                 check=False, capture_output=True, text=True, timeout=15,
             )
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except (OSError, subprocess.TimeoutExpired, ProcessOutputLimitError) as exc:
             raise IntegrityVerificationError("openssl_verification_unavailable") from exc
         if completed.returncode != 0:
             raise IntegrityVerificationError("signature_verification_failed")

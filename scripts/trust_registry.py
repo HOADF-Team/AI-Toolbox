@@ -17,6 +17,7 @@ from typing import Any
 
 from strict_json import StrictJSONError, loads_strict
 from safe_archive_io import SafeFileError, read_regular_file
+from bounded_process import ProcessOutputLimitError, run_bounded_process
 
 
 class TrustRegistryError(ValueError):
@@ -82,11 +83,11 @@ def public_key_fingerprint(public_key: Path | bytes) -> str:
             )
         else:
             raise TrustRegistryError("public_key_fingerprint_unavailable")
-        result = subprocess.run(
+        result = run_bounded_process(
             ["openssl", "pkey", "-pubin", "-inform", "PEM", "-outform", "DER"],
             input=key_bytes, check=True, capture_output=True, timeout=15,
         )
-    except (OSError, subprocess.SubprocessError, SafeFileError) as exc:
+    except (OSError, subprocess.SubprocessError, SafeFileError, ProcessOutputLimitError) as exc:
         raise TrustRegistryError("public_key_fingerprint_unavailable") from exc
     return hashlib.sha256(result.stdout).hexdigest()
 
