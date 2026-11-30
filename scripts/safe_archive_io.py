@@ -12,6 +12,9 @@ from pathlib import Path, PurePosixPath
 
 READ_CHUNK_BYTES = 1024 * 1024
 DEFAULT_MAX_FILE_BYTES = 64 * 1024 * 1024
+MAX_RELATIVE_PATH_BYTES = 4096
+MAX_PATH_COMPONENTS = 128
+MAX_PATH_COMPONENT_BYTES = 255
 
 
 class SafeFileError(OSError):
@@ -34,9 +37,17 @@ def read_regular_file(
         not isinstance(relative, str) or not relative or chr(92) in relative or chr(0) in relative
     ):
         raise SafeFileError("unsafe_relative_path")
+    if len(relative) > MAX_RELATIVE_PATH_BYTES:
+        raise SafeFileError("relative_path_too_long")
+    if len(relative.encode("utf-8")) > MAX_RELATIVE_PATH_BYTES:
+        raise SafeFileError("relative_path_too_long")
     rel = PurePosixPath(relative)
     if rel.is_absolute() or any(part in {"", ".", ".."} for part in rel.parts):
         raise SafeFileError("unsafe_relative_path")
+    if len(rel.parts) > MAX_PATH_COMPONENTS:
+        raise SafeFileError("relative_path_too_deep")
+    if any(len(part.encode("utf-8")) > MAX_PATH_COMPONENT_BYTES for part in rel.parts):
+        raise SafeFileError("path_component_too_long")
     if rel.as_posix() != relative or ":" in rel.parts[0]:
         raise SafeFileError("unsafe_relative_path")
     if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
