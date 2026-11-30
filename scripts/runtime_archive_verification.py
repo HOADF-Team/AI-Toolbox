@@ -20,6 +20,11 @@ from artifact_provenance import validate_provenance_envelope
 from runtime_run_archive import verify_runtime_archive
 from trust_registry_history import verify_history_anchor
 from strict_json import StrictJSONError, loads_strict
+from artifact_content_binding import (
+    ArtifactContentBindingError,
+    validate_content_binding,
+    validate_content_binding_pair,
+)
 
 
 class RuntimeArchiveVerificationError(ValueError):
@@ -116,6 +121,33 @@ def _read_json(root: Path, relative: str) -> Any:
         return loads_strict(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveVerificationError(f"invalid_archive_json:{relative}") from exc
+
+
+
+def _content_artifact_path(binding: dict[str, Any]) -> str:
+    return f"workflow/artifacts/{binding['sha256']}"
+
+
+def _verify_archived_content_binding(root: Path, binding: Any, stage_id: str) -> str:
+    try:
+        normalized = validate_content_binding(binding)
+    except ArtifactContentBindingError as exc:
+        raise RuntimeArchiveVerificationError(
+            f"stage_content_binding_invalid:{stage_id}:{exc}"
+        ) from exc
+    path = _content_artifact_path(normalized)
+    artifact = _safe_file(root, path)
+    try:
+        data = artifact.read_bytes()
+    except OSError as exc:
+        raise RuntimeArchiveVerificationError(
+            f"stage_content_artifact_unreadable:{stage_id}"
+        ) from exc
+    if len(data) != normalized["size_bytes"]:
+        raise RuntimeArchiveVerificationError(f"stage_content_size_mismatch:{stage_id}")
+    if hashlib.sha256(data).hexdigest() != normalized["sha256"]:
+        raise RuntimeArchiveVerificationError(f"stage_content_digest_mismatch:{stage_id}")
+    return path
 
 
 def verify_runtime_archive_cryptographically(
@@ -315,6 +347,8 @@ def verify_runtime_archive_cryptographically(
     stage_results: list[dict[str, Any]] = []
     stage_reports: list[dict[str, Any]] = []
     seen_artifact_ids: set[str] = set()
+    previous_content_binding: dict[str, Any] | None = None
+    content_bound_mode: bool | None = None
     for stage_spec, stage_id in zip(stages, expected_ids, strict=True):
         result = _read_json(root, f"workflow/stages/{stage_id}.json")
         if not isinstance(result, dict):
@@ -344,6 +378,56 @@ def verify_runtime_archive_cryptographically(
             or provenance_inputs[0].get("ref") != result.get("input_ref")
         ):
             raise RuntimeArchiveVerificationError(f"stage_provenance_input_ref_mismatch:{stage_id}")
+
+        is_content_bound = envelope.get("envelope_version") == "2.0"
+        if content_bound_mode is None:
+            content_bound_mode = is_content_bound
+        elif content_bound_mode != is_content_bound:
+            raise RuntimeArchiveVerificationError("mixed_content_binding_archive_versions")
+        if is_content_bound:
+            if envelope.get("content_binding_version") != "1":
+                raise RuntimeArchiveVerificationError(f"stage_content_binding_version_invalid:{stage_id}")
+            input_record = provenance_inputs[0]
+            input_binding = input_record.get("content_binding")
+            if not isinstance(input_binding, dict):
+                raise RuntimeArchiveVerificationError(f"stage_input_content_binding_missing:{stage_id}")
+            try:
+                input_binding = validate_content_binding(input_binding)
+            except ArtifactContentBindingError as exc:
+                raise RuntimeArchiveVerificationError(f"stage_input_content_binding_invalid:{stage_id}:{exc}") from exc
+            if input_binding.get("ref") != result.get("input_ref"):
+                raise RuntimeArchiveVerificationError(f"stage_input_content_binding_ref_mismatch:{stage_id}")
+            if previous_content_binding is None:
+                if input_binding.get("ref") != contract.get("root_input_ref"):
+                    raise RuntimeArchiveVerificationError("root_input_content_binding_ref_mismatch")
+            else:
+                try:
+                    validate_content_binding_pair(previous_content_binding, input_binding)
+                except ArtifactContentBindingError as exc:
+                    raise RuntimeArchiveVerificationError(f"stage_handoff_content_binding_mismatch:{stage_id}:{exc}") from exc
+            input_archive_path = _verify_archived_content_binding(root, input_binding, stage_id)
+            expected_archive_paths.add(input_archive_path)
+            payload_v2 = envelope.get("payload")
+            if not isinstance(payload_v2, dict):
+                raise RuntimeArchiveVerificationError(f"stage_output_content_binding_missing:{stage_id}")
+            output_binding = {
+                "ref": payload_v2.get("output_ref"),
+                "sha256": payload_v2.get("output_sha256"),
+                "size_bytes": payload_v2.get("output_size_bytes"),
+                "media_type": payload_v2.get("output_media_type"),
+            }
+            if "output_storage_version" in payload_v2:
+                output_binding["storage_version"] = payload_v2["output_storage_version"]
+            try:
+                output_binding = validate_content_binding(output_binding)
+            except ArtifactContentBindingError as exc:
+                raise RuntimeArchiveVerificationError(f"stage_output_content_binding_invalid:{stage_id}:{exc}") from exc
+            if output_binding.get("ref") != result.get("output_ref"):
+                raise RuntimeArchiveVerificationError(f"stage_output_content_binding_ref_mismatch:{stage_id}")
+            output_archive_path = _verify_archived_content_binding(root, output_binding, stage_id)
+            expected_archive_paths.add(output_archive_path)
+            previous_content_binding = output_binding
+
         context = bundle.get("statement", {}).get("execution_context")
         expected_context = {
             "run_id": metadata["run_id"],
