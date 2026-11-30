@@ -514,6 +514,8 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
+            (root / "trust").mkdir()
+            (root / "trust" / "registry.json").write_bytes(b"original registry")
             sources = {
                 "history_anchor_public_key": root / "anchor.pem",
                 "timestamp_ca_file": root / "tsa-ca.pem",
@@ -532,6 +534,9 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             ) -> dict[str, str]:
                 for path in sources.values():
                     path.write_bytes(b"attacker replacement")
+                self.assertIsNotNone(registry_snapshot)
+                self.assertEqual(registry_snapshot.read_bytes(), b"original registry")
+                (root / "trust" / "registry.json").write_bytes(b"replaced registry")
                 for field, expected in original.items():
                     snapshot_path = trust_policy[field]
                     self.assertIsInstance(snapshot_path, Path)
