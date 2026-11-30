@@ -123,6 +123,28 @@ class ArtifactIntegrityTests(unittest.TestCase):
         with self.assertRaisesRegex(IntegrityVerificationError, "evidence_digest_mismatch"):
             self.verify()
 
+    def test_evidence_path_replacement_after_open_uses_pinned_descriptor(self) -> None:
+        target = self.evidence_root / "scan.txt"
+        original = self.evidence_root / "scan.original"
+        real_read = __import__("os").read
+        replaced = False
+
+        def replace_path_then_read(fd: int, size: int) -> bytes:
+            nonlocal replaced
+            if not replaced:
+                target.rename(original)
+                target.write_text("attacker replacement\n", encoding="utf-8")
+                replaced = True
+            return real_read(fd, size)
+
+        with patch("safe_archive_io.os.read", side_effect=replace_path_then_read):
+            report = self.verify()
+
+        self.assertTrue(replaced)
+        self.assertEqual(report["status"], "verified")
+        self.assertEqual(original.read_text(encoding="utf-8"), "clean fixture\n")
+        self.assertEqual(target.read_text(encoding="utf-8"), "attacker replacement\n")
+
     def test_wrong_trust_key_id_is_rejected(self) -> None:
         with self.assertRaisesRegex(IntegrityVerificationError, "untrusted_signing_key_id"):
             self.verify(key_id="unexpected-key")
