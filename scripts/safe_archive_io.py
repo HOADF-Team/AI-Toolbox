@@ -114,7 +114,7 @@ def read_regular_file(
 
 
 def write_regular_file(
-    root: Path,
+    root: Path | int,
     relative: str,
     content: bytes,
     *,
