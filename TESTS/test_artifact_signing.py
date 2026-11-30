@@ -192,7 +192,7 @@ class ArtifactSigningTests(unittest.TestCase):
 
         with patch("artifact_signing.read_regular_file", side_effect=swap_then_read):
             with self.assertRaisesRegex(
-                IntegrityVerificationError, "evidence_file_missing_or_unsafe"
+                IntegrityVerificationError, "evidence_symlink_not_allowed"
             ):
                 self.sign()
 
