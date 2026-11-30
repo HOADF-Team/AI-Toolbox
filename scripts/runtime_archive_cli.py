@@ -8,14 +8,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Sequence
 
 from runtime_archive_export import create_cryptographic_runtime_archive
-from safe_archive_io import SafeFileError, read_regular_file
+from safe_archive_io import SafeFileError, read_regular_file, write_regular_file
 from runtime_archive_verification import verify_runtime_archive_cryptographically
 from strict_json import StrictJSONError, loads_strict
 from bounded_process import ProcessOutputLimitError, run_bounded_process
@@ -244,15 +243,17 @@ def _write_report(report: dict[str, Any], output: Path | None) -> None:
         sys.stdout.write(rendered)
         return
     output.parent.mkdir(parents=True, exist_ok=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-    if hasattr(os, "O_NOFOLLOW"):
-        flags |= os.O_NOFOLLOW
     try:
-        descriptor = os.open(output, flags, 0o600)
+        write_regular_file(
+            output.parent,
+            output.name,
+            rendered.encode("utf-8"),
+            overwrite=False,
+        )
     except FileExistsError as exc:
         raise RuntimeArchiveCLIError("report_destination_already_exists") from exc
-    with os.fdopen(descriptor, "w", encoding="utf-8") as report_file:
-        report_file.write(rendered)
+    except SafeFileError as exc:
+        raise RuntimeArchiveCLIError("report_destination_unavailable_or_unsafe") from exc
 
 
 def build_parser() -> argparse.ArgumentParser:
