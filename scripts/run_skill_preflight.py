@@ -84,7 +84,7 @@ def run_preflight(
 
 def _write_new_report(path: Path, rendered: str) -> None:
     """Create a new report without following or overwriting an existing path."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    # Require an existing parent; the safe writer rejects symlinked ancestors.
     try:
         write_regular_file(
             path.parent,

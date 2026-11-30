@@ -42,6 +42,17 @@ class RunSkillPreflightTests(unittest.TestCase):
                 _write_new_report(path, '{"status":"new"}\n')
             self.assertEqual(path.read_text(encoding="utf-8"), "original")
 
+    def test_report_writer_does_not_create_parent_through_symlink_ancestor(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            outside = root / "outside"
+            outside.mkdir()
+            alias = root / "alias"
+            alias.symlink_to(outside, target_is_directory=True)
+            output = alias / "new-parent" / "report.json"
+            with self.assertRaises(OSError):
+                _write_new_report(output, '{"status":"new"}\\n')
+            self.assertFalse((outside / "new-parent").exists())
     def test_selected_security_skill_returns_full_evidence_bundle(self) -> None:
         report = run_preflight(["crypto-security"])
         self.assertEqual(report["scope"], "current_process_environment_only")
