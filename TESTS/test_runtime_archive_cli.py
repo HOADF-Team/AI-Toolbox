@@ -16,6 +16,7 @@ from runtime_archive_cli import (
     export_from_request,
     load_trust_policy,
     main,
+    _write_report,
 )
 
 
@@ -289,6 +290,29 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             self.assertEqual(exporter.call_args.args[0], root)
             self.assertEqual(exporter.call_args.args[1], root / "archive")
             self.assertEqual(exporter.call_args.args[3], {"a.txt": "a.txt"})
+
+    def test_report_creation_rejects_symlink_race_without_overwriting_target(self) -> None:
+        import os
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output = root / "report.json"
+            target = root / "protected.txt"
+            target.write_text("keep this content", encoding="utf-8")
+            original_open = os.open
+
+            def create_symlink_then_open(path, flags, mode=0o777, *, dir_fd=None):
+                if Path(path) == output:
+                    output.symlink_to(target)
+                return original_open(path, flags, mode, dir_fd=dir_fd)
+
+            with patch("runtime_archive_cli.os.open", side_effect=create_symlink_then_open):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveCLIError, "report_destination_already_exists"
+                ):
+                    _write_report({"status": "verified"}, output)
+            self.assertEqual(target.read_text(encoding="utf-8"), "keep this content")
+            self.assertTrue(output.is_symlink())
 
     def test_cli_returns_nonzero_for_invalid_trust_configuration(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
