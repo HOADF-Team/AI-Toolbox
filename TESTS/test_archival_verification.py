@@ -214,7 +214,7 @@ class ArchivalVerificationTests(unittest.TestCase):
         verified = subprocess.CompletedProcess(
             ["openssl", "ts", "-verify"], 0, stdout="Verification: OK\n", stderr="",
         )
-        with patch("trust_registry_history.subprocess.run", side_effect=[details, verified]) as run:
+        with patch("trust_registry_history._run_bounded_process", side_effect=[details, verified]) as run:
             report = verify_rfc3161_timestamp(
                 b"exact signed bytes", response, ca_bundle
             )
