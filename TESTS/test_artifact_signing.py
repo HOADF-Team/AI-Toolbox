@@ -78,6 +78,32 @@ class ArtifactSigningTests(unittest.TestCase):
         self.assertEqual(report["status"], "verified")
         self.assertEqual(report["verified_evidence"], ["evidence:scan"])
 
+    def test_signing_uses_same_private_key_bytes_after_path_replacement(self) -> None:
+        import artifact_signing
+
+        other = self.root / "replacement.pem"
+        subprocess.run(
+            ["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(other)],
+            check=True, capture_output=True, timeout=15,
+        )
+        os.chmod(other, 0o600)
+        original_read = artifact_signing._read_signing_private_key
+
+        def read_then_replace(path: Path) -> bytes:
+            key_bytes = original_read(path)
+            path.write_bytes(other.read_bytes())
+            return key_bytes
+
+        with patch(
+            "artifact_signing._read_signing_private_key",
+            side_effect=read_then_replace,
+        ):
+            bundle = self.sign()
+        report = verify_integrity_bundle(
+            self.envelope, bundle, self.public_key, "test-signing-key", self.evidence_root
+        )
+        self.assertEqual(report["status"], "verified")
+
     def test_wrong_private_key_is_rejected(self) -> None:
         other = self.root / "other.pem"
         subprocess.run(

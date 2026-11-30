@@ -9,6 +9,7 @@ import base64
 import hashlib
 import os
 import re
+import stat
 import subprocess
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -44,18 +45,65 @@ def _confined_evidence_file(root: Path, relative: str) -> Path:
     return path
 
 
+def _read_signing_private_key(path: Path) -> bytes:
+    """Read one bounded private-key file through a pinned no-follow descriptor."""
+    if not isinstance(path, Path) or not hasattr(os, "O_NOFOLLOW"):
+        raise IntegrityVerificationError("signing_private_key_unavailable_or_unsafe")
+    descriptor = -1
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        details = os.fstat(descriptor)
+        if not stat.S_ISREG(details.st_mode):
+            raise IntegrityVerificationError("signing_private_key_unavailable_or_unsafe")
+        if os.name == "posix" and details.st_mode & 0o077:
+            raise IntegrityVerificationError("signing_private_key_permissions_too_open")
+        max_bytes = 1024 * 1024
+        if details.st_size > max_bytes:
+            raise IntegrityVerificationError("signing_private_key_too_large")
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(descriptor, min(1024 * 1024, max_bytes - total + 1))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise IntegrityVerificationError("signing_private_key_too_large")
+            chunks.append(chunk)
+        return b"".join(chunks)
+    except IntegrityVerificationError:
+        raise
+    except OSError as exc:
+        raise IntegrityVerificationError("signing_private_key_unavailable_or_unsafe") from exc
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
+def _write_private_key_snapshot(path: Path, key_bytes: bytes) -> None:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    descriptor = os.open(path, flags, 0o600)
+    try:
+        view = memoryview(key_bytes)
+        while view:
+            written = os.write(descriptor, view)
+            if written <= 0:
+                raise IntegrityVerificationError("signing_private_key_snapshot_failed")
+            view = view[written:]
+    except OSError as exc:
+        raise IntegrityVerificationError("signing_private_key_snapshot_failed") from exc
+    finally:
+        os.close(descriptor)
+
+
 def _private_key_matches_registry(
-    private_key: Path,
+    private_key_snapshot: Path,
     trusted_public_key: Path,
     expected_fingerprint: str,
 ) -> None:
-    if private_key.is_symlink() or not private_key.is_file():
-        raise IntegrityVerificationError("signing_private_key_unavailable_or_unsafe")
-    if os.name == "posix" and private_key.stat().st_mode & 0o077:
-        raise IntegrityVerificationError("signing_private_key_permissions_too_open")
     try:
         derived = subprocess.run(
-            ["openssl", "pkey", "-in", str(private_key), "-pubout", "-outform", "DER"],
+            ["openssl", "pkey", "-in", str(private_key_snapshot), "-pubout", "-outform", "DER"],
             check=True, capture_output=True, timeout=15,
         ).stdout
         trusted_fingerprint = public_key_fingerprint(trusted_public_key)
@@ -93,7 +141,7 @@ def create_integrity_bundle(
     if not isinstance(evidence_paths, dict) or set(evidence_paths) != set(refs):
         raise IntegrityVerificationError("evidence_paths_must_match_envelope_refs_exactly")
 
-    _private_key_matches_registry(private_key, trusted_public_key, expected_public_key_sha256)
+    private_key_bytes = _read_signing_private_key(private_key)
     root = evidence_root.resolve(strict=True)
     manifest: list[dict[str, str]] = []
     for ref in refs:
@@ -134,13 +182,18 @@ def create_integrity_bundle(
             "expires_at": expires.isoformat().replace("+00:00", "Z"),
         }
     with tempfile.TemporaryDirectory(prefix="artifact-signing-") as temp_dir:
+        private_key_snapshot = Path(temp_dir) / "signing-key.pem"
         statement_path = Path(temp_dir) / "statement.json"
         signature_path = Path(temp_dir) / "statement.sig"
+        _write_private_key_snapshot(private_key_snapshot, private_key_bytes)
+        _private_key_matches_registry(
+            private_key_snapshot, trusted_public_key, expected_public_key_sha256
+        )
         statement_path.write_bytes(canonical_json_bytes(statement))
         try:
             subprocess.run(
                 [
-                    "openssl", "pkeyutl", "-sign", "-inkey", str(private_key),
+                    "openssl", "pkeyutl", "-sign", "-inkey", str(private_key_snapshot),
                     "-rawin", "-in", str(statement_path), "-out", str(signature_path),
                 ],
                 check=True, capture_output=True, timeout=15,
