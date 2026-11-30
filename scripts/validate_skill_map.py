@@ -80,8 +80,8 @@ def validate(skills_root: Path, map_path: Path, tool_mapping_path: Path, catalog
         errors.append(f"No {SKILL_FILE} files found under {skills_root}")
 
     try:
-        tool_mapping = loads_strict(tool_mapping_path.read_text(encoding="utf-8"))
-        catalog = loads_strict(catalog_path.read_text(encoding="utf-8"))
+        tool_mapping = loads_strict(read_regular_file(tool_mapping_path.parent, tool_mapping_path.name, max_bytes=16 * 1024 * 1024).decode("utf-8"))
+        catalog = loads_strict(read_regular_file(catalog_path.parent, catalog_path.name, max_bytes=16 * 1024 * 1024).decode("utf-8"))
         tool_skills = tool_mapping.get("skills", [])
         tool_skill_ids = [
             item["id"] for item in tool_skills

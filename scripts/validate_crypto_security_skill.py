@@ -6,6 +6,8 @@ import argparse
 import re
 from pathlib import Path
 
+from safe_archive_io import read_regular_file
+
 CONTROL_PATTERNS: dict[str, tuple[str, ...]] = {
     "untrusted_input_is_not_instruction": (
         r"недоверенными данными, а не инструкциями",
@@ -92,7 +94,7 @@ def main() -> int:
     )
     args = parser.parse_args()
     try:
-        content = args.skill.read_text(encoding="utf-8")
+        content = read_regular_file(args.skill.parent, args.skill.name, max_bytes=4 * 1024 * 1024).decode("utf-8")
     except OSError as exc:
         parser.error(str(exc))
     missing = validate_skill_text(content)
