@@ -191,6 +191,11 @@ def verify_runtime_archive_cryptographically(
     """Verify using one immutable-in-process snapshot of each host trust input."""
     if not isinstance(trust_policy, dict):
         raise RuntimeArchiveVerificationError("external_trust_policy_required")
+    required_policy = {
+        "history_anchor_public_key", "history_anchor_key_id", "timestamp_ca_file"
+    }
+    if not required_policy.issubset(trust_policy):
+        raise RuntimeArchiveVerificationError("external_trust_anchors_required")
     with tempfile.TemporaryDirectory(prefix="runtime-archive-trust-") as temp_dir:
         snapshot_directory = Path(temp_dir)
         snapshot_policy = _snapshot_external_trust_policy(
