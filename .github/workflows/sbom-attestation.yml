@@ -37,7 +37,6 @@ jobs:
           git clone --depth 1 --branch main https://github.com/HOADF-Team/Personal-AI-Library.git "$RUNNER_TEMP/Personal-AI-Library"
           library_sha="$(git -C "$RUNNER_TEMP/Personal-AI-Library" rev-parse HEAD)"
           python3 scripts/validate_skill_map.py --skills-root "$RUNNER_TEMP/Personal-AI-Library/skills"
-          echo "library_sha=$library_sha" >> "$GITHUB_OUTPUT"
           python3 - "$RUNNER_TEMP/Personal-AI-Library.materials.json" "$library_sha" <<'PY'
           import json
           import sys
