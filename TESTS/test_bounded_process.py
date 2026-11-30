@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 import unittest
 
 from pathlib import Path
@@ -78,11 +79,13 @@ class BoundedProcessTests(unittest.TestCase):
             "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(10)']); "
             "time.sleep(10)"
         )
+        started = time.monotonic()
         with self.assertRaises(subprocess.TimeoutExpired):
             run_bounded_process(
                 [sys.executable, "-c", code],
                 timeout=0.1,
             )
+        self.assertLess(time.monotonic() - started, 3)
 
     def test_check_raises_called_process_error(self) -> None:
         with self.assertRaises(subprocess.CalledProcessError):
