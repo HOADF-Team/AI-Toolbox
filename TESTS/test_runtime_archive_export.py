@@ -70,7 +70,7 @@ class RuntimeArchiveExportTests(unittest.TestCase):
         byte_files = {
             "workflow/stages/alpha/timestamp.tsr": b"synthetic timestamp response",
             "workflow/stages/alpha/evidence/proof.txt": (
-                b"-----BEGIN " + b"PRIVATE KEY-----" if private_evidence else b"synthetic evidence"
+                b"-----BEGIN DSA " + b"PRIVATE KEY-----" if private_evidence else b"synthetic evidence"
             ),
             "trust/keys/test.pub": b"-----BEGIN PUBLIC KEY-----\nfixture\n",
             "trust/history-anchor.tsr": b"synthetic anchor timestamp",
