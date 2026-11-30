@@ -107,6 +107,57 @@ class RuntimeArchiveExportTests(unittest.TestCase):
             self.assertTrue((root / "archive" / "workflow" / "contract.json").is_file())
             self.assertTrue((root / "archive" / "trust" / "history-anchor.tsr").is_file())
 
+    def make_content_bound_source(self, root: Path, *, wrong_bytes: bool = False):
+        import hashlib
+
+        source, files, metadata = self.make_source(root)
+        root_bytes = b"root input bytes"
+        output_bytes = b"verified stage output"
+        root_digest = hashlib.sha256(root_bytes).hexdigest()
+        output_digest = hashlib.sha256(output_bytes).hexdigest()
+        stage_path = source / "workflow/stages/alpha.json"
+        stage = json.loads(stage_path.read_text(encoding="utf-8"))
+        provenance = stage["artifact_provenance"]
+        provenance.update({"envelope_version": "2.0", "content_binding_version": "1"})
+        provenance["inputs"] = [{
+            "ref": "root", "artifact_type": "workflow.stage_input",
+            "content_binding": {
+                "ref": "root", "sha256": root_digest,
+                "size_bytes": len(root_bytes), "media_type": "application/octet-stream",
+            },
+        }]
+        provenance["payload"] = {
+            "output_ref": "out:alpha", "output_sha256": output_digest,
+            "output_size_bytes": len(output_bytes),
+            "output_media_type": "application/octet-stream",
+        }
+        stage_path.write_text(json.dumps(stage), encoding="utf-8")
+        artifacts = {
+            f"workflow/artifacts/{root_digest}": root_bytes,
+            f"workflow/artifacts/{output_digest}": (b"wrong" if wrong_bytes else output_bytes),
+        }
+        for relative, data in artifacts.items():
+            target = source / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            files[relative] = relative
+        return source, files, metadata
+
+    def test_content_bound_export_includes_and_verifies_bound_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_content_bound_source(root)
+            report = create_cryptographic_runtime_archive(source, root / "archive", metadata, files)
+            self.assertEqual(report["status"], "archive_integrity_verified")
+            self.assertTrue((root / "archive/workflow/artifacts").is_dir())
+
+    def test_content_bound_export_rejects_artifact_digest_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_content_bound_source(root, wrong_bytes=True)
+            with self.assertRaisesRegex(RuntimeArchiveExportError, "export_content_artifact_(size|digest)_mismatch"):
+                create_cryptographic_runtime_archive(source, root / "archive", metadata, files)
+
     def test_missing_stage_timestamp_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
