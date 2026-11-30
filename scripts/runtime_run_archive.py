@@ -147,6 +147,8 @@ def create_runtime_archive(
         raise RuntimeArchiveError("archive_verification_policy_required")
     if not isinstance(files, dict) or not files:
         raise RuntimeArchiveError("archive_file_map_required")
+    if len(files) + 1 > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveError("archive_file_count_limit_exceeded")
 
     source_base = Path(source_root).resolve(strict=True)
     target = Path(destination).absolute()
@@ -245,6 +247,8 @@ def verify_runtime_archive(archive_root: Path) -> dict[str, Any]:
     entries = manifest.get("entries")
     if not isinstance(entries, list):
         raise RuntimeArchiveError("archive_manifest_entries_required")
+    if len(entries) > MAX_ARCHIVE_FILES:
+        raise RuntimeArchiveError("archive_file_count_limit_exceeded")
 
     declared: dict[str, dict[str, Any]] = {}
     ordered_paths: list[str] = []
