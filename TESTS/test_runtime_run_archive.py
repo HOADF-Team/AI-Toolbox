@@ -329,6 +329,19 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         with self.assertRaises(SafeFileError):
             read_regular_file(self.source, "linked.txt")
 
+    def test_descriptor_reader_rejects_symlink_in_root_path_components(self) -> None:
+        outside = self.root / "outside-root"
+        nested = outside / "nested"
+        nested.mkdir(parents=True)
+        (nested / "report.json").write_text('{"status":"outside"}', encoding="utf-8")
+        alias = self.root / "root-alias"
+        try:
+            alias.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable on this platform")
+        with self.assertRaises(SafeFileError):
+            read_regular_file(alias / "nested", "report.json")
+
     def test_descriptor_reader_rejects_symlinked_parent_component(self) -> None:
         outside = self.root / "outside"
         outside.mkdir()
