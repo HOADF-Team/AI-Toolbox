@@ -148,9 +148,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh attestation verify "${{ steps.source.outputs.archive }}" \\
-            --repo "$GITHUB_REPOSITORY" \\
-            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/sbom-attestation.yml" \\
+          gh attestation verify "${{ steps.source.outputs.archive }}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/sbom-attestation.yml" \
             --predicate-type "https://github.com/HOADF-Team/AI-Toolbox/attestations/external-materials/v1"
 
       - name: Verify CycloneDX SBOM attestation and signer workflow identity
