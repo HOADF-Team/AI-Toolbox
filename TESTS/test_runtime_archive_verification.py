@@ -140,7 +140,10 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         )
         return archive, registry_key, tsa_ca
 
-    def verify_with_fixtures(self, archive: Path, anchor_key: Path, tsa_ca: Path):
+    def verify_with_fixtures(
+        self, archive: Path, anchor_key: Path, tsa_ca: Path,
+        *, expected_run_id: str | None = None,
+    ):
         checkpoint = {"event_count": 0, "head_sha256": "0" * 64}
         policy = {
             "history_anchor_public_key": anchor_key,
@@ -148,6 +151,8 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             "timestamp_ca_file": tsa_ca,
             "require_trusted_timestamps": True,
         }
+        if expected_run_id is not None:
+            policy["expected_run_id"] = expected_run_id
         with (
             patch(
                 "runtime_archive_verification.verify_history_anchor",
@@ -259,6 +264,40 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(RuntimeArchiveVerificationError, "stage_content_size_mismatch:alpha|stage_content_digest_mismatch:alpha"):
                 self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
+    def test_host_expected_run_id_accepts_matching_archive(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            report, _, _ = self.verify_with_fixtures(
+                archive, anchor_key, tsa_ca, expected_run_id="run-001"
+            )
+        self.assertEqual(report["run_id"], "run-001")
+
+    def test_host_expected_run_id_rejects_replayed_or_wrong_run_archive(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError, "archive_run_id_mismatch"
+            ):
+                self.verify_with_fixtures(
+                    archive, anchor_key, tsa_ca, expected_run_id="expected-new-run"
+                )
+
+    def test_host_expected_run_id_must_be_nonempty(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError, "expected_run_id_policy_invalid"
+            ):
+                verify_runtime_archive_cryptographically(
+                    archive,
+                    {
+                        "history_anchor_public_key": anchor_key,
+                        "history_anchor_key_id": "external-anchor",
+                        "timestamp_ca_file": tsa_ca,
+                        "expected_run_id": " ",
+                    },
+                )
 
     def test_complete_archive_is_verified_with_external_trust_roots(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
