@@ -17,7 +17,13 @@ from pathlib import Path
 from typing import Any
 
 from artifact_integrity import IntegrityVerificationError, canonical_json_bytes, sha256_bytes
-from safe_archive_io import SafeFileError, read_regular_file
+from safe_archive_io import (
+    MAX_PATH_COMPONENT_BYTES,
+    MAX_PATH_COMPONENTS,
+    MAX_RELATIVE_PATH_BYTES,
+    SafeFileError,
+    read_regular_file,
+)
 from trust_registry import TrustRegistryError, public_key_fingerprint
 
 _KEY_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -26,8 +32,17 @@ _KEY_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 def _confined_evidence_file(root: Path, relative: str) -> Path:
     if not isinstance(relative, str) or not relative.strip():
         raise IntegrityVerificationError("evidence_path_required")
+    if (
+        len(relative) > MAX_RELATIVE_PATH_BYTES
+        or any(0xD800 <= ord(char) <= 0xDFFF for char in relative)
+    ):
+        raise IntegrityVerificationError("evidence_path_must_be_relative_and_confined")
     rel = Path(relative)
-    if rel.is_absolute() or ".." in rel.parts:
+    if (
+        rel.is_absolute() or ".." in rel.parts
+        or len(rel.parts) > MAX_PATH_COMPONENTS
+        or any(len(part) > MAX_PATH_COMPONENT_BYTES for part in rel.parts)
+    ):
         raise IntegrityVerificationError("evidence_path_must_be_relative_and_confined")
     base = root.resolve(strict=True)
     current = base
