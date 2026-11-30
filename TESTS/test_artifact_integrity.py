@@ -100,6 +100,32 @@ class ArtifactIntegrityTests(unittest.TestCase):
         self.assertEqual(report["status"], "verified")
         self.assertEqual(report["verified_evidence"], ["evidence:scan"])
 
+    def test_public_key_path_replacement_after_snapshot_uses_original_bytes(self) -> None:
+        replacement = self.root / "replacement.pub"
+        subprocess.run(
+            ["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(self.root / "other-private.pem")],
+            check=True, capture_output=True, timeout=15,
+        )
+        subprocess.run(
+            ["openssl", "pkey", "-in", str(self.root / "other-private.pem"), "-pubout", "-out", str(replacement)],
+            check=True, capture_output=True, timeout=15,
+        )
+        original_run = subprocess.run
+        replaced = False
+
+        def replace_before_openssl(*args, **kwargs):
+            nonlocal replaced
+            command = args[0]
+            if isinstance(command, list) and command[:3] == ["openssl", "pkeyutl", "-verify"]:
+                self.public_key.write_bytes(replacement.read_bytes())
+                replaced = True
+            return original_run(*args, **kwargs)
+
+        with patch("artifact_integrity.subprocess.run", side_effect=replace_before_openssl):
+            report = self.verify()
+        self.assertTrue(replaced)
+        self.assertEqual(report["status"], "verified")
+
     def test_modified_payload_is_rejected(self) -> None:
         bad = copy.deepcopy(self.envelope)
         bad["payload"]["result"] = "tampered"
