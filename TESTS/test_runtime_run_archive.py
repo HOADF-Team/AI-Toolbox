@@ -128,7 +128,7 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             self.skipTest("symlinks are unavailable on this platform")
         files = dict(self.files)
         files["evidence/linked.txt"] = "linked.txt"
-        with self.assertRaisesRegex(RuntimeArchiveError, "source_symlink"):
+        with self.assertRaisesRegex(RuntimeArchiveError, "source_file_unavailable_or_unsafe"):
             create_runtime_archive(self.source, self.destination, self.metadata, files)
 
     def test_unsafe_archive_path_is_rejected(self) -> None:
