@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
+import time
 import unittest
 
 from pathlib import Path
@@ -55,6 +57,37 @@ class BoundedProcessTests(unittest.TestCase):
                 [sys.executable, "-c", "import time; time.sleep(10)"],
                 timeout=0.05,
             )
+
+    @unittest.skipUnless(os.name == "posix", "process-group termination is POSIX-specific")
+    def test_normal_exit_cleans_up_background_descendant_holding_pipes(self) -> None:
+        code = (
+            "import subprocess,sys; "
+            "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(10)']); "
+            "print('leader finished', flush=True)"
+        )
+        started = time.monotonic()
+        result = run_bounded_process(
+            [sys.executable, "-c", code],
+            text=True,
+            timeout=2,
+        )
+        self.assertLess(time.monotonic() - started, 3)
+        self.assertEqual(result.stdout, "leader finished\n")
+
+    @unittest.skipUnless(os.name == "posix", "process-group termination is POSIX-specific")
+    def test_timeout_kills_descendant_holding_output_pipes(self) -> None:
+        code = (
+            "import subprocess,sys,time; "
+            "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(10)']); "
+            "time.sleep(10)"
+        )
+        started = time.monotonic()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            run_bounded_process(
+                [sys.executable, "-c", code],
+                timeout=0.1,
+            )
+        self.assertLess(time.monotonic() - started, 3)
 
     def test_check_raises_called_process_error(self) -> None:
         with self.assertRaises(subprocess.CalledProcessError):

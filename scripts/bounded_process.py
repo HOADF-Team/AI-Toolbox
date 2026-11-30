@@ -1,6 +1,8 @@
 """Subprocess execution with bounded captured output for security-sensitive tools."""
 from __future__ import annotations
 
+import os
+import signal
 import subprocess
 import threading
 from collections.abc import Sequence
@@ -39,17 +41,24 @@ def run_bounded_process(
         stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        start_new_session=os.name == "posix",
     )
     assert process.stdout is not None and process.stderr is not None
     output = {"stdout": bytearray(), "stderr": bytearray()}
     exceeded = threading.Event()
 
-    def terminate() -> None:
-        exceeded.set()
+    def kill_process_tree() -> None:
         try:
-            process.kill()
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGKILL)
+            else:
+                process.kill()
         except OSError:
             pass
+
+    def terminate() -> None:
+        exceeded.set()
+        kill_process_tree()
 
     def drain(stream: BinaryIO, name: str) -> None:
         buffer = output[name]
@@ -90,11 +99,12 @@ def run_bounded_process(
 
     try:
         returncode = process.wait(timeout=timeout)
+        # A successful leader may still leave background descendants holding
+        # inherited pipes or running after the bounded command has completed.
+        if os.name == "posix":
+            kill_process_tree()
     except subprocess.TimeoutExpired as exc:
-        try:
-            process.kill()
-        except OSError:
-            pass
+        kill_process_tree()
         process.wait()
         if writer is not None:
             writer.join()
