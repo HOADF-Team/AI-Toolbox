@@ -287,6 +287,41 @@
         "cosign",
         "openssh-client"
       ]
+    },
+    {
+      "id": "connector-management",
+      "required_any": [],
+      "recommended": []
+    },
+    {
+      "id": "github-connector",
+      "required_any": [],
+      "recommended": []
+    },
+    {
+      "id": "huggingface-connector",
+      "required_any": [],
+      "recommended": []
+    },
+    {
+      "id": "supabase-connector",
+      "required_any": [],
+      "recommended": []
+    },
+    {
+      "id": "google-calendar-connector",
+      "required_any": [],
+      "recommended": []
+    },
+    {
+      "id": "canva-connector",
+      "required_any": [],
+      "recommended": []
+    },
+    {
+      "id": "chatgpt-space-connector",
+      "required_any": [],
+      "recommended": []
     }
   ]
 }
