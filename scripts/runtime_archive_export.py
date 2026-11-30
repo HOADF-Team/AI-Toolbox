@@ -8,7 +8,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
@@ -18,7 +17,6 @@ from runtime_run_archive import (
     MAX_ARCHIVE_TOTAL_BYTES,
     RuntimeArchiveError,
     create_runtime_archive,
-    verify_runtime_archive,
 )
 from safe_archive_io import SafeFileError, read_regular_file
 from strict_json import StrictJSONError, loads_strict
@@ -332,12 +330,14 @@ def create_cryptographic_runtime_archive(
                 raise RuntimeArchiveError("export_packaged_content_artifact_mismatch")
 
     try:
-        create_runtime_archive(source_base, destination_path, metadata, normalized)
-        final_report = verify_runtime_archive(
-            destination_path, file_validator=validate_packaged_file
+        return create_runtime_archive(
+            source_base,
+            destination_path,
+            metadata,
+            normalized,
+            file_validator=validate_packaged_file,
         )
     except RuntimeArchiveError as exc:
-        shutil.rmtree(destination_path, ignore_errors=True)
         error_code = str(exc)
         if error_code.startswith("export_packaged_"):
             raise RuntimeArchiveExportError(error_code) from exc
@@ -345,8 +345,6 @@ def create_cryptographic_runtime_archive(
             "export_packaged_archive_verification_failed"
         ) from exc
     except OSError as exc:
-        shutil.rmtree(destination_path, ignore_errors=True)
         raise RuntimeArchiveExportError(
             "export_packaged_archive_verification_failed"
         ) from exc
-    return final_report
