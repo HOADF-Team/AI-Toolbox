@@ -98,11 +98,11 @@ class RuntimeArchiveEndToEndTests(unittest.TestCase):
         registry_path.write_text(json.dumps(registry), encoding="utf-8")
 
         resolver = InMemoryArtifactResolver(
-            allowed_ref_prefixes=("fixture:", "stage-output:"),
+            allowed_ref_prefixes=("scenario", "stage-output:"),
             allowed_media_types=frozenset({"application/octet-stream"}),
         )
         root_artifact = resolver.put(
-            "fixture:root-input", b"synthetic immutable root input",
+            "scenario", b"synthetic immutable root input",
             media_type="application/octet-stream", storage_version="root-generation-1",
         )
         bound_artifacts: dict[str, bytes] = {
