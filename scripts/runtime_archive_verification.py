@@ -25,6 +25,7 @@ from runtime_run_archive import (
     verify_runtime_archive,
 )
 from safe_archive_io import SafeFileError, read_regular_file
+from bounded_process import ProcessOutputLimitError, run_bounded_process
 from trust_registry_history import (
     RFC3161TrustSnapshot,
     _make_rfc3161_trust_snapshot_from_pinned_paths,
@@ -62,11 +63,14 @@ def _file_sha256(path: Path, label: str) -> str:
 
 def _public_key_spki_sha256(path: Path) -> str:
     try:
-        completed = subprocess.run(
-            ["openssl", "pkey", "-pubin", "-in", str(path), "-outform", "DER"],
-            check=False, capture_output=True, timeout=15,
+        public_key_bytes = read_regular_file(
+            path.parent, path.name, max_bytes=1024 * 1024
         )
-    except (OSError, subprocess.TimeoutExpired) as exc:
+        completed = run_bounded_process(
+            ["openssl", "pkey", "-pubin", "-inform", "PEM", "-outform", "DER"],
+            input=public_key_bytes, check=False, timeout=15,
+        )
+    except (OSError, SafeFileError, subprocess.TimeoutExpired, ProcessOutputLimitError) as exc:
         raise RuntimeArchiveVerificationError("history_anchor_spki_export_failed") from exc
     if completed.returncode != 0 or not completed.stdout:
         raise RuntimeArchiveVerificationError("history_anchor_spki_export_failed")
