@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from artifact_integrity import IntegrityVerificationError, canonical_json_bytes, sha256_bytes
+from safe_archive_io import SafeFileError, read_regular_file
 from trust_registry import TrustRegistryError, public_key_fingerprint
 
 _KEY_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -96,11 +97,16 @@ def create_integrity_bundle(
     root = evidence_root.resolve(strict=True)
     manifest: list[dict[str, str]] = []
     for ref in refs:
-        path = _confined_evidence_file(root, evidence_paths[ref])
+        relative_path = evidence_paths[ref]
+        _confined_evidence_file(root, relative_path)
+        try:
+            evidence_bytes = read_regular_file(root, relative_path)
+        except (OSError, SafeFileError) as exc:
+            raise IntegrityVerificationError("evidence_file_missing_or_unsafe") from exc
         manifest.append({
             "ref": ref,
-            "path": evidence_paths[ref],
-            "sha256": sha256_bytes(path.read_bytes()),
+            "path": relative_path,
+            "sha256": sha256_bytes(evidence_bytes),
         })
 
     statement: dict[str, Any] = {
