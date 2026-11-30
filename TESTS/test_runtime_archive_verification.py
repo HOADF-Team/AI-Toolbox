@@ -688,6 +688,10 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                 now: object = None, registry_snapshot: Path | None = None,
                 tsa_trust_snapshot: object = None,
             ) -> dict[str, str]:
+                self.assertEqual(
+                    (archive_root / "MANIFEST.json").read_bytes(),
+                    b"original manifest",
+                )
                 for path in sources.values():
                     path.write_bytes(b"attacker replacement")
                 self.assertIsNotNone(registry_snapshot)
@@ -707,13 +711,16 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             verify_calls = 0
 
             def fake_archive_verification(
-                archive_root: Path, file_validator: object = None
+                archive_root: Path, file_validator: object = None,
+                manifest_validator: object = None,
             ) -> dict[str, object]:
                 nonlocal verify_calls
                 verify_calls += 1
                 if verify_calls == 1:
                     assert callable(file_validator)
                     file_validator("trust/registry.json", b"original registry")
+                    assert callable(manifest_validator)
+                    manifest_validator(b"original manifest")
                     (archive_root / "MANIFEST.json").write_bytes(b"{}")
                 return {"status": "verified"}
 
