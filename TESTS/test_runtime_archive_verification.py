@@ -527,7 +527,8 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                 path.write_bytes(original[field])
 
             def verify_after_replacement(
-                archive_root: Path, trust_policy: dict[str, object], now: object = None
+                archive_root: Path, trust_policy: dict[str, object],
+                now: object = None, registry_snapshot: Path | None = None,
             ) -> dict[str, str]:
                 for path in sources.values():
                     path.write_bytes(b"attacker replacement")
