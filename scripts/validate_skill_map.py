@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import stat
 from pathlib import Path
 
-from safe_archive_io import read_regular_file
+from safe_archive_io import _open_root_directory, read_regular_file
 from strict_json import StrictJSONError, loads_strict
 
 
@@ -16,22 +18,56 @@ SKILL_FILE = "SKILL.md"
 
 
 def discover_skills(skills_root: Path) -> set[str]:
-    if skills_root.is_symlink():
-        raise ValueError(f"Skills directory must not be a symbolic link: {skills_root}")
-    if not skills_root.is_dir():
-        raise ValueError(f"Skills directory does not exist: {skills_root}")
+    """Discover Skills through pinned directory descriptors, never path rechecks."""
+    if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
+        raise ValueError("Secure Skill directory discovery is unavailable on this platform")
+
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    try:
+        root_fd = _open_root_directory(skills_root, flags)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Skills directory is unavailable or unsafe: {skills_root}") from exc
 
     discovered: set[str] = set()
-    for skill_dir in sorted(skills_root.iterdir()):
-        if skill_dir.is_symlink():
-            raise ValueError(f"Skill directory must not be a symbolic link: {skill_dir}")
-        if not skill_dir.is_dir():
-            continue
-        skill_file = skill_dir / SKILL_FILE
-        if skill_file.is_symlink():
-            raise ValueError(f"Skill manifest must not be a symbolic link: {skill_file}")
-        if skill_file.is_file():
-            discovered.add(skill_dir.name)
+    try:
+        for name in sorted(os.listdir(root_fd)):
+            try:
+                entry_stat = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+            except OSError as exc:
+                raise ValueError(f"Cannot inspect Skill entry: {name}") from exc
+            if stat.S_ISLNK(entry_stat.st_mode):
+                raise ValueError(f"Skill directory must not be a symbolic link: {name}")
+            if not stat.S_ISDIR(entry_stat.st_mode):
+                continue
+
+            try:
+                skill_fd = os.open(name, flags, dir_fd=root_fd)
+            except OSError as exc:
+                raise ValueError(f"Skill directory changed or is unsafe: {name}") from exc
+            try:
+                opened_stat = os.fstat(skill_fd)
+                if not stat.S_ISDIR(opened_stat.st_mode):
+                    raise ValueError(f"Skill entry is not a directory: {name}")
+                try:
+                    manifest_stat = os.stat(
+                        SKILL_FILE, dir_fd=skill_fd, follow_symlinks=False
+                    )
+                except FileNotFoundError:
+                    continue
+                except OSError as exc:
+                    raise ValueError(f"Cannot inspect Skill manifest: {name}") from exc
+                if stat.S_ISLNK(manifest_stat.st_mode):
+                    raise ValueError(
+                        f"Skill manifest must not be a symbolic link: {name}/{SKILL_FILE}"
+                    )
+                if stat.S_ISREG(manifest_stat.st_mode):
+                    discovered.add(name)
+            finally:
+                os.close(skill_fd)
+    except OSError as exc:
+        raise ValueError(f"Cannot enumerate Skills directory: {skills_root}") from exc
+    finally:
+        os.close(root_fd)
     return discovered
 
 
