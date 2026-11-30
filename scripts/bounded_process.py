@@ -1,6 +1,7 @@
 """Subprocess execution with bounded captured output for security-sensitive tools."""
 from __future__ import annotations
 
+import math
 import os
 import signal
 import subprocess
@@ -10,6 +11,8 @@ from collections.abc import Sequence
 from typing import Any, BinaryIO, cast
 
 DEFAULT_MAX_PROCESS_OUTPUT_BYTES = 1024 * 1024
+MAX_PROCESS_INPUT_BYTES = 16 * 1024 * 1024
+MAX_PROCESS_OUTPUT_BYTES = 16 * 1024 * 1024
 _READ_CHUNK_BYTES = 8192
 
 
@@ -30,12 +33,25 @@ def run_bounded_process(
     """Run a process while independently bounding captured stdout and stderr."""
     if not command or any(not isinstance(part, str) or not part for part in command):
         raise ValueError("process_command_must_be_nonempty_strings")
-    if type(max_output_bytes) is not int or max_output_bytes < 0:
+    if (
+        type(max_output_bytes) is not int
+        or max_output_bytes < 0
+        or max_output_bytes > MAX_PROCESS_OUTPUT_BYTES
+    ):
         raise ValueError("invalid_process_output_limit")
+    if timeout is not None and (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise ValueError("invalid_process_timeout")
     if not capture_output:
         raise ValueError("bounded_process_capture_required")
     if input is not None and not isinstance(input, bytes):
         raise ValueError("process_input_must_be_bytes")
+    if input is not None and len(input) > MAX_PROCESS_INPUT_BYTES:
+        raise ValueError("process_input_limit_exceeded")
 
     process = subprocess.Popen(
         list(command),
