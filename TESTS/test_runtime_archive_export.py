@@ -250,5 +250,31 @@ class RuntimeArchiveExportTests(unittest.TestCase):
                 create_cryptographic_runtime_archive(source, root / "archive", metadata, files)
 
 
+    def test_export_rejects_private_key_swapped_in_after_preflight(self) -> None:
+        import runtime_archive_export
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            original_packager = runtime_archive_export.create_runtime_archive
+
+            def swap_private_key_then_package(source_root, destination, archive_metadata, file_map):
+                evidence = source / "workflow/stages/alpha/evidence/proof.txt"
+                evidence.write_bytes(b"-----BEGIN PRIVATE KEY-----\\nsecret\\n")
+                return original_packager(source_root, destination, archive_metadata, file_map)
+
+            with patch(
+                "runtime_archive_export.create_runtime_archive",
+                side_effect=swap_private_key_then_package,
+            ):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveExportError,
+                    "export_packaged_private_key_material_not_allowed",
+                ):
+                    create_cryptographic_runtime_archive(
+                        source, root / "archive", metadata, files
+                    )
+            self.assertFalse((root / "archive").exists())
+
 if __name__ == "__main__":
     unittest.main()
