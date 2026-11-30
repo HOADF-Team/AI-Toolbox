@@ -119,6 +119,48 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeArchiveCLIError, "trust_config_unknown_fields"):
                 load_trust_policy(config)
 
+    def test_trust_config_rejects_oversized_config_and_key_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            config = root / "trust.json"
+            with config.open("wb") as stream:
+                stream.truncate(1024 * 1024 + 1)
+            with self.assertRaisesRegex(
+                RuntimeArchiveCLIError, "trust_config_file_unavailable"
+            ):
+                load_trust_policy(config)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anchor = root / "anchor.pub"
+            with anchor.open("wb") as stream:
+                stream.truncate(1024 * 1024 + 1)
+            tsa = root / "tsa.pem"
+            tsa.write_text("certificate", encoding="utf-8")
+            config = root / "trust.json"
+            config.write_text(json.dumps({
+                "history_anchor_public_key": "anchor.pub",
+                "history_anchor_key_id": "anchor",
+                "timestamp_ca_file": "tsa.pem",
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(
+                RuntimeArchiveCLIError,
+                "history_anchor_public_key_file_unavailable_or_unsafe",
+            ):
+                load_trust_policy(config)
+
+    def test_trust_config_rejects_symlink_config_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "actual.json"
+            target.write_text("{}", encoding="utf-8")
+            config = root / "trust.json"
+            config.symlink_to(target)
+            with self.assertRaisesRegex(
+                RuntimeArchiveCLIError, "trust_config_file_unavailable"
+            ):
+                load_trust_policy(config)
+
     def test_trust_config_rejects_private_key_material(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
