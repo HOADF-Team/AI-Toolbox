@@ -10,6 +10,7 @@ import re
 from email.utils import parsedate_to_datetime
 import subprocess
 import tempfile
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -49,6 +50,76 @@ _ACTIONS = {"key_added", "key_retired", "key_revoked", "key_rotated"}
 
 class RegistryHistoryError(ValueError):
     """Raised when a registry lifecycle history fails validation."""
+
+MAX_OPENSSL_OUTPUT_BYTES = 1024 * 1024
+
+
+def _run_bounded_process(
+    command: list[str],
+    *,
+    check: bool = False,
+    capture_output: bool = True,
+    text: bool = True,
+    timeout: float = 20,
+) -> subprocess.CompletedProcess:
+    """Run a child process while bounding captured stdout and stderr independently."""
+    if not capture_output:
+        raise RegistryHistoryError("bounded_process_capture_required")
+    process = subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    )
+    assert process.stdout is not None and process.stderr is not None
+    output = {"stdout": bytearray(), "stderr": bytearray()}
+    exceeded = threading.Event()
+
+    def drain(stream, name: str) -> None:
+        while True:
+            chunk = stream.read(8192)
+            if not chunk:
+                return
+            buffer = output[name]
+            if len(buffer) + len(chunk) > MAX_OPENSSL_OUTPUT_BYTES:
+                exceeded.set()
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+                return
+            buffer.extend(chunk)
+
+    readers = [
+        threading.Thread(target=drain, args=(process.stdout, "stdout"), daemon=True),
+        threading.Thread(target=drain, args=(process.stderr, "stderr"), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+    try:
+        returncode = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        process.kill()
+        process.wait()
+        for reader in readers:
+            reader.join()
+        raise subprocess.TimeoutExpired(
+            command, timeout, output=bytes(output["stdout"]),
+            stderr=bytes(output["stderr"]),
+        ) from exc
+    for reader in readers:
+        reader.join()
+    if exceeded.is_set():
+        raise RegistryHistoryError("openssl_output_limit_exceeded")
+    stdout = bytes(output["stdout"])
+    stderr = bytes(output["stderr"])
+    if text:
+        stdout = stdout.decode("utf-8", errors="replace")
+        stderr = stderr.decode("utf-8", errors="replace")
+    completed = subprocess.CompletedProcess(command, returncode, stdout, stderr)
+    if check and returncode != 0:
+        raise subprocess.CalledProcessError(
+            returncode, command, output=stdout, stderr=stderr
+        )
+    return completed
+
 
 
 _TSA_TRUST_SNAPSHOT_TOKEN = object()
@@ -498,7 +569,7 @@ def verify_rfc3161_timestamp(
         data_path = work / "timestamped-data.bin"
         data_path.write_bytes(data)
         try:
-            details = subprocess.run(
+            details = _run_bounded_process(
                 ["openssl", "ts", "-reply", "-in", str(timestamp_response), "-text"],
                 check=False, capture_output=True, text=True, timeout=20,
             )
