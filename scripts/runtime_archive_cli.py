@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -240,10 +241,16 @@ def _write_report(report: dict[str, Any], output: Path | None) -> None:
     if output is None:
         sys.stdout.write(rendered)
         return
-    if output.exists() or output.is_symlink():
-        raise RuntimeArchiveCLIError("report_destination_already_exists")
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(rendered, encoding="utf-8")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        descriptor = os.open(output, flags, 0o600)
+    except FileExistsError as exc:
+        raise RuntimeArchiveCLIError("report_destination_already_exists") from exc
+    with os.fdopen(descriptor, "w", encoding="utf-8") as report_file:
+        report_file.write(rendered)
 
 
 def build_parser() -> argparse.ArgumentParser:
