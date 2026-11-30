@@ -321,11 +321,11 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             original_open = os.open
 
             def create_symlink_then_open(path, flags, mode=0o777, *, dir_fd=None):
-                if Path(path) == output:
+                if Path(path).name == output.name and dir_fd is not None:
                     output.symlink_to(target)
                 return original_open(path, flags, mode, dir_fd=dir_fd)
 
-            with patch("runtime_archive_cli.os.open", side_effect=create_symlink_then_open):
+            with patch("safe_archive_io.os.open", side_effect=create_symlink_then_open):
                 with self.assertRaisesRegex(
                     RuntimeArchiveCLIError, "report_destination_already_exists"
                 ):
