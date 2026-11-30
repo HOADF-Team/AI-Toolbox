@@ -142,6 +142,21 @@ def _read_json(root: Path, relative: str) -> Any:
         raise RuntimeArchiveVerificationError(f"invalid_archive_json:{relative}") from exc
 
 
+def _read_registry_snapshot(path: Path) -> Any:
+    """Load the archived registry from a bounded, pinned regular-file read."""
+    try:
+        raw = read_regular_file(
+            path.parent, path.name, max_bytes=16 * 1024 * 1024
+        )
+        return loads_strict(raw.decode("utf-8"))
+    except (
+        OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError
+    ) as exc:
+        raise RuntimeArchiveVerificationError(
+            "invalid_archive_json:trust/registry.json"
+        ) from exc
+
+
 
 def _content_artifact_path(binding: dict[str, Any]) -> str:
     return f"workflow/artifacts/{binding['sha256']}"
@@ -421,12 +436,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
     # cryptographic trust anchor. Enforce the verifier's schema-derived file
     # allowlist so an attacker cannot append an unrelated file and simply
     # rewrite MANIFEST.json to make the expanded package self-consistent.
-    try:
-        registry = loads_strict(registry_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
-        raise RuntimeArchiveVerificationError(
-            "invalid_archive_json:trust/registry.json"
-        ) from exc
+    registry = _read_registry_snapshot(registry_path)
     registry_keys = registry.get("keys") if isinstance(registry, dict) else None
     if not isinstance(registry_keys, list):
         raise RuntimeArchiveVerificationError("trust_registry_package_invalid")
