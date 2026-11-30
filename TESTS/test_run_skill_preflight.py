@@ -12,19 +12,6 @@ from run_skill_preflight import load_json, run_preflight
 
 
 class RunSkillPreflightTests(unittest.TestCase):
-    def test_loader_rejects_symlink_and_oversized_files(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            target = root / "target.json"
-            target.write_text('{"skills":[]}', encoding="utf-8")
-            link = root / "linked.json"
-            link.symlink_to(target)
-            with self.assertRaises(OSError):
-                load_json(link)
-            oversized = root / "oversized.json"
-            oversized.write_bytes(b" " * (16 * 1024 * 1024 + 1))
-            with self.assertRaises(OSError):
-                load_json(oversized)
 
     def test_preflight_config_loader_rejects_duplicate_keys(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -83,6 +70,20 @@ class RunSkillPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown Skill ID"):
             run_preflight(["not-a-real-skill"])
 
+
+    def test_loader_rejects_symlink_and_oversized_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.json"
+            target.write_text('{"value":"ok"}', encoding="utf-8")
+            link = root / "linked.json"
+            link.symlink_to(target)
+            with self.assertRaises(OSError):
+                load_json(link)
+            oversized = root / "oversized.json"
+            oversized.write_bytes(b" " * (16 * 1024 * 1024 + 1))
+            with self.assertRaises(OSError):
+                load_json(oversized)
 
 if __name__ == "__main__":
     unittest.main()
