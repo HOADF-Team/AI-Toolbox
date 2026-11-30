@@ -667,6 +667,7 @@ def verify_history_anchor(
     current_tsa_crl_file: Path | None = None,
     require_tsa_revocation: bool = False,
     now: datetime | None = None,
+    trust_snapshot: RFC3161TrustSnapshot | None = None,
 ) -> dict[str, Any]:
     """Verify a signed history checkpoint and, optionally, its RFC 3161 timestamp."""
 
@@ -743,6 +744,7 @@ def verify_history_anchor(
             current_tsa_crl_file,
             require_tsa_revocation,
             now,
+            trust_snapshot,
         )
     history_report = verify_registry_history(records, statement["checkpoint"])
     return {
