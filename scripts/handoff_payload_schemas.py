@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from safe_archive_io import read_regular_file
 from strict_json import loads_strict
 
 _TYPES = {"object", "array", "string", "boolean", "integer", "number", "null"}
@@ -208,7 +209,10 @@ def validate_stage_payloads(
 
 
 def load_json(path: Path) -> dict[str, Any]:
-    value = loads_strict(path.read_text(encoding="utf-8"))
+    raw = read_regular_file(
+        path.parent, path.name, max_bytes=16 * 1024 * 1024
+    )
+    value = loads_strict(raw.decode("utf-8"))
     if not isinstance(value, dict):
         raise ValueError(f"{path} must contain a JSON object")
     return value

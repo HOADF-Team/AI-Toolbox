@@ -32,6 +32,20 @@ class HandoffPayloadSchemaTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate_json_object_key"):
                 load_json(path)
 
+    def test_json_loader_rejects_symlink_and_oversized_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.json"
+            target.write_text('{"schema_version":"1.0"}', encoding="utf-8")
+            link = root / "link.json"
+            link.symlink_to(target)
+            with self.assertRaises(OSError):
+                load_json(link)
+            oversized = root / "oversized.json"
+            oversized.write_bytes(b" " * (16 * 1024 * 1024 + 1))
+            with self.assertRaises(OSError):
+                load_json(oversized)
+
     def test_schema_catalog_valid(self):
         self.assertEqual(validate_payload_schemas(self.schemas)["status"], "passed")
 

@@ -39,6 +39,20 @@ class MatchInventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate_json_object_key"):
                 load_json(path)
 
+    def test_json_loader_rejects_symlink_and_oversized_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.json"
+            target.write_text('{"scope":"local"}', encoding="utf-8")
+            link = root / "link.json"
+            link.symlink_to(target)
+            with self.assertRaises(OSError):
+                load_json(link)
+            oversized = root / "oversized.json"
+            oversized.write_bytes(b" " * (16 * 1024 * 1024 + 1))
+            with self.assertRaises(OSError):
+                load_json(oversized)
+
     def test_matches_detected_tool(self) -> None:
         result = match_catalog(self.catalog, self.report)
         self.assertEqual(result["tools"][0]["availability"], "available")
