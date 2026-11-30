@@ -1,6 +1,7 @@
 """End-to-end tests for the one-command Skill preflight."""
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import unittest
@@ -87,8 +88,11 @@ class RunSkillPreflightTests(unittest.TestCase):
 
     def test_all_mapped_skills_complete_preflight(self) -> None:
         report = run_preflight()
-        self.assertEqual(report["summary"]["skills_total"], 25)
+        mapping = json.loads((ROOT / "CATALOG" / "skill-tools.json").read_text(encoding="utf-8"))
+        expected_ids = {item["id"] for item in mapping["skills"]}
+        self.assertEqual(report["summary"]["skills_total"], len(expected_ids))
         skill_ids = [item["skill"] for item in report["skills"]]
+        self.assertEqual(set(skill_ids), expected_ids)
         self.assertEqual(len(skill_ids), len(set(skill_ids)))
         self.assertEqual(
             sum(report["summary"]["readiness"].values()),

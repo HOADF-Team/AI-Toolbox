@@ -3,9 +3,9 @@
   "benchmark_id": "skill-selection-semantic-v1",
   "source": {
     "skill_catalog": "HOADF-Team/AI-Toolbox@main CATALOG/skill-tools.json",
-    "canonical_manifests": "HOADF-Team/Personal-AI-Library@main skills/*/SKILL.md",
-    "skill_count": 25,
-    "curation": "manual synthetic cases based on canonical Skill names/descriptions and cross-skill boundaries"
+    "canonical_manifests": "HOADF-Team/Personal-AI-Library@1eeee807476c16753bf3093cc29f0310bc5c22df skills/*/SKILL.md",
+    "skill_count": 32,
+    "curation": "manual synthetic cases based on all 32 canonical Skill names/descriptions and cross-skill boundaries"
   },
   "scoring_policy": {
     "required": "all required_skills should be selected",
@@ -493,6 +493,130 @@
       "needs_human_review": false
     },
     {
+      "case_id": "connector-01",
+      "kind": "single_skill",
+      "task": "Проверь, какие подключённые коннекторы и операции доступны, прочитай схемы инструментов и уточни права без выполнения записей.",
+      "required_skills": [
+        "connector-management"
+      ],
+      "acceptable_skills": [],
+      "excluded_skills": [],
+      "expected_decision": "select",
+      "expected_order": [
+        "connector-management"
+      ],
+      "rationale": "Задача ограничена обнаружением возможностей, чтением схем и проверкой разрешений.",
+      "needs_human_review": false
+    },
+    {
+      "case_id": "connector-02",
+      "kind": "multi_skill",
+      "task": "В GitHub-репозитории проверь актуальную ветку и SHA, изучи diff открытого PR, результаты CI и оставь согласованное исправление в отдельной ветке.",
+      "required_skills": [
+        "connector-management",
+        "github-connector"
+      ],
+      "acceptable_skills": [],
+      "excluded_skills": [],
+      "expected_decision": "select",
+      "expected_order": [
+        "connector-management",
+        "github-connector"
+      ],
+      "rationale": "Сначала требуется проверить доступный коннектор и права, затем выполнить конкретный GitHub workflow.",
+      "needs_human_review": false
+    },
+    {
+      "case_id": "connector-03",
+      "kind": "multi_skill",
+      "task": "Проверь карточку модели Hugging Face, лицензию, revision и список файлов Space, не загружая веса и не исполняя remote code.",
+      "required_skills": [
+        "connector-management",
+        "huggingface-connector"
+      ],
+      "acceptable_skills": [],
+      "excluded_skills": [],
+      "expected_decision": "select",
+      "expected_order": [
+        "connector-management",
+        "huggingface-connector"
+      ],
+      "rationale": "Проверка разрешений и доступных операций предшествует чтению Hub-объекта.",
+      "needs_human_review": false
+    },
+    {
+      "case_id": "connector-04",
+      "kind": "multi_skill",
+      "task": "В Supabase проверь схему таблицы и настройки RLS, затем выполни ограниченный SELECT без изменений данных.",
+      "required_skills": [
+        "connector-management",
+        "supabase-connector"
+      ],
+      "acceptable_skills": [],
+      "excluded_skills": [],
+      "expected_decision": "select",
+      "expected_order": [
+        "connector-management",
+        "supabase-connector"
+      ],
+      "rationale": "Нужно проверить область доступа, затем безопасно прочитать схему, RLS и ограниченный набор данных.",
+      "needs_human_review": false
+    },
+    {
+      "case_id": "connector-05",
+      "kind": "multi_skill",
+      "task": "Проверь занятость указанного Google Calendar в заданном часовом поясе и предложи свободный интервал; не создавай событие.",
+      "required_skills": [
+        "connector-management",
+        "google-calendar-connector"
+      ],
+      "acceptable_skills": [],
+      "excluded_skills": [],
+      "expected_decision": "select",
+      "expected_order": [
+        "connector-management",
+        "google-calendar-connector"
+      ],
+      "rationale": "Проверка календарных разрешений и часового пояса необходима перед чтением занятости.",
+      "needs_human_review": false
+    },
+    {
+      "case_id": "connector-06",
+      "kind": "multi_skill",
+      "task": "Найди существующий дизайн Canva по ID, измени согласованный текстовый элемент и проверь визуальный результат без публикации.",
+      "required_skills": [
+        "connector-management",
+        "canva-connector"
+      ],
+      "acceptable_skills": [],
+      "excluded_skills": [],
+      "expected_decision": "select",
+      "expected_order": [
+        "connector-management",
+        "canva-connector"
+      ],
+      "rationale": "Сначала проверяются доступность и права редактирования, затем изменяется конкретный дизайн.",
+      "needs_human_review": false
+    },
+    {
+      "case_id": "connector-07",
+      "kind": "multi_skill",
+      "task": "Найди страницу документации в указанном ChatGPT Space, обнови один согласованный раздел и перечитай его после записи.",
+      "required_skills": [
+        "connector-management",
+        "chatgpt-space-connector"
+      ],
+      "acceptable_skills": [],
+      "excluded_skills": [],
+      "expected_decision": "select",
+      "expected_order": [
+        "connector-management",
+        "chatgpt-space-connector"
+      ],
+      "rationale": "Нужно проверить доступ к пространству и странице, затем обновить и перепроверить раздел.",
+      "needs_human_review": false
+    },
+    {
       "case_id": "ambiguous-01",
       "kind": "ambiguous",
       "task": "Помоги с криптой: хочу понять, что происходит и что делать.",
@@ -535,7 +659,10 @@
       "excluded_skills": [
         "automation-vps",
         "business-kwork",
+        "canva-connector",
+        "chatgpt-space-connector",
         "code-audit",
+        "connector-management",
         "content-planning",
         "crypto-futures-risk",
         "crypto-market-analysis",
@@ -543,8 +670,11 @@
         "crypto-security",
         "devops-vps",
         "documents-office",
+        "github-connector",
         "github-portfolio",
+        "google-calendar-connector",
         "google-sheets",
+        "huggingface-connector",
         "marketing-copywriting",
         "marketplace-listings",
         "max-bots",
@@ -555,6 +685,7 @@
         "seo-audit",
         "server-security",
         "social-media",
+        "supabase-connector",
         "telegram-bots",
         "trading-bot-audit",
         "web-development"
@@ -573,7 +704,10 @@
       "excluded_skills": [
         "automation-vps",
         "business-kwork",
+        "canva-connector",
+        "chatgpt-space-connector",
         "code-audit",
+        "connector-management",
         "content-planning",
         "crypto-futures-risk",
         "crypto-market-analysis",
@@ -581,8 +715,11 @@
         "crypto-security",
         "devops-vps",
         "documents-office",
+        "github-connector",
         "github-portfolio",
+        "google-calendar-connector",
         "google-sheets",
+        "huggingface-connector",
         "marketing-copywriting",
         "marketplace-listings",
         "max-bots",
@@ -593,6 +730,7 @@
         "seo-audit",
         "server-security",
         "social-media",
+        "supabase-connector",
         "telegram-bots",
         "trading-bot-audit",
         "web-development"

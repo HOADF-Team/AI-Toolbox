@@ -65,7 +65,8 @@ class RuntimeBenchmarkBridgeTests(unittest.TestCase):
         self.assertNotIn("required_skills", serialized)
         self.assertNotIn("acceptable_skills", serialized)
         self.assertNotIn("excluded_skills", serialized)
-        self.assertEqual(len(self.requests["requests"]), 33)
+        expected_requests = sum(not case["needs_human_review"] for case in self.benchmark["cases"])
+        self.assertEqual(len(self.requests["requests"]), expected_requests)
 
     def test_tampered_request_task_is_rejected(self) -> None:
         requests = json.loads(json.dumps(self.requests))
