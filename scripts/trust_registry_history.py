@@ -14,7 +14,7 @@ import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from artifact_integrity import canonical_json_bytes, sha256_bytes
 from safe_archive_io import SafeFileError, read_regular_file
@@ -72,7 +72,7 @@ def _run_bounded_process(
     output = {"stdout": bytearray(), "stderr": bytearray()}
     exceeded = threading.Event()
 
-    def drain(stream, name: str) -> None:
+    def drain(stream: BinaryIO, name: str) -> None:
         while True:
             chunk = stream.read(8192)
             if not chunk:
@@ -112,11 +112,13 @@ def _run_bounded_process(
         reader.join()
     if exceeded.is_set():
         raise RegistryHistoryError("openssl_output_limit_exceeded")
-    stdout = bytes(output["stdout"])
-    stderr = bytes(output["stderr"])
+    raw_stdout = bytes(output["stdout"])
+    raw_stderr = bytes(output["stderr"])
+    stdout: str | bytes = raw_stdout
+    stderr: str | bytes = raw_stderr
     if text:
-        stdout = stdout.decode("utf-8", errors="replace")
-        stderr = stderr.decode("utf-8", errors="replace")
+        stdout = raw_stdout.decode("utf-8", errors="replace")
+        stderr = raw_stderr.decode("utf-8", errors="replace")
     completed = subprocess.CompletedProcess(command, returncode, stdout, stderr)
     if check and returncode != 0:
         raise subprocess.CalledProcessError(
