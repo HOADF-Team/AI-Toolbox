@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from strict_json import loads_strict
-from safe_archive_io import read_regular_file
+from safe_archive_io import read_regular_file, write_regular_file
 
 SECRET_KEY = re.compile(r"(?:^|_)(?:api_?key|access_?token|secret|password|private_?key|credential_?value)$", re.I)
 SECRET_VALUE = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:gh[pousr]_|sk_live_|AKIA)[A-Za-z0-9_\-]{12,}")
@@ -141,7 +141,7 @@ def main() -> int:
     report = validate(scenario, handoffs)
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     if args.output:
-        args.output.write_text(rendered + "\n", encoding="utf-8")
+        write_regular_file(args.output.parent, args.output.name, (rendered + "\n").encode("utf-8"))
     print(rendered)
     return 0 if report["status"] == "passed" else 1
 
