@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+import subprocess
+import sys
+import unittest
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from bounded_process import (  # noqa: E402
+    ProcessOutputLimitError,
+    run_bounded_process,
+)
+
+
+class BoundedProcessTests(unittest.TestCase):
+    def test_captures_small_stdout_and_stderr(self) -> None:
+        result = run_bounded_process(
+            [sys.executable, "-c", "import sys; print('ok'); print('warn', file=sys.stderr)"],
+            text=True,
+            timeout=5,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "ok\n")
+        self.assertEqual(result.stderr, "warn\n")
+
+    def test_bounds_stdout_and_terminates_child(self) -> None:
+        with self.assertRaises(ProcessOutputLimitError):
+            run_bounded_process(
+                [sys.executable, "-c", "print('x' * 4096)"],
+                max_output_bytes=128,
+                timeout=5,
+            )
+
+    def test_bounds_stderr_independently(self) -> None:
+        with self.assertRaises(ProcessOutputLimitError):
+            run_bounded_process(
+                [sys.executable, "-c", "import sys; print('x' * 4096, file=sys.stderr)"],
+                max_output_bytes=128,
+                timeout=5,
+            )
+
+    def test_passes_bounded_stdin_bytes(self) -> None:
+        result = run_bounded_process(
+            [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"],
+            input=b"exact input",
+            timeout=5,
+        )
+        self.assertEqual(result.stdout, b"exact input")
+
+    def test_timeout_kills_child(self) -> None:
+        with self.assertRaises(subprocess.TimeoutExpired):
+            run_bounded_process(
+                [sys.executable, "-c", "import time; time.sleep(10)"],
+                timeout=0.05,
+            )
+
+    def test_check_raises_called_process_error(self) -> None:
+        with self.assertRaises(subprocess.CalledProcessError):
+            run_bounded_process(
+                [sys.executable, "-c", "raise SystemExit(7)"],
+                check=True,
+                timeout=5,
+            )
+
+    def test_rejects_boolean_output_limit(self) -> None:
+        with self.assertRaisesRegex(ValueError, "invalid_process_output_limit"):
+            run_bounded_process(
+                [sys.executable, "-c", "pass"],
+                max_output_bytes=True,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
