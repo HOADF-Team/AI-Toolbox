@@ -270,10 +270,10 @@ def create_cryptographic_runtime_archive(
     if unexpected:
         raise RuntimeArchiveExportError("export_unexpected_files:" + ",".join(unexpected))
 
-    bindings_by_archive_path = {
-        f"workflow/artifacts/{binding['sha256']}": binding
-        for binding in content_bindings
-    }
+    bindings_by_archive_path: dict[str, list[dict[str, Any]]] = {}
+    for binding in content_bindings:
+        archive_path = f"workflow/artifacts/{binding['sha256']}"
+        bindings_by_archive_path.setdefault(archive_path, []).append(binding)
     total_source_bytes = 0
     for archive_name, source_name in normalized.items():
         if "private" in archive_name.lower().split("/")[-1] or "private" in source_name.lower().split("/")[-1]:
@@ -287,8 +287,7 @@ def create_cryptographic_runtime_archive(
         total_source_bytes += len(data)
         if total_source_bytes > MAX_ARCHIVE_TOTAL_BYTES:
             raise RuntimeArchiveExportError("export_total_size_limit_exceeded")
-        binding = bindings_by_archive_path.get(archive_name)
-        if binding is not None:
+        for binding in bindings_by_archive_path.get(archive_name, []):
             if len(data) != binding["size_bytes"]:
                 raise RuntimeArchiveExportError("export_content_artifact_size_mismatch")
             if hashlib.sha256(data).hexdigest() != binding["sha256"]:
@@ -303,12 +302,12 @@ def create_cryptographic_runtime_archive(
             raise RuntimeArchiveError(
                 "export_packaged_private_key_material_not_allowed"
             )
-        binding = bindings_by_archive_path.get(relative)
-        if binding is not None and (
-            len(data) != binding["size_bytes"]
-            or hashlib.sha256(data).hexdigest() != binding["sha256"]
-        ):
-            raise RuntimeArchiveError("export_packaged_content_artifact_mismatch")
+        for binding in bindings_by_archive_path.get(relative, []):
+            if (
+                len(data) != binding["size_bytes"]
+                or hashlib.sha256(data).hexdigest() != binding["sha256"]
+            ):
+                raise RuntimeArchiveError("export_packaged_content_artifact_mismatch")
 
     try:
         create_runtime_archive(source_base, destination_path, metadata, normalized)
