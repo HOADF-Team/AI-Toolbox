@@ -23,6 +23,7 @@ from runtime_run_archive import MAX_ARCHIVE_FILES, verify_runtime_archive
 from safe_archive_io import SafeFileError, read_regular_file
 from trust_registry_history import (
     RFC3161TrustSnapshot,
+    _make_rfc3161_trust_snapshot_from_pinned_paths,
     verify_history_anchor,
     verify_registry_history,
 )
@@ -219,7 +220,7 @@ def verify_runtime_archive_cryptographically(
             ) from exc
         registry_snapshot = snapshot_directory / "archived-trust-registry.json"
         registry_snapshot.write_bytes(registry_bytes)
-        tsa_trust_snapshot = RFC3161TrustSnapshot(
+        tsa_trust_snapshot = _make_rfc3161_trust_snapshot_from_pinned_paths(
             trusted_ca_file=snapshot_policy["timestamp_ca_file"],
             untrusted_chain_file=snapshot_policy.get("timestamp_untrusted_chain_file"),
             historical_tsa_crl_file=snapshot_policy.get("historical_tsa_crl_file"),
