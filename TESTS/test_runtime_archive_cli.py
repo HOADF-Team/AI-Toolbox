@@ -36,6 +36,38 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             self.assertEqual(policy["timestamp_ca_file"], root / "tsa.pem")
             self.assertTrue(policy["require_trusted_timestamps"])
 
+    def test_trust_config_loads_expected_run_id(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "anchor.pub").write_text("PUBLIC KEY FIXTURE", encoding="utf-8")
+            (root / "tsa.pem").write_text("TSA CERTIFICATE FIXTURE", encoding="utf-8")
+            config = root / "trust.json"
+            config.write_text(json.dumps({
+                "history_anchor_public_key": "anchor.pub",
+                "history_anchor_key_id": "anchor-01",
+                "timestamp_ca_file": "tsa.pem",
+                "expected_run_id": "run-2026-001",
+            }), encoding="utf-8")
+            policy = load_trust_policy(config)
+            self.assertEqual(policy["expected_run_id"], "run-2026-001")
+
+    def test_trust_config_rejects_blank_expected_run_id(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "anchor.pub").write_text("PUBLIC KEY FIXTURE", encoding="utf-8")
+            (root / "tsa.pem").write_text("TSA CERTIFICATE FIXTURE", encoding="utf-8")
+            config = root / "trust.json"
+            config.write_text(json.dumps({
+                "history_anchor_public_key": "anchor.pub",
+                "history_anchor_key_id": "anchor-01",
+                "timestamp_ca_file": "tsa.pem",
+                "expected_run_id": " ",
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(
+                RuntimeArchiveCLIError, "trust_config_invalid_expected_run_id"
+            ):
+                load_trust_policy(config)
+
     def test_trust_config_loads_paired_tsa_crls_for_strict_revocation(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
