@@ -180,6 +180,25 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             ):
                 load_trust_policy(config)
 
+    def test_trust_config_rejects_legacy_dsa_private_key_material(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "anchor.pem").write_text(
+                "-----BEGIN DSA PRIVATE KEY-----\nsecret\n", encoding="utf-8"
+            )
+            (root / "tsa.pem").write_text("certificate", encoding="utf-8")
+            config = root / "trust.json"
+            config.write_text(json.dumps({
+                "history_anchor_public_key": "anchor.pem",
+                "history_anchor_key_id": "anchor",
+                "timestamp_ca_file": "tsa.pem",
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(
+                RuntimeArchiveCLIError,
+                "history_anchor_public_key_private_key_material_not_allowed",
+            ):
+                load_trust_policy(config)
+
     def test_compute_trust_pins_uses_raw_files_and_public_key_spki(self) -> None:
         import hashlib
         import subprocess

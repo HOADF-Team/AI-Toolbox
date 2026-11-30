@@ -29,6 +29,7 @@ _PRIVATE_MARKERS = (
     b"-----BEGIN ENCRYPTED " + b"PRIVATE KEY-----",
     b"-----BEGIN RSA " + b"PRIVATE KEY-----",
     b"-----BEGIN EC " + b"PRIVATE KEY-----",
+    b"-----BEGIN DSA " + b"PRIVATE KEY-----",
     b"-----BEGIN OPENSSH " + b"PRIVATE KEY-----",
 )
 _EXPORT_FIELDS = {"source_root", "destination", "metadata", "files"}
