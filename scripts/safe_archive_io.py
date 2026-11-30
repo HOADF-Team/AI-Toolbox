@@ -42,7 +42,7 @@ def _open_root_directory(root: Path, flags: int) -> int:
 
 
 def read_regular_file(
-    root: Path,
+    root: Path | int,
     relative: str,
     *,
     max_bytes: int = DEFAULT_MAX_FILE_BYTES,
@@ -71,7 +71,7 @@ def read_regular_file(
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     descriptors: list[int] = []
     try:
-        current_fd = _open_root_directory(Path(root), flags)
+        current_fd = os.dup(root) if isinstance(root, int) else _open_root_directory(Path(root), flags)
         descriptors.append(current_fd)
         for part in rel.parts[:-1]:
             current_fd = os.open(part, flags, dir_fd=current_fd)
@@ -160,7 +160,7 @@ def write_regular_file(
     temporary_name: str | None = None
     current_fd = -1
     try:
-        current_fd = _open_root_directory(Path(root), directory_flags)
+        current_fd = os.dup(root) if isinstance(root, int) else _open_root_directory(Path(root), directory_flags)
         descriptors.append(current_fd)
         for part in rel.parts[:-1]:
             current_fd = os.open(part, directory_flags, dir_fd=current_fd)
