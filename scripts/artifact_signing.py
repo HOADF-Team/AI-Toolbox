@@ -200,7 +200,15 @@ def create_integrity_bundle(
             )
         except (OSError, subprocess.SubprocessError) as exc:
             raise IntegrityVerificationError("openssl_signing_unavailable_or_failed") from exc
-        signature = base64.b64encode(signature_path.read_bytes()).decode("ascii")
+        try:
+            signature_bytes = read_regular_file(
+                signature_path.parent, signature_path.name, max_bytes=64
+            )
+        except (OSError, SafeFileError) as exc:
+            raise IntegrityVerificationError("openssl_signature_output_invalid") from exc
+        if len(signature_bytes) != 64:
+            raise IntegrityVerificationError("openssl_signature_output_invalid")
+        signature = base64.b64encode(signature_bytes).decode("ascii")
 
     return {
         "bundle_version": "1.0",
