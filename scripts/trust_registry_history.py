@@ -10,6 +10,7 @@ import re
 from email.utils import parsedate_to_datetime
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,16 @@ _ACTIONS = {"key_added", "key_retired", "key_revoked", "key_rotated"}
 
 class RegistryHistoryError(ValueError):
     """Raised when a registry lifecycle history fails validation."""
+
+
+@dataclass(frozen=True)
+class RFC3161TrustSnapshot:
+    """Private, already pinned host TSA trust files shared by one archive audit."""
+
+    trusted_ca_file: Path
+    untrusted_chain_file: Path | None = None
+    historical_tsa_crl_file: Path | None = None
+    current_tsa_crl_file: Path | None = None
 
 
 def _validate_event(event: Any) -> dict[str, Any]:
@@ -337,6 +348,7 @@ def verify_rfc3161_timestamp(
     current_tsa_crl_file: Path | None = None,
     require_tsa_revocation: bool = False,
     now: datetime | None = None,
+    trust_snapshot: RFC3161TrustSnapshot | None = None,
 ) -> dict[str, str]:
     """Verify an RFC 3161 token and optionally check historical and current TSA revocation.
 
@@ -347,6 +359,14 @@ def verify_rfc3161_timestamp(
     """
     if not isinstance(data, bytes) or not data:
         raise RegistryHistoryError("timestamped_data_must_be_nonempty_bytes")
+    if trust_snapshot is not None and (
+        not isinstance(trust_snapshot, RFC3161TrustSnapshot)
+        or trust_snapshot.trusted_ca_file != trusted_ca_file
+        or trust_snapshot.untrusted_chain_file != untrusted_chain_file
+        or trust_snapshot.historical_tsa_crl_file != historical_tsa_crl_file
+        or trust_snapshot.current_tsa_crl_file != current_tsa_crl_file
+    ):
+        raise RegistryHistoryError("timestamp_trust_snapshot_mismatch")
     if not isinstance(require_tsa_revocation, bool):
         raise RegistryHistoryError("invalid_require_tsa_revocation_policy")
     crl_paths_supplied = (
@@ -395,25 +415,26 @@ def verify_rfc3161_timestamp(
             timestamp_response, work / "timestamp-response.tsr",
             "timestamp_response_unavailable",
         )
-        trusted_ca_file = _snapshot_trust_input(
-            trusted_ca_file, work / "trusted-ca.pem",
-            "timestamp_trust_bundle_unavailable",
-        )
-        if untrusted_chain_file is not None:
-            untrusted_chain_file = _snapshot_trust_input(
-                untrusted_chain_file, work / "untrusted-chain-input.pem",
-                "timestamp_untrusted_chain_unavailable",
+        if trust_snapshot is None:
+            trusted_ca_file = _snapshot_trust_input(
+                trusted_ca_file, work / "trusted-ca.pem",
+                "timestamp_trust_bundle_unavailable",
             )
-        if historical_tsa_crl_file is not None:
-            historical_tsa_crl_file = _snapshot_trust_input(
-                historical_tsa_crl_file, work / "historical-input.crl",
-                "historical_tsa_crl_unavailable",
-            )
-        if current_tsa_crl_file is not None:
-            current_tsa_crl_file = _snapshot_trust_input(
-                current_tsa_crl_file, work / "current-input.crl",
-                "current_tsa_crl_unavailable",
-            )
+            if untrusted_chain_file is not None:
+                untrusted_chain_file = _snapshot_trust_input(
+                    untrusted_chain_file, work / "untrusted-chain-input.pem",
+                    "timestamp_untrusted_chain_unavailable",
+                )
+            if historical_tsa_crl_file is not None:
+                historical_tsa_crl_file = _snapshot_trust_input(
+                    historical_tsa_crl_file, work / "historical-input.crl",
+                    "historical_tsa_crl_unavailable",
+                )
+            if current_tsa_crl_file is not None:
+                current_tsa_crl_file = _snapshot_trust_input(
+                    current_tsa_crl_file, work / "current-input.crl",
+                    "current_tsa_crl_unavailable",
+                )
         assert timestamp_response is not None and trusted_ca_file is not None
         data_path = work / "timestamped-data.bin"
         data_path.write_bytes(data)
