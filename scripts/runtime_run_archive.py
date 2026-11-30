@@ -5,11 +5,13 @@ not independently authenticate trust anchors or authorize runtime handoffs.
 """
 from __future__ import annotations
 
+import ctypes
+import errno
 import hashlib
 import json
 import os
-import shutil
-import tempfile
+import secrets
+import sys
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
@@ -19,6 +21,7 @@ from safe_archive_io import (
     SafeFileError,
     _open_root_directory,
     read_regular_file,
+    write_regular_file,
 )
 
 ARCHIVE_FORMAT = "hoadf.runtime-run-archive"
@@ -63,13 +66,15 @@ def _safe_relative_path(value: str) -> PurePosixPath:
     return path
 
 
-def _open_archive_directory(name: str | Path, flags: int, *, dir_fd: int | None = None) -> int:
+def _open_archive_directory(name: str | Path | int, flags: int, *, dir_fd: int | None = None) -> int:
     if dir_fd is None:
+        if isinstance(name, int):
+            return os.dup(name)
         return _open_root_directory(Path(name), flags)
     return os.open(name, flags, dir_fd=dir_fd)
 
 
-def _archive_files(root: Path) -> dict[str, Path]:
+def _archive_files(root: Path | int) -> dict[str, Path]:
     """Enumerate a bounded archive tree through pinned directory descriptors."""
     if (
         not hasattr(os, "O_NOFOLLOW")
@@ -113,7 +118,7 @@ def _archive_files(root: Path) -> dict[str, Path]:
                             raise RuntimeArchiveError("archive_file_count_limit_exceeded")
                         relative_name = relative.as_posix()
                         _safe_relative_path(relative_name)
-                        files[relative_name] = root.joinpath(*relative.parts)
+                        files[relative_name] = (Path('.') if isinstance(root, int) else root).joinpath(*relative.parts)
             except RuntimeArchiveError:
                 raise
             except OSError as exc:
@@ -129,6 +134,76 @@ def _archive_files(root: Path) -> dict[str, Path]:
             except OSError:
                 pass
     return files
+
+
+
+def _publish_directory_noreplace(parent_fd: int, staging_name: str, destination_name: str) -> None:
+    """Atomically publish a directory on Linux without replacing any destination."""
+    if sys.platform != "linux":
+        raise RuntimeArchiveError("archive_secure_publication_unsupported")
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        renameat2 = libc.renameat2
+    except (AttributeError, OSError) as exc:
+        raise RuntimeArchiveError("archive_noreplace_rename_unavailable") from exc
+    renameat2.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    renameat2.restype = ctypes.c_int
+    result = renameat2(
+        parent_fd, os.fsencode(staging_name),
+        parent_fd, os.fsencode(destination_name), 1,  # RENAME_NOREPLACE
+    )
+    if result == 0:
+        return
+    error = ctypes.get_errno()
+    if error == errno.EEXIST:
+        raise RuntimeArchiveError("archive_destination_already_exists")
+    if error in {errno.ENOSYS, errno.EINVAL, errno.EOPNOTSUPP, errno.ENOTSUP}:
+        raise RuntimeArchiveError("archive_noreplace_rename_unsupported")
+    raise RuntimeArchiveError("archive_atomic_publication_failed")
+
+
+def _remove_tree_fd(directory_fd: int) -> None:
+    """Remove entries below an already-open private directory descriptor."""
+    for name in os.listdir(directory_fd):
+        entry_stat = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+        if os.stat.S_ISDIR(entry_stat.st_mode):
+            child_fd = os.open(
+                name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                dir_fd=directory_fd,
+            )
+            try:
+                _remove_tree_fd(child_fd)
+            finally:
+                os.close(child_fd)
+            os.rmdir(name, dir_fd=directory_fd)
+        else:
+            os.unlink(name, dir_fd=directory_fd)
+
+
+def _remove_staging_tree(
+    parent_fd: int, staging_name: str, expected_identity: tuple[int, int]
+) -> None:
+    """Remove only the staging directory inode created by this invocation."""
+    try:
+        current = os.stat(staging_name, dir_fd=parent_fd, follow_symlinks=False)
+        if (current.st_dev, current.st_ino) != expected_identity:
+            return
+        staging_fd = os.open(
+            staging_name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+            dir_fd=parent_fd,
+        )
+        try:
+            opened = os.fstat(staging_fd)
+            if (opened.st_dev, opened.st_ino) != expected_identity:
+                return
+            _remove_tree_fd(staging_fd)
+        finally:
+            os.close(staging_fd)
+        current = os.stat(staging_name, dir_fd=parent_fd, follow_symlinks=False)
+        if (current.st_dev, current.st_ino) == expected_identity:
+            os.rmdir(staging_name, dir_fd=parent_fd)
+    except FileNotFoundError:
+        return
 
 def create_runtime_archive(
     source_root: Path,
@@ -206,25 +281,40 @@ def create_runtime_archive(
         raise RuntimeArchiveError("archive_file_size_limit_exceeded")
     total_bytes = len(metadata_bytes)
     temp_parent = target.parent
-    # Pin-check every existing parent component without following symlinks.
-    # tempfile.mkdtemp requires a path, so reject unsafe parents before using it.
-    if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
-        raise RuntimeArchiveError("archive_destination_parent_check_unsupported")
+    if sys.platform != "linux" or not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
+        raise RuntimeArchiveError("archive_secure_publication_unsupported")
     parent_fd = -1
+    staging_fd = -1
+    staging_name: str | None = None
+    staging_identity: tuple[int, int] | None = None
+    published = False
     try:
-        parent_fd = _open_root_directory(
-            temp_parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-        )
-    except (OSError, SafeFileError) as exc:
-        raise RuntimeArchiveError(
-            "archive_destination_parent_unavailable_or_unsafe"
-        ) from exc
-    finally:
-        if parent_fd >= 0:
-            os.close(parent_fd)
-    temp_dir = Path(tempfile.mkdtemp(prefix=".runtime-archive-", dir=temp_parent))
-    try:
-        (temp_dir / "archive.json").write_bytes(metadata_bytes)
+        try:
+            parent_fd = _open_root_directory(
+                temp_parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            )
+        except (OSError, SafeFileError) as exc:
+            raise RuntimeArchiveError(
+                "archive_destination_parent_unavailable_or_unsafe"
+            ) from exc
+
+        for _ in range(16):
+            candidate = f".runtime-archive-{secrets.token_hex(16)}"
+            try:
+                os.mkdir(candidate, mode=0o700, dir_fd=parent_fd)
+            except FileExistsError:
+                continue
+            staging_name = candidate
+            break
+        if staging_name is None:
+            raise RuntimeArchiveError("archive_staging_directory_creation_failed")
+
+        directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        staging_fd = os.open(staging_name, directory_flags, dir_fd=parent_fd)
+        staged_stat = os.fstat(staging_fd)
+        staging_identity = (staged_stat.st_dev, staged_stat.st_ino)
+
+        write_regular_file(staging_fd, "archive.json", metadata_bytes, overwrite=False)
         for archive_name in sorted(normalized):
             try:
                 data = read_regular_file(source_base, normalized[archive_name])
@@ -233,12 +323,25 @@ def create_runtime_archive(
             total_bytes += len(data)
             if total_bytes > MAX_ARCHIVE_TOTAL_BYTES:
                 raise RuntimeArchiveError("archive_total_size_limit_exceeded")
-            output = temp_dir.joinpath(*_safe_relative_path(archive_name).parts)
-            output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_bytes(data)
+            relative_path = _safe_relative_path(archive_name)
+            parent_parts = relative_path.parts[:-1]
+            current_fd = os.dup(staging_fd)
+            try:
+                for part in parent_parts:
+                    try:
+                        os.mkdir(part, mode=0o700, dir_fd=current_fd)
+                    except FileExistsError:
+                        pass
+                    next_fd = os.open(part, directory_flags, dir_fd=current_fd)
+                    os.close(current_fd)
+                    current_fd = next_fd
+            finally:
+                os.close(current_fd)
+            write_regular_file(staging_fd, archive_name, data, overwrite=False)
+
         manifest_entries = []
-        for relative, _path in sorted(_archive_files(temp_dir).items()):
-            data = read_regular_file(temp_dir, relative)
+        for relative in sorted(_archive_files(staging_fd)):
+            data = read_regular_file(staging_fd, relative)
             manifest_entries.append({
                 "path": relative,
                 "size": len(data),
@@ -258,30 +361,39 @@ def create_runtime_archive(
             raise RuntimeArchiveError("archive_manifest_size_limit_exceeded")
         if total_bytes + len(manifest_bytes) > MAX_ARCHIVE_TOTAL_BYTES:
             raise RuntimeArchiveError("archive_total_size_limit_exceeded")
-        (temp_dir / MANIFEST_NAME).write_bytes(manifest_bytes)
-        # Validate the exact private staging tree before making it visible at
-        # the caller's destination. A validator failure must never require
-        # deleting a published destination by a mutable path.
-        report = verify_runtime_archive(
-            temp_dir, file_validator=file_validator
+        write_regular_file(staging_fd, MANIFEST_NAME, manifest_bytes, overwrite=False)
+
+        report = verify_runtime_archive(staging_fd, file_validator=file_validator)
+        _publish_directory_noreplace(
+            parent_fd, staging_name, target.name
         )
-        os.replace(temp_dir, target)
+        published = True
     except Exception:
-        shutil.rmtree(temp_dir, ignore_errors=True)
+        if parent_fd >= 0 and staging_name is not None and staging_identity is not None and not published:
+            _remove_staging_tree(parent_fd, staging_name, staging_identity)
         raise
+    finally:
+        if staging_fd >= 0:
+            os.close(staging_fd)
+        if parent_fd >= 0:
+            os.close(parent_fd)
+
     return report
 
 
 def verify_runtime_archive(
-    archive_root: Path,
+    archive_root: Path | int,
     file_validator: Callable[[str, bytes], None] | None = None,
     manifest_validator: Callable[[bytes], None] | None = None,
 ) -> dict[str, Any]:
     """Verify an archive and optionally capture its exact manifest and file bytes."""
-    root = Path(archive_root)
-    if root.is_symlink() or not root.is_dir():
-        raise RuntimeArchiveError("archive_root_must_be_directory")
-    root = root.resolve(strict=True)
+    if isinstance(archive_root, int):
+        root: Path | int = archive_root
+    else:
+        root = Path(archive_root)
+        if root.is_symlink() or not root.is_dir():
+            raise RuntimeArchiveError("archive_root_must_be_directory")
+        root = root.resolve(strict=True)
     files = _archive_files(root)
     if len(files) - 1 > MAX_ARCHIVE_FILES:
         raise RuntimeArchiveError("archive_file_count_limit_exceeded")
