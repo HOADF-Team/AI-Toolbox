@@ -113,6 +113,33 @@ class BoundedProcessTests(unittest.TestCase):
                 timeout=5,
             )
 
+    def test_rejects_output_limit_above_absolute_cap(self) -> None:
+        from bounded_process import MAX_PROCESS_OUTPUT_BYTES
+
+        with self.assertRaisesRegex(ValueError, "invalid_process_output_limit"):
+            run_bounded_process(
+                [sys.executable, "-c", "pass"],
+                max_output_bytes=MAX_PROCESS_OUTPUT_BYTES + 1,
+            )
+
+    def test_rejects_oversized_stdin_before_spawning(self) -> None:
+        from bounded_process import MAX_PROCESS_INPUT_BYTES
+
+        with self.assertRaisesRegex(ValueError, "process_input_limit_exceeded"):
+            run_bounded_process(
+                [sys.executable, "-c", "pass"],
+                input=b"x" * (MAX_PROCESS_INPUT_BYTES + 1),
+            )
+
+    def test_rejects_invalid_timeouts_before_spawning(self) -> None:
+        for timeout in (0, -1, float("nan"), float("inf"), True, "1", float("-inf")):
+            with self.subTest(timeout=timeout):
+                with self.assertRaisesRegex(ValueError, "invalid_process_timeout"):
+                    run_bounded_process(
+                        [sys.executable, "-c", "pass"],
+                        timeout=timeout,
+                    )
+
     def test_rejects_boolean_output_limit(self) -> None:
         with self.assertRaisesRegex(ValueError, "invalid_process_output_limit"):
             run_bounded_process(
