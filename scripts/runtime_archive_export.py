@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from runtime_run_archive import create_runtime_archive
+from safe_archive_io import SafeFileError, read_regular_file
 from strict_json import StrictJSONError, loads_strict
 from artifact_content_binding import (
     ArtifactContentBindingError,
@@ -32,6 +33,7 @@ _PRIVATE_KEY_MARKERS = (
     b"-----BEGIN ENCRYPTED " + b"PRIVATE KEY-----",
     b"-----BEGIN RSA " + b"PRIVATE KEY-----",
     b"-----BEGIN EC " + b"PRIVATE KEY-----",
+    b"-----BEGIN DSA " + b"PRIVATE KEY-----",
     b"-----BEGIN OPENSSH " + b"PRIVATE KEY-----",
 )
 
@@ -283,13 +285,27 @@ def create_cryptographic_runtime_archive(
 
     destination_path = Path(destination)
     archive_report = create_runtime_archive(source_base, destination_path, metadata, normalized)
+    # Re-check the actual packaged bytes: source files can change after the
+    # preflight scan, and the packager performs a separate read.
+    for archive_name in normalized:
+        try:
+            packaged_file_bytes = read_regular_file(destination_path, archive_name)
+        except (OSError, SafeFileError) as exc:
+            shutil.rmtree(destination_path, ignore_errors=True)
+            raise RuntimeArchiveExportError(
+                "export_packaged_file_unreadable"
+            ) from exc
+        if any(marker in packaged_file_bytes for marker in _PRIVATE_KEY_MARKERS):
+            shutil.rmtree(destination_path, ignore_errors=True)
+            raise RuntimeArchiveExportError("export_packaged_private_key_material_not_allowed")
     # The source was checked before packaging, but the packager reads it again.
     # Re-check the actual packaged bytes to close that source-file TOCTOU window.
     for binding in content_bindings:
-        packaged_path = destination_path / "workflow" / "artifacts" / binding["sha256"]
         try:
-            packaged_bytes = packaged_path.read_bytes()
-        except OSError as exc:
+            packaged_bytes = read_regular_file(
+                destination_path, f"workflow/artifacts/{binding['sha256']}"
+            )
+        except (OSError, SafeFileError) as exc:
             shutil.rmtree(destination_path, ignore_errors=True)
             raise RuntimeArchiveExportError("export_packaged_content_artifact_unreadable") from exc
         if (
