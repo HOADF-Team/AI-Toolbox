@@ -117,12 +117,17 @@ def run_bounded_process(
     try:
         returncode = process.wait(timeout=timeout)
     except subprocess.TimeoutExpired as exc:
-        process.kill()
+        try:
+            process.kill()
+        except OSError:
+            pass
         process.wait()
         if writer is not None:
             writer.join()
         for reader in readers:
             reader.join()
+        process.stdout.close()
+        process.stderr.close()
         raise subprocess.TimeoutExpired(
             list(command),
             timeout,
@@ -134,6 +139,8 @@ def run_bounded_process(
         writer.join()
     for reader in readers:
         reader.join()
+    process.stdout.close()
+    process.stderr.close()
     if exceeded.is_set():
         raise ProcessOutputLimitError("process_output_limit_exceeded")
 
