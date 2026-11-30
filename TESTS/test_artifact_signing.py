@@ -180,8 +180,9 @@ class ArtifactSigningTests(unittest.TestCase):
             max_bytes: int = 64 * 1024 * 1024,
             require_private_permissions: bool = False,
         ) -> bytes:
-            evidence_path.unlink()
-            evidence_path.symlink_to(outside_path)
+            if root == evidence_path.parent and relative == evidence_path.name:
+                evidence_path.unlink()
+                evidence_path.symlink_to(outside_path)
             return original_read(
                 root,
                 relative,
