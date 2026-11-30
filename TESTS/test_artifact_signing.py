@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import os
 import subprocess
 import tempfile
@@ -211,7 +212,7 @@ class ArtifactSigningTests(unittest.TestCase):
 
         def swap_after_validation(root: Path, relative: str) -> Path:
             result = original_confine(root, relative)
-            if root == self.evidence_root and relative == evidence_path.name:
+            if relative == evidence_path.name:
                 evidence_path.unlink()
                 evidence_path.symlink_to(outside_path)
             return result
