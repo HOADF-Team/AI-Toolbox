@@ -5,6 +5,7 @@ This module defines a transport boundary only. It never imports or invokes a mod
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -23,6 +24,18 @@ DECISIONS = {"select", "abstain", "clarify"}
 
 class RuntimeExchangeError(ValueError):
     """Raised when an external runtime exchange is incomplete or inconsistent."""
+
+
+def _benchmark_sha256(benchmark: dict[str, Any]) -> str:
+    """Hash canonical UTF-8 JSON so the request and response bind exact gold labels."""
+    canonical = json.dumps(
+        benchmark,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def build_runtime_requests(
@@ -72,6 +85,7 @@ def build_runtime_requests(
         "run": {
             "run_id": run_id,
             "skills_revision": skills_revision,
+            "benchmark_sha256": _benchmark_sha256(benchmark),
             "planner_contract_version": "1.0",
         },
         "candidate_skill_ids": skill_ids,
@@ -101,6 +115,8 @@ def validate_request_bundle(
     revision = run["skills_revision"]
     if not SHA_RE.fullmatch(revision):
         raise RuntimeExchangeError("request bundle has invalid Skill revision")
+    if run.get("benchmark_sha256") != _benchmark_sha256(benchmark):
+        raise RuntimeExchangeError("benchmark_sha256 mismatch")
 
     skill_ids = sorted(
         item["id"] for item in skill_map.get("skills", [])
@@ -162,7 +178,7 @@ def validate_runtime_responses(
     actual_run = response_bundle.get("run")
     if not isinstance(expected_run, dict) or not isinstance(actual_run, dict):
         raise RuntimeExchangeError("run metadata is required in request and response bundles")
-    for field in ("run_id", "skills_revision", "planner_contract_version"):
+    for field in ("run_id", "skills_revision", "benchmark_sha256", "planner_contract_version"):
         if actual_run.get(field) != expected_run.get(field):
             raise RuntimeExchangeError(f"run metadata mismatch: {field}")
     runtime = response_bundle.get("runtime")
