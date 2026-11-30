@@ -3,10 +3,10 @@ from __future__ import annotations
 import base64
 import copy
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -313,7 +313,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             verified = subprocess.CompletedProcess(
                 args=["openssl"], returncode=0, stdout="Verification: OK", stderr=""
             )
-            with patch("trust_registry_history.subprocess.run", side_effect=[details, verified]) as run:
+            with patch("trust_registry_history._run_bounded_process", side_effect=[details, verified]) as run:
                 report = verify_rfc3161_timestamp(b"exact signed statement", response, ca_file)
             self.assertEqual(report["status"], "verified")
             self.assertEqual(report["gen_time"], "2026-11-28T11:22:33+00:00")
@@ -332,7 +332,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             failed = subprocess.CompletedProcess(
                 args=["openssl"], returncode=1, stdout="", stderr="verification failure"
             )
-            with patch("trust_registry_history.subprocess.run", return_value=failed):
+            with patch("trust_registry_history._run_bounded_process", return_value=failed):
                 with self.assertRaisesRegex(
                     RegistryHistoryError, "rfc3161_response_parse_failed"
                 ):
