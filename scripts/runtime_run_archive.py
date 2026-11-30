@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import secrets
+import stat
 import sys
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
@@ -166,7 +167,7 @@ def _remove_tree_fd(directory_fd: int) -> None:
     """Remove entries below an already-open private directory descriptor."""
     for name in os.listdir(directory_fd):
         entry_stat = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
-        if os.stat.S_ISDIR(entry_stat.st_mode):
+        if stat.S_ISDIR(entry_stat.st_mode):
             child_fd = os.open(
                 name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
                 dir_fd=directory_fd,
