@@ -16,19 +16,6 @@ from validate_skill_selection import load_object  # noqa: E402
 
 class SkillSelectionTests(unittest.TestCase):
     @classmethod
-    def test_loader_rejects_symlink_and_oversized_files(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            target = root / "target.json"
-            target.write_text('{"decision":"select"}', encoding="utf-8")
-            link = root / "linked.json"
-            link.symlink_to(target)
-            with self.assertRaises(OSError):
-                load_object(link)
-            oversized = root / "oversized.json"
-            oversized.write_bytes(b" " * (16 * 1024 * 1024 + 1))
-            with self.assertRaises(OSError):
-                load_object(oversized)
 
     def setUpClass(cls) -> None:
         cls.contract: dict[str, Any] = json.loads(
@@ -91,6 +78,20 @@ class SkillSelectionTests(unittest.TestCase):
         bad["workflow_id"] = "different-workflow"
         self.assertIn("workflow_id_mismatch", self.validate(bad)["errors"])
 
+
+    def test_loader_rejects_symlink_and_oversized_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.json"
+            target.write_text('{"value":"ok"}', encoding="utf-8")
+            link = root / "linked.json"
+            link.symlink_to(target)
+            with self.assertRaises(OSError):
+                load_object(link)
+            oversized = root / "oversized.json"
+            oversized.write_bytes(b" " * (16 * 1024 * 1024 + 1))
+            with self.assertRaises(OSError):
+                load_object(oversized)
 
 if __name__ == "__main__":
     unittest.main()
