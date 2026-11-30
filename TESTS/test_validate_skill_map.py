@@ -49,6 +49,44 @@ class SkillMapPathSecurityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "manifest must not be a symbolic link"):
                 discover_skills(root)
 
+    def test_rejects_skill_directory_replaced_by_symlink_before_open(self) -> None:
+        import os
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir) / "skills"
+            skill = root / "demo"
+            outside = Path(temp_dir) / "outside"
+            skill.mkdir(parents=True)
+            outside.mkdir()
+            (outside / "SKILL.md").write_text("# External Skill\\n", encoding="utf-8")
+            original_open = os.open
+            swapped = False
+
+            def replace_then_open(path, flags, mode=0o777, *, dir_fd=None):
+                nonlocal swapped
+                if path == "demo" and dir_fd is not None and not swapped:
+                    swapped = True
+                    skill.rename(root / "demo-original")
+                    skill.symlink_to(outside, target_is_directory=True)
+                return original_open(path, flags, mode, dir_fd=dir_fd)
+
+            with patch("validate_skill_map.os.open", side_effect=replace_then_open):
+                with self.assertRaisesRegex(ValueError, "changed or is unsafe"):
+                    discover_skills(root)
+            self.assertTrue(swapped)
+
+    def test_rejects_symlink_in_skills_root_ancestor(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            actual_parent = root / "actual"
+            actual = actual_parent / "skills"
+            actual.mkdir(parents=True)
+            alias = root / "alias"
+            alias.symlink_to(actual_parent, target_is_directory=True)
+
+            with self.assertRaisesRegex(ValueError, "unavailable or unsafe"):
+                discover_skills(alias / "skills")
     def test_rejects_symlinked_skills_root(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             actual = Path(temp_dir) / "actual-skills"
