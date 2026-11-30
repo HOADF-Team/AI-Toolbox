@@ -170,6 +170,36 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             )
             self.assertTrue(all(len(value) == 64 for value in pins.values()))
 
+    def test_compute_trust_pins_rejects_symlink_inputs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            actual = root / "actual.json"
+            actual.write_text("{}", encoding="utf-8")
+            registry = root / "registry.json"
+            registry.symlink_to(actual)
+            tsa = root / "tsa.pem"
+            tsa.write_text("certificate", encoding="utf-8")
+            anchor = root / "anchor.pub"
+            anchor.write_text("public key", encoding="utf-8")
+            with self.assertRaisesRegex(
+                RuntimeArchiveCLIError, "registry_file_unavailable_or_unsafe"
+            ):
+                compute_trust_pins(registry, tsa, anchor)
+
+    def test_compute_trust_pins_enforces_per_file_size_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            registry = root / "registry.json"
+            registry.write_bytes(b"x" * (16 * 1024 * 1024 + 1))
+            tsa = root / "tsa.pem"
+            tsa.write_text("certificate", encoding="utf-8")
+            anchor = root / "anchor.pub"
+            anchor.write_text("public key", encoding="utf-8")
+            with self.assertRaisesRegex(
+                RuntimeArchiveCLIError, "registry_file_unavailable_or_unsafe"
+            ):
+                compute_trust_pins(registry, tsa, anchor)
+
     def test_compute_trust_pins_rejects_private_history_anchor_key(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
