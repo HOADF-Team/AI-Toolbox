@@ -410,9 +410,9 @@ def execute_with_adapter(
     content_binding_enabled = artifact_resolver is not None or root_input_content_binding is not None
     if content_binding_enabled and integrity_policy is None:
         stopped_reason = "content_binding_requires_integrity_policy"
-    if content_binding_enabled and (artifact_resolver is None or root_input_content_binding is None):
+    if stopped_reason is None and content_binding_enabled and (artifact_resolver is None or root_input_content_binding is None):
         stopped_reason = "content_binding_requires_resolver_and_root_binding"
-    elif content_binding_enabled:
+    elif stopped_reason is None and content_binding_enabled:
         try:
             previous_content_binding = validate_content_binding(root_input_content_binding)
             if previous_content_binding.get("ref") != root_input_ref:
