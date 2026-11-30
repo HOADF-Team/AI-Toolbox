@@ -5,8 +5,9 @@ import os
 import signal
 import subprocess
 import threading
+from io import BufferedReader
 from collections.abc import Sequence
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, cast
 
 DEFAULT_MAX_PROCESS_OUTPUT_BYTES = 1024 * 1024
 _READ_CHUNK_BYTES = 8192
@@ -63,7 +64,7 @@ def run_bounded_process(
     def drain(stream: BinaryIO, name: str) -> None:
         buffer = output[name]
         while True:
-            chunk = stream.read(_READ_CHUNK_BYTES)
+            chunk = cast(BufferedReader, stream).read1(_READ_CHUNK_BYTES)
             if not chunk:
                 return
             if len(buffer) + len(chunk) > max_output_bytes:
