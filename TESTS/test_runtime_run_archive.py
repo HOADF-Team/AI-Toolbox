@@ -136,6 +136,35 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             )
         self.assertEqual(list(outside.iterdir()), [])
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux directory permission semantics are required")
+    def test_shared_writable_destination_parent_without_sticky_bit_is_rejected(self) -> None:
+        shared_parent = self.root / "shared-parent"
+        shared_parent.mkdir()
+        os.chmod(shared_parent, 0o777)
+        destination = shared_parent / "archive"
+
+        with self.assertRaisesRegex(
+            RuntimeArchiveError, "archive_destination_parent_shared_writable"
+        ):
+            create_runtime_archive(
+                self.source, destination, self.metadata, self.files
+            )
+        self.assertEqual(list(shared_parent.iterdir()), [])
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux sticky-bit semantics are required")
+    def test_sticky_shared_destination_parent_is_accepted(self) -> None:
+        shared_parent = self.root / "sticky-parent"
+        shared_parent.mkdir()
+        os.chmod(shared_parent, 0o1777)
+        destination = shared_parent / "archive"
+
+        report = create_runtime_archive(
+            self.source, destination, self.metadata, self.files
+        )
+
+        self.assertEqual(report["status"], "archive_integrity_verified")
+        self.assertTrue((destination / "MANIFEST.json").is_file())
+
     def test_create_and_verify_archive(self) -> None:
         report = self.create()
         self.assertEqual(report["status"], "archive_integrity_verified")
