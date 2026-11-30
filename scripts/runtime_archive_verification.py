@@ -407,6 +407,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
         key_path = entry["public_key_file"]
         if (
             not key_path or len(key_path) > MAX_RELATIVE_PATH_BYTES
+            or any(0xD800 <= ord(char) <= 0xDFFF for char in key_path)
             or len(key_path.encode("utf-8")) > MAX_RELATIVE_PATH_BYTES
         ):
             raise RuntimeArchiveVerificationError("trust_registry_key_reference_invalid")
@@ -600,6 +601,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             if (
                 not isinstance(evidence_name, str) or not evidence_name or chr(92) in evidence_name
                 or len(evidence_name) > MAX_RELATIVE_PATH_BYTES
+                or any(0xD800 <= ord(char) <= 0xDFFF for char in evidence_name)
                 or len(evidence_name.encode("utf-8")) > MAX_RELATIVE_PATH_BYTES
             ):
                 raise RuntimeArchiveVerificationError(f"stage_evidence_reference_invalid:{stage_id}")
