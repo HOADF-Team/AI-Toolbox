@@ -195,7 +195,8 @@ Create `host-trust/trust-config.json`:
   "historical_tsa_crl_file": "tsa-historical.crl",
   "current_tsa_crl_file": "tsa-current.crl",
   "require_trusted_timestamps": true,
-  "require_tsa_revocation": true
+  "require_tsa_revocation": true,
+  "expected_run_id": "run-2026-001"
 }
 ```
 
