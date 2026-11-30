@@ -99,6 +99,10 @@ def run_bounded_process(
 
     try:
         returncode = process.wait(timeout=timeout)
+        # A successful leader may still leave background descendants holding
+        # inherited pipes or running after the bounded command has completed.
+        if os.name == "posix":
+            kill_process_tree()
     except subprocess.TimeoutExpired as exc:
         kill_process_tree()
         process.wait()
