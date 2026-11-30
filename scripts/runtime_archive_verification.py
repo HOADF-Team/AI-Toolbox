@@ -248,17 +248,25 @@ def verify_runtime_archive_cryptographically(
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_bytes(data)
 
+        manifest_snapshot: bytes | None = None
+
+        def capture_verified_manifest(data: bytes) -> None:
+            nonlocal manifest_snapshot
+            manifest_snapshot = data
+
         try:
             verify_runtime_archive(
-                Path(archive_root), file_validator=capture_verified_file
+                Path(archive_root),
+                file_validator=capture_verified_file,
+                manifest_validator=capture_verified_manifest,
             )
-            manifest_bytes = read_regular_file(
-                Path(archive_root), "MANIFEST.json",
-                max_bytes=DEFAULT_MAX_FILE_BYTES,
-            )
-            (archive_snapshot / "MANIFEST.json").write_bytes(manifest_bytes)
-            # Re-validate the captured package so a manifest replacement during
-            # capture cannot make the private snapshot internally inconsistent.
+            if manifest_snapshot is None:
+                raise RuntimeArchiveVerificationError(
+                    "verified_archive_manifest_snapshot_missing"
+                )
+            (archive_snapshot / "MANIFEST.json").write_bytes(manifest_snapshot)
+            # Re-validate the captured package so the manifest and files in the
+            # private snapshot are checked as one immutable set of bytes.
             verify_runtime_archive(archive_snapshot)
             registry_bytes = read_regular_file(
                 archive_snapshot, "trust/registry.json",
