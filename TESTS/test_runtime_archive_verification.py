@@ -684,11 +684,17 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             def verify_after_replacement(
                 archive_root: Path, trust_policy: dict[str, object],
                 now: object = None, registry_snapshot: Path | None = None,
+                tsa_trust_snapshot: object = None,
             ) -> dict[str, str]:
                 for path in sources.values():
                     path.write_bytes(b"attacker replacement")
                 self.assertIsNotNone(registry_snapshot)
                 self.assertEqual(registry_snapshot.read_bytes(), b"original registry")
+                self.assertIsNotNone(tsa_trust_snapshot)
+                self.assertEqual(
+                    getattr(tsa_trust_snapshot, "trusted_ca_file"),
+                    trust_policy["timestamp_ca_file"],
+                )
                 (root / "trust" / "registry.json").write_bytes(b"replaced registry")
                 for field, expected in original.items():
                     snapshot_path = trust_policy[field]
