@@ -49,22 +49,11 @@ def _relative(value: str) -> PurePosixPath:
     return path
 
 
-def _source_file(root: Path, relative: str) -> Path:
-    rel = _relative(relative)
-    base = root.resolve(strict=True)
-    current = base
-    for part in rel.parts:
-        current = current / part
-        if current.is_symlink():
-            raise RuntimeArchiveExportError("source_symlink_not_allowed")
+def _source_bytes(root: Path, relative: str) -> bytes:
     try:
-        resolved = current.resolve(strict=True)
-        resolved.relative_to(base)
-    except (OSError, ValueError) as exc:
-        raise RuntimeArchiveExportError("source_file_missing_or_outside_root") from exc
-    if not resolved.is_file():
-        raise RuntimeArchiveExportError("source_must_be_regular_file")
-    return resolved
+        return read_regular_file(root, relative)
+    except (OSError, SafeFileError) as exc:
+        raise RuntimeArchiveExportError("source_file_unavailable_or_unsafe") from exc
 
 
 def _json_file(root: Path, files: dict[str, str], archive_path: str) -> Any:
@@ -72,8 +61,8 @@ def _json_file(root: Path, files: dict[str, str], archive_path: str) -> Any:
     if not isinstance(source_name, str):
         raise RuntimeArchiveExportError(f"required_export_file_missing:{archive_path}")
     try:
-        return loads_strict(_source_file(root, source_name).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
+        return loads_strict(_source_bytes(root, source_name).decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveExportError(f"invalid_export_json:{archive_path}") from exc
 
 
@@ -268,7 +257,7 @@ def create_cryptographic_runtime_archive(
         archive_path = f"workflow/artifacts/{binding['sha256']}"
         source_name = normalized[archive_path]
         try:
-            artifact_bytes = _source_file(source_base, source_name).read_bytes()
+            artifact_bytes = _source_bytes(source_base, source_name)
         except OSError as exc:
             raise RuntimeArchiveExportError("export_content_artifact_unreadable") from exc
         if len(artifact_bytes) != binding["size_bytes"]:
@@ -279,7 +268,7 @@ def create_cryptographic_runtime_archive(
     for archive_name, source_name in normalized.items():
         if "private" in archive_name.lower().split("/")[-1] or "private" in source_name.lower().split("/")[-1]:
             raise RuntimeArchiveExportError("private_key_filename_not_allowed")
-        data = _source_file(source_base, source_name).read_bytes()
+        data = _source_bytes(source_base, source_name)
         if any(marker in data for marker in _PRIVATE_KEY_MARKERS):
             raise RuntimeArchiveExportError("private_key_material_not_allowed")
 
