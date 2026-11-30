@@ -5,8 +5,10 @@ allowlist is complete for the declared run and refuses private-key material.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import shutil
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -277,4 +279,21 @@ def create_cryptographic_runtime_archive(
         if any(marker in data for marker in _PRIVATE_KEY_MARKERS):
             raise RuntimeArchiveExportError("private_key_material_not_allowed")
 
-    return create_runtime_archive(source_base, Path(destination), metadata, normalized)
+    archive_path = Path(destination)
+    archive_report = create_runtime_archive(source_base, archive_path, metadata, normalized)
+    # The source was checked before packaging, but the packager reads it again.
+    # Re-check the actual packaged bytes to close that source-file TOCTOU window.
+    for binding in content_bindings:
+        packaged_path = archive_path / "workflow" / "artifacts" / binding["sha256"]
+        try:
+            packaged_bytes = packaged_path.read_bytes()
+        except OSError as exc:
+            shutil.rmtree(archive_path, ignore_errors=True)
+            raise RuntimeArchiveExportError("export_packaged_content_artifact_unreadable") from exc
+        if (
+            len(packaged_bytes) != binding["size_bytes"]
+            or hashlib.sha256(packaged_bytes).hexdigest() != binding["sha256"]
+        ):
+            shutil.rmtree(archive_path, ignore_errors=True)
+            raise RuntimeArchiveExportError("export_packaged_content_artifact_mismatch")
+    return archive_report
