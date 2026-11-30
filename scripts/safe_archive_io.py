@@ -35,6 +35,7 @@ def read_regular_file(
         raise SafeFileError("invalid_file_size_limit")
     if (
         not isinstance(relative, str) or not relative or chr(92) in relative or chr(0) in relative
+        or any(0xD800 <= ord(char) <= 0xDFFF for char in relative)
     ):
         raise SafeFileError("unsafe_relative_path")
     if len(relative) > MAX_RELATIVE_PATH_BYTES:
