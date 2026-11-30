@@ -217,6 +217,12 @@ def verify_runtime_archive_cryptographically(
     root = Path(archive_root)
     package_report = verify_runtime_archive(root)
     metadata = _read_json(root, "archive.json")
+    expected_run_id = trust_policy.get("expected_run_id")
+    if expected_run_id is not None:
+        if not isinstance(expected_run_id, str) or not expected_run_id.strip():
+            raise RuntimeArchiveVerificationError("expected_run_id_policy_invalid")
+        if metadata.get("run_id") != expected_run_id:
+            raise RuntimeArchiveVerificationError("archive_run_id_mismatch")
     contract = _read_json(root, "workflow/contract.json")
     stages = contract.get("stages") if isinstance(contract, dict) else None
     if not isinstance(stages, list) or not stages:
