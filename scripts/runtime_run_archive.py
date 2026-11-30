@@ -228,7 +228,22 @@ def create_runtime_archive(
         raise RuntimeArchiveError("archive_file_size_limit_exceeded")
     total_bytes = len(metadata_bytes)
     temp_parent = target.parent
-    # The destination parent must already exist; do not follow symlinked ancestors.
+    # Pin-check every existing parent component without following symlinks.
+    # tempfile.mkdtemp requires a path, so reject unsafe parents before using it.
+    if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
+        raise RuntimeArchiveError("archive_destination_parent_check_unsupported")
+    parent_fd = -1
+    try:
+        parent_fd = _open_root_directory(
+            temp_parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        )
+    except (OSError, SafeFileError) as exc:
+        raise RuntimeArchiveError(
+            "archive_destination_parent_unavailable_or_unsafe"
+        ) from exc
+    finally:
+        if parent_fd >= 0:
+            os.close(parent_fd)
     temp_dir = Path(tempfile.mkdtemp(prefix=".runtime-archive-", dir=temp_parent))
     try:
         (temp_dir / "archive.json").write_bytes(metadata_bytes)
