@@ -679,6 +679,8 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             "trusted_public_key": "/tmp/mock-public-key.pem",
             "trusted_key_id": "test-key",
             "evidence_root": "/tmp/mock-evidence",
+            "require_execution_context": True,
+            "run_id": "content-run-001",
         }
         with patch("handoff_runtime.verify_integrity_bundle", return_value={"status": "verified"}):
             report = execute_with_adapter(
@@ -739,6 +741,8 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
                 "trusted_public_key": "/tmp/mock-public-key.pem",
                 "trusted_key_id": "test-key",
                 "evidence_root": "/tmp/mock-evidence",
+                "require_execution_context": True,
+                "run_id": "content-run-001",
             },
             root_input_content_binding={"ref": "scenario:demo"},
         )
@@ -754,6 +758,8 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             "trusted_public_key": "/tmp/mock-public-key.pem",
             "trusted_key_id": "test-key",
             "evidence_root": "/tmp/mock-evidence",
+            "require_execution_context": True,
+            "run_id": "content-run-001",
         }
         for policy in (
             {**base_policy, "require_execution_context": False, "run_id": "run-001"},
