@@ -268,8 +268,9 @@ def create_runtime_archive(
 def verify_runtime_archive(
     archive_root: Path,
     file_validator: Callable[[str, bytes], None] | None = None,
+    manifest_validator: Callable[[bytes], None] | None = None,
 ) -> dict[str, Any]:
-    """Verify the archive and optionally validate each exact file byte sequence."""
+    """Verify an archive and optionally capture its exact manifest and file bytes."""
     root = Path(archive_root)
     if root.is_symlink() or not root.is_dir():
         raise RuntimeArchiveError("archive_root_must_be_directory")
@@ -284,6 +285,8 @@ def verify_runtime_archive(
         manifest_data = read_regular_file(
             root, MANIFEST_NAME, max_bytes=DEFAULT_MAX_FILE_BYTES
         )
+        if manifest_validator is not None:
+            manifest_validator(manifest_data)
         manifest = loads_strict(manifest_data.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveError("archive_manifest_invalid_json") from exc
