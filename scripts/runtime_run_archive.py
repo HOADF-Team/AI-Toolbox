@@ -174,7 +174,10 @@ def _validate_destination_parent_permissions(parent_fd: int) -> None:
         raise RuntimeArchiveError("archive_destination_parent_not_directory")
     shared_write = parent_stat.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
     sticky = parent_stat.st_mode & stat.S_ISVTX
-    if shared_write and not sticky:
+    trusted_owners = {os.geteuid(), 0}
+    if shared_write and (
+        not sticky or parent_stat.st_uid not in trusted_owners
+    ):
         raise RuntimeArchiveError("archive_destination_parent_shared_writable")
 
 def _assert_staging_identity(
