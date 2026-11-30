@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import trust_registry_history
 from trust_registry_history import (  # noqa: E402
     GENESIS_HASH,
     _read_bounded_file,
@@ -171,7 +172,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 ["openssl", "pkey", "-in", str(other_private), "-pubout", "-out", str(replacement)],
                 check=True, capture_output=True, timeout=15,
             )
-            real_run = subprocess.run
+            real_run = trust_registry_history._run_bounded_process
             replaced = False
 
             def replace_key_before_verification(*args, **kwargs):
@@ -183,7 +184,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 return real_run(*args, **kwargs)
 
             with patch(
-                "trust_registry_history.subprocess.run",
+                "trust_registry_history._run_bounded_process",
                 side_effect=replace_key_before_verification,
             ):
                 report = verify_history_anchor(records, anchor, public_key, "external-anchor-2026")
