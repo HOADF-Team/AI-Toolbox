@@ -4,7 +4,7 @@ from __future__ import annotations
 import subprocess
 import threading
 from collections.abc import Sequence
-from typing import BinaryIO
+from typing import BinaryIO, Literal, overload
 
 DEFAULT_MAX_PROCESS_OUTPUT_BYTES = 1024 * 1024
 _READ_CHUNK_BYTES = 8192
@@ -12,6 +12,32 @@ _READ_CHUNK_BYTES = 8192
 
 class ProcessOutputLimitError(ValueError):
     """Raised when a child process exceeds a captured stream limit."""
+
+
+@overload
+def run_bounded_process(
+    command: Sequence[str],
+    *,
+    input: bytes | None = None,
+    check: bool = False,
+    capture_output: bool = True,
+    text: Literal[False] = False,
+    timeout: float | None = None,
+    max_output_bytes: int = DEFAULT_MAX_PROCESS_OUTPUT_BYTES,
+) -> subprocess.CompletedProcess[bytes]: ...
+
+
+@overload
+def run_bounded_process(
+    command: Sequence[str],
+    *,
+    input: bytes | None = None,
+    check: bool = False,
+    capture_output: bool = True,
+    text: Literal[True],
+    timeout: float | None = None,
+    max_output_bytes: int = DEFAULT_MAX_PROCESS_OUTPUT_BYTES,
+) -> subprocess.CompletedProcess[str]: ...
 
 
 def run_bounded_process(
@@ -72,7 +98,10 @@ def run_bounded_process(
         except (BrokenPipeError, OSError):
             pass
         finally:
-            process.stdin.close()
+            try:
+                process.stdin.close()
+            except OSError:
+                pass
 
     readers = [
         threading.Thread(target=drain, args=(process.stdout, "stdout"), daemon=True),
