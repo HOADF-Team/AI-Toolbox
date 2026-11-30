@@ -46,6 +46,8 @@ class RuntimeArchiveVerificationError(ValueError):
 _STAGE_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}$")
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+MAX_ARCHIVE_JSON_BYTES = 64 * 1024 * 1024
 _TRUST_PIN_FIELDS = (
     "registry_sha256",
     "timestamp_ca_sha256",
@@ -356,6 +358,15 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
 
     root = Path(archive_root)
     package_report = verify_runtime_archive(root)
+    archive_json_bytes = sum(
+        item["size"]
+        for item in package_report["files"]
+        if isinstance(item, dict)
+        and isinstance(item.get("path"), str)
+        and item["path"].endswith(".json")
+    )
+    if archive_json_bytes > MAX_ARCHIVE_JSON_BYTES:
+        raise RuntimeArchiveVerificationError("archive_json_size_limit_exceeded")
     verified_archive_files = {
         item["path"]: item
         for item in package_report["files"]
