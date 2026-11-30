@@ -391,6 +391,26 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         }
         return signed_adapter, policy, calls
 
+    def test_registry_key_verification_uses_the_exact_fingerprinted_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            adapter, policy, calls = self._signed_chain_fixture(Path(temp_dir))
+            expected_key = (
+                Path(policy["key_root"]) / "signing-public.pem"
+            ).read_bytes()
+            with patch(
+                "handoff_runtime.verify_integrity_bundle",
+                return_value={"status": "verified"},
+            ) as verifier:
+                report = execute_with_adapter(
+                    self.contract, self.plan(), adapter, integrity_policy=policy
+                )
+        self.assertEqual(report["status"], "completed")
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(verifier.call_count, 4)
+        for call in verifier.call_args_list:
+            self.assertIsInstance(call.args[2], bytes)
+            self.assertEqual(call.args[2], expected_key)
+
     def test_signed_four_skill_chain_verifies_each_stage_and_handoff(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             adapter, policy, calls = self._signed_chain_fixture(Path(temp_dir))
