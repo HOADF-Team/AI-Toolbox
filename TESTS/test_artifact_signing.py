@@ -202,31 +202,24 @@ class ArtifactSigningTests(unittest.TestCase):
         )
 
     def test_evidence_symlink_swap_after_path_validation_is_rejected(self) -> None:
-        import safe_archive_io
+        import artifact_signing
 
         evidence_path = self.evidence_root / "scan.txt"
         outside_path = self.root / "outside.txt"
         outside_path.write_text("outside evidence", encoding="utf-8")
-        original_read = safe_archive_io.read_regular_file
+        original_confine = artifact_signing._confined_evidence_file
 
-        def swap_then_read(
-            root: Path,
-            relative: str,
-            *,
-            max_bytes: int = 64 * 1024 * 1024,
-            require_private_permissions: bool = False,
-        ) -> bytes:
-            if root == evidence_path.parent and relative == evidence_path.name:
+        def swap_after_validation(root: Path, relative: str) -> Path:
+            result = original_confine(root, relative)
+            if root == self.evidence_root and relative == evidence_path.name:
                 evidence_path.unlink()
                 evidence_path.symlink_to(outside_path)
-            return original_read(
-                root,
-                relative,
-                max_bytes=max_bytes,
-                require_private_permissions=require_private_permissions,
-            )
+            return result
 
-        with patch("artifact_signing.read_regular_file", side_effect=swap_then_read):
+        with patch(
+            "artifact_signing._confined_evidence_file",
+            side_effect=swap_after_validation,
+        ):
             with self.assertRaisesRegex(
                 IntegrityVerificationError, "evidence_file_missing_or_unsafe"
             ):
