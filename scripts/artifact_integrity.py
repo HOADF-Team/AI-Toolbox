@@ -226,9 +226,20 @@ def verify_integrity_bundle(
     verified_evidence: list[str] = []
     for item in evidence:
         relative_path = item["path"]
+        # Preserve stable validation errors while the actual read is performed
+        # through the descriptor-pinned helper (never reopen the validated path).
+        relative = Path(relative_path)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise IntegrityVerificationError("evidence_path_must_be_relative_and_confined")
         try:
             evidence_bytes = read_regular_file(root, relative_path)
-        except (OSError, SafeFileError) as exc:
+        except SafeFileError as exc:
+            if isinstance(exc.__cause__, FileNotFoundError):
+                raise IntegrityVerificationError(
+                    "evidence_file_missing_or_outside_root"
+                ) from exc
+            raise IntegrityVerificationError("evidence_file_missing_or_unsafe") from exc
+        except OSError as exc:
             raise IntegrityVerificationError("evidence_file_missing_or_unsafe") from exc
         actual = sha256_bytes(evidence_bytes)
         if item["sha256"] != actual:
