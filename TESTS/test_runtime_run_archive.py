@@ -317,6 +317,194 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeArchiveError, "duplicate_archive_stage_id"):
             create_runtime_archive(self.source, self.destination, metadata, self.files)
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux renameat2 publication is required")
+    def test_destination_created_before_publish_is_never_replaced(self) -> None:
+        import runtime_run_archive
+
+        original_publish = runtime_run_archive._publish_directory_noreplace
+
+        def create_destination_then_publish(parent_fd, staging_name, destination_name):
+            self.destination.mkdir()
+            marker = self.destination / "preserve.txt"
+            marker.write_text("created concurrently", encoding="utf-8")
+            original_publish(parent_fd, staging_name, destination_name)
+
+        with patch(
+            "runtime_run_archive._publish_directory_noreplace",
+            side_effect=create_destination_then_publish,
+        ):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_destination_already_exists"
+            ):
+                self.create()
+        self.assertEqual(
+            (self.destination / "preserve.txt").read_text(encoding="utf-8"),
+            "created concurrently",
+        )
+        self.assertEqual(
+            [path.name for path in self.root.iterdir() if path.name.startswith(".runtime-archive-")],
+            [],
+        )
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux descriptor-relative staging is required")
+    def test_parent_path_swap_does_not_redirect_staging_or_publication(self) -> None:
+        import runtime_run_archive
+
+        destination_parent = self.root / "destination-parent"
+        destination_parent.mkdir()
+        moved_parent = self.root / "destination-parent-moved"
+        outside = self.root / "outside-parent"
+        outside.mkdir()
+        destination = destination_parent / "archive"
+        real_mkdir = os.mkdir
+        swapped = False
+
+        def swap_parent_before_staging(name, mode=0o777, *, dir_fd=None):
+            nonlocal swapped
+            if (
+                not swapped and dir_fd is not None
+                and isinstance(name, str) and name.startswith(".runtime-archive-")
+            ):
+                destination_parent.rename(moved_parent)
+                destination_parent.symlink_to(outside, target_is_directory=True)
+                swapped = True
+            return real_mkdir(name, mode=mode, dir_fd=dir_fd)
+
+        with patch("runtime_run_archive.os.mkdir", side_effect=swap_parent_before_staging):
+            report = create_runtime_archive(
+                self.source, destination, self.metadata, self.files
+            )
+
+        self.assertTrue(swapped)
+        self.assertEqual(report["status"], "archive_integrity_verified")
+        self.assertTrue((moved_parent / "archive" / "MANIFEST.json").is_file())
+        self.assertEqual(list(outside.iterdir()), [])
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux descriptor-rooted publication is required")
+    def test_replaced_staging_name_is_not_published(self) -> None:
+        import runtime_run_archive
+
+        original_assert = runtime_run_archive._assert_staging_identity
+        replacement_name = ".runtime-archive-renamed"
+
+        def replace_then_assert(parent_fd, staging_name, expected_identity):
+            os.rename(
+                staging_name, replacement_name,
+                src_dir_fd=parent_fd, dst_dir_fd=parent_fd,
+            )
+            os.symlink("attacker-target", staging_name, dir_fd=parent_fd)
+            original_assert(parent_fd, staging_name, expected_identity)
+
+        with patch(
+            "runtime_run_archive._assert_staging_identity",
+            side_effect=replace_then_assert,
+        ):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_staging_directory_replaced"
+            ):
+                self.create()
+
+        self.assertFalse(self.destination.exists())
+        self.assertFalse(self.destination.is_symlink())
+        self.assertTrue((self.root / replacement_name).is_dir())
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux descriptor cleanup is required")
+    def test_validator_failure_removes_only_private_staging_tree(self) -> None:
+        import runtime_run_archive
+
+        def reject_file(_path: str, _data: bytes) -> None:
+            raise RuntimeArchiveError("synthetic_validator_rejection")
+
+        with self.assertRaisesRegex(RuntimeArchiveError, "synthetic_validator_rejection"):
+            create_runtime_archive(
+                self.source, self.destination, self.metadata, self.files,
+                file_validator=reject_file,
+            )
+        self.assertFalse(self.destination.exists())
+        self.assertEqual(
+            [path.name for path in self.root.iterdir() if path.name.startswith(".runtime-archive-")],
+            [],
+        )
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux no-replace publication is required")
+    def test_concurrent_publishers_have_exactly_one_winner(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        import runtime_run_archive
+
+        barrier = Barrier(2)
+        original_publish = runtime_run_archive._publish_directory_noreplace
+
+        def synchronized_publish(parent_fd, staging_name, destination_name):
+            barrier.wait(timeout=10)
+            return original_publish(parent_fd, staging_name, destination_name)
+
+        def publish():
+            try:
+                return create_runtime_archive(
+                    self.source, self.destination, self.metadata, self.files
+                )
+            except RuntimeArchiveError as exc:
+                return exc
+
+        with patch(
+            "runtime_run_archive._publish_directory_noreplace",
+            side_effect=synchronized_publish,
+        ):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(lambda _index: publish(), range(2)))
+
+        successes = [item for item in results if isinstance(item, dict)]
+        failures = [item for item in results if isinstance(item, RuntimeArchiveError)]
+        self.assertEqual(len(successes), 1)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("archive_destination_already_exists", str(failures[0]))
+        self.assertEqual(verify_runtime_archive(self.destination)["status"], "archive_integrity_verified")
+        self.assertEqual(
+            [path.name for path in self.root.iterdir() if path.name.startswith(".runtime-archive-")],
+            [],
+        )
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux descriptor cleanup is required")
+    def test_cleanup_does_not_remove_replacement_at_staging_name(self) -> None:
+        import runtime_run_archive
+
+        parent_fd = runtime_run_archive._open_root_directory(
+            self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        )
+        original = self.root / ".runtime-archive-original"
+        replacement = self.root / ".runtime-archive-replacement"
+        original.mkdir()
+        original_identity = (original.stat().st_dev, original.stat().st_ino)
+        original.rename(replacement)
+        original.mkdir()
+        try:
+            runtime_run_archive._remove_staging_tree(
+                parent_fd, original.name, original_identity
+            )
+            self.assertTrue(original.is_dir())
+            self.assertTrue(replacement.is_dir())
+        finally:
+            os.close(parent_fd)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux publisher is required")
+    def test_unsupported_publication_primitive_fails_closed_and_cleans_staging(self) -> None:
+        import runtime_run_archive
+
+        with patch(
+            "runtime_run_archive._publish_directory_noreplace",
+            side_effect=RuntimeArchiveError("archive_noreplace_rename_unsupported"),
+        ):
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_noreplace_rename_unsupported"
+            ):
+                self.create()
+        self.assertFalse(self.destination.exists())
+        self.assertEqual(
+            [path.name for path in self.root.iterdir() if path.name.startswith(".runtime-archive-")],
+            [],
+        )
+
     def test_existing_destination_is_not_overwritten(self) -> None:
         self.destination.mkdir()
         with self.assertRaisesRegex(RuntimeArchiveError, "destination_already_exists"):

@@ -1,16 +1,28 @@
 # Runtime archive publication: security design
 
-**Status:** proposed design; implementation and platform verification pending  
+**Status:** Linux implementation added on the audit branch; CI and race-test verification pending  
 **Scope:** `scripts/runtime_run_archive.py:create_runtime_archive`  
 **Baseline reviewed:** `701643ef73de80ecf4b058a2744a6620df17d44c`
 
+## Current implementation state
+
+The audit branch now:
+- keeps the destination-parent directory descriptor open through staging, verification, publication, and cleanup;
+- creates the staging directory relative to that descriptor with mode 0700;
+- writes and verifies staged files relative to the retained staging descriptor;
+- publishes with Linux `renameat2(RENAME_NOREPLACE)`, with no ordinary-rename fallback;
+- removes failed staging trees through descriptor-relative traversal and checks the staging root device/inode before removing its directory entry;
+- fails closed outside Linux or when the no-replace primitive is unavailable.
+
+This is not yet accepted as complete. CI must validate the implementation, and deterministic race tests must pass before merge. Linux support is the only implementation target currently claimed. Same-effective-UID interference and crash durability remain outside the guarantees.
+
 ## Problem statement
 
-The archive creator currently performs a no-follow preflight open of the destination parent, closes that descriptor, creates a staging directory with path-based `tempfile.mkdtemp`, writes and verifies the staging tree through paths, and publishes it with `os.replace`. Exception cleanup uses path-based `shutil.rmtree`.
+At the reviewed baseline, the archive creator performed a no-follow preflight open of the destination parent, closed that descriptor, created a staging directory with path-based `tempfile.mkdtemp`, wrote and verified the staging tree through paths, and published it with `os.replace`. Exception cleanup used path-based `shutil.rmtree`. The audit-branch implementation above replaces that flow; its remaining guarantees are subject to the acceptance criteria below.
 
 The preflight check does not pin the parent used by subsequent operations. A concurrent change to an ancestor or the parent entry can redirect later path-based operations. Separately, `os.replace` does not provide a no-replace contract: on POSIX it may replace an existing destination object (including an empty directory). The earlier existence check is therefore raceable.
 
-PR #213 correctly moved archive validation before publication and removed unsafe deletion of a destination after export failure. That change does not close the parent-path or publication race described here.
+PR #213 moved archive validation before publication and removed unsafe deletion of a destination after export failure. It did not close the parent-path or publication race described here.
 
 ## Security invariants
 
