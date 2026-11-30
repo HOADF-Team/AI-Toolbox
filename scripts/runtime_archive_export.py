@@ -12,6 +12,11 @@ from typing import Any
 
 from runtime_run_archive import create_runtime_archive
 from strict_json import StrictJSONError, loads_strict
+from artifact_content_binding import (
+    ArtifactContentBindingError,
+    validate_content_binding,
+    validate_content_binding_pair,
+)
 
 
 class RuntimeArchiveExportError(ValueError):
@@ -154,6 +159,8 @@ def create_cryptographic_runtime_archive(
             raise RuntimeArchiveExportError("export_history_snapshot_reference_invalid")
         required_paths.add(f"trust/registry-snapshots/{digest}.json")
 
+    previous_content_binding: dict[str, Any] | None = None
+    content_bound_mode: bool | None = None
     for index, stage_id in enumerate(stage_ids):
         result_path = f"workflow/stages/{stage_id}.json"
         required_paths.add(result_path)
@@ -166,6 +173,51 @@ def create_cryptographic_runtime_archive(
         envelope = result.get("artifact_provenance")
         if not isinstance(envelope, dict):
             raise RuntimeArchiveExportError(f"export_stage_provenance_missing:{stage_id}")
+        is_content_bound = envelope.get("envelope_version") == "2.0"
+        if content_bound_mode is None:
+            content_bound_mode = is_content_bound
+        elif content_bound_mode != is_content_bound:
+            raise RuntimeArchiveExportError("export_mixed_content_binding_versions")
+        if is_content_bound:
+            if envelope.get("content_binding_version") != "1":
+                raise RuntimeArchiveExportError(f"export_content_binding_version_invalid:{stage_id}")
+            inputs = envelope.get("inputs")
+            if not isinstance(inputs, list) or len(inputs) != 1 or not isinstance(inputs[0], dict):
+                raise RuntimeArchiveExportError(f"export_content_bound_input_invalid:{stage_id}")
+            try:
+                input_binding = validate_content_binding(inputs[0].get("content_binding"))
+            except ArtifactContentBindingError as exc:
+                raise RuntimeArchiveExportError(f"export_content_bound_input_invalid:{stage_id}:{exc}") from exc
+            if input_binding.get("ref") != result.get("input_ref"):
+                raise RuntimeArchiveExportError(f"export_content_bound_input_ref_mismatch:{stage_id}")
+            if previous_content_binding is None:
+                if input_binding.get("ref") != contract.get("root_input_ref"):
+                    raise RuntimeArchiveExportError("export_root_input_content_binding_ref_mismatch")
+            else:
+                try:
+                    validate_content_binding_pair(previous_content_binding, input_binding)
+                except ArtifactContentBindingError as exc:
+                    raise RuntimeArchiveExportError(f"export_content_binding_handoff_mismatch:{stage_id}:{exc}") from exc
+            required_paths.add(f"workflow/artifacts/{input_binding['sha256']}")
+            payload_v2 = envelope.get("payload")
+            if not isinstance(payload_v2, dict):
+                raise RuntimeArchiveExportError(f"export_content_bound_output_invalid:{stage_id}")
+            output_binding = {
+                "ref": payload_v2.get("output_ref"),
+                "sha256": payload_v2.get("output_sha256"),
+                "size_bytes": payload_v2.get("output_size_bytes"),
+                "media_type": payload_v2.get("output_media_type"),
+            }
+            if "output_storage_version" in payload_v2:
+                output_binding["storage_version"] = payload_v2["output_storage_version"]
+            try:
+                output_binding = validate_content_binding(output_binding)
+            except ArtifactContentBindingError as exc:
+                raise RuntimeArchiveExportError(f"export_content_bound_output_invalid:{stage_id}:{exc}") from exc
+            if output_binding.get("ref") != result.get("output_ref"):
+                raise RuntimeArchiveExportError(f"export_content_bound_output_ref_mismatch:{stage_id}")
+            required_paths.add(f"workflow/artifacts/{output_binding['sha256']}")
+            previous_content_binding = output_binding
         bundle = result.get("integrity_bundle")
         if not isinstance(bundle, dict) or not isinstance(bundle.get("statement"), dict):
             raise RuntimeArchiveExportError(f"export_stage_integrity_bundle_missing:{stage_id}")
