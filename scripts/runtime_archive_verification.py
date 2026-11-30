@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 import subprocess
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -149,7 +150,57 @@ def _verify_archived_content_binding(root: Path, binding: Any, stage_id: Any) ->
     return path
 
 
+def _snapshot_external_trust_policy(
+    trust_policy: dict[str, Any], directory: Path
+) -> dict[str, Any]:
+    """Copy host trust inputs once so pins and cryptographic checks share bytes."""
+    snapshot = dict(trust_policy)
+    fields = (
+        ("history_anchor_public_key", "history-anchor-public-key.pem"),
+        ("timestamp_ca_file", "timestamp-ca-bundle.pem"),
+        ("timestamp_untrusted_chain_file", "timestamp-untrusted-chain.pem"),
+        ("historical_tsa_crl_file", "historical-tsa.crl"),
+        ("current_tsa_crl_file", "current-tsa.crl"),
+    )
+    for field, filename in fields:
+        value = trust_policy.get(field)
+        if value is None and field not in {"history_anchor_public_key", "timestamp_ca_file"}:
+            continue
+        if not isinstance(value, (str, Path)) or not str(value):
+            raise RuntimeArchiveVerificationError("external_trust_anchor_policy_invalid")
+        source = Path(value)
+        try:
+            content = read_regular_file(
+                source.parent, source.name, max_bytes=16 * 1024 * 1024
+            )
+        except (OSError, ValueError) as exc:
+            raise RuntimeArchiveVerificationError(
+                f"external_trust_input_unavailable:{field}"
+            ) from exc
+        destination = directory / filename
+        destination.write_bytes(content)
+        snapshot[field] = destination
+    return snapshot
+
+
 def verify_runtime_archive_cryptographically(
+    archive_root: Path,
+    trust_policy: dict[str, Any],
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Verify using one immutable-in-process snapshot of each host trust input."""
+    if not isinstance(trust_policy, dict):
+        raise RuntimeArchiveVerificationError("external_trust_policy_required")
+    with tempfile.TemporaryDirectory(prefix="runtime-archive-trust-") as temp_dir:
+        snapshot_policy = _snapshot_external_trust_policy(
+            trust_policy, Path(temp_dir)
+        )
+        return _verify_runtime_archive_cryptographically_with_snapshots(
+            archive_root, snapshot_policy, now
+        )
+
+
+def _verify_runtime_archive_cryptographically_with_snapshots(
     archive_root: Path,
     trust_policy: dict[str, Any],
     now: datetime | None = None,
