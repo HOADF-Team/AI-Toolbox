@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from trust_registry_history import (  # noqa: E402
     GENESIS_HASH,
     RegistryHistoryError,
+    RFC3161TrustSnapshot,
     build_history_checkpoint,
     build_history_record,
     build_history_anchor_statement,
@@ -777,6 +778,39 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(RegistryHistoryError, "history_unrelated_key_entry_changed"):
             verify_registry_history(records, checkpoint, snapshots)
 
+
+    def test_rfc3161_reuses_shared_trust_snapshot_without_rereading_ca(self) -> None:
+        import trust_registry_history
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            response = root / "response.tsr"
+            ca_file = root / "trusted-ca.pem"
+            response.write_bytes(b"timestamp response")
+            ca_file.write_bytes(b"already pinned trusted CA")
+            snapshot = RFC3161TrustSnapshot(trusted_ca_file=ca_file)
+            details = subprocess.CompletedProcess(
+                args=["openssl"], returncode=0,
+                stdout="Time Stamp: Nov 28 11:22:33 2026 GMT", stderr=""
+            )
+            verified = subprocess.CompletedProcess(
+                args=["openssl"], returncode=0, stdout="Verification: OK", stderr=""
+            )
+            original_read = trust_registry_history.read_regular_file
+            with (
+                patch("trust_registry_history.read_regular_file", wraps=original_read) as read_file,
+                patch(
+                    "trust_registry_history.subprocess.run",
+                    side_effect=[details, verified],
+                ),
+            ):
+                report = verify_rfc3161_timestamp(
+                    b"exact signed data", response, ca_file,
+                    trust_snapshot=snapshot,
+                )
+        self.assertEqual(report["status"], "verified")
+        self.assertEqual(read_file.call_count, 1)
+        self.assertEqual(read_file.call_args.args[1], "response.tsr")
 
     def test_rfc3161_uses_pinned_snapshots_after_source_paths_are_replaced(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
