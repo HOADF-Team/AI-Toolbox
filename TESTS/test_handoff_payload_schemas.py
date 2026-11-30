@@ -15,20 +15,6 @@ from handoff_payload_schemas import load_json, validate_payload_schemas, validat
 
 class HandoffPayloadSchemaTests(unittest.TestCase):
     @classmethod
-    def test_cli_json_reader_rejects_symlink_and_oversized_files(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            target = root / "target.json"
-            target.write_text('{"schema_version":"1.0"}', encoding="utf-8")
-            link = root / "linked.json"
-            link.symlink_to(target)
-            with self.assertRaises(OSError):
-                load_json(link)
-            oversized = root / "oversized.json"
-            oversized.write_bytes(b" " * (16 * 1024 * 1024 + 1))
-            with self.assertRaises(OSError):
-                load_json(oversized)
-
 
     def setUpClass(cls) -> None:
         cls.workflow = json.loads((ROOT / "CATALOG" / "workflows" / "workflows.json").read_text(encoding="utf-8"))["workflows"][0]
@@ -122,6 +108,20 @@ class HandoffPayloadSchemaTests(unittest.TestCase):
         bad.append(copy.deepcopy(bad[0]))
         self.assertIn("duplicate_or_invalid_stage_artifact", self.report(bad)["errors"])
 
+
+    def test_cli_json_reader_rejects_symlink_and_oversized_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.json"
+            target.write_text('{"value":"ok"}', encoding="utf-8")
+            link = root / "linked.json"
+            link.symlink_to(target)
+            with self.assertRaises(OSError):
+                load_json(link)
+            oversized = root / "oversized.json"
+            oversized.write_bytes(b" " * (16 * 1024 * 1024 + 1))
+            with self.assertRaises(OSError):
+                load_json(oversized)
 
 if __name__ == "__main__":
     unittest.main()
