@@ -12,6 +12,8 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
+from bounded_process import ProcessOutputLimitError, run_bounded_process
+
 COMMANDS = {
     "git": ["--version"],
     "curl": ["--version"],
@@ -68,12 +70,12 @@ NODE_PACKAGES = ["playwright", "lighthouse", "axe-core", "@redocly/cli"]
 
 def probe(args: list[str], timeout: int = 4) -> str | None:
     try:
-        result = subprocess.run(
+        result = run_bounded_process(
             args, capture_output=True, text=True, timeout=timeout, check=False
         )
         output = (result.stdout or result.stderr).strip().splitlines()
         return output[0][:240] if output else None
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, ProcessOutputLimitError):
         return None
 
 
