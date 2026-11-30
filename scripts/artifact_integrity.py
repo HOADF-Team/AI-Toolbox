@@ -13,6 +13,8 @@ import subprocess
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+
+from safe_archive_io import SafeFileError, read_regular_file
 from typing import Any
 
 
@@ -224,8 +226,11 @@ def verify_integrity_bundle(
     verified_evidence: list[str] = []
     for item in evidence:
         relative_path = item["path"]
-        path = _safe_evidence_file(root, relative_path)
-        actual = sha256_bytes(path.read_bytes())
+        try:
+            evidence_bytes = read_regular_file(root, relative_path)
+        except (OSError, SafeFileError) as exc:
+            raise IntegrityVerificationError("evidence_file_missing_or_unsafe") from exc
+        actual = sha256_bytes(evidence_bytes)
         if item["sha256"] != actual:
             raise IntegrityVerificationError("evidence_digest_mismatch")
         verified_evidence.append(item["ref"])
