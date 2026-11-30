@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from run_skill_preflight import load_json, run_preflight
+from run_skill_preflight import _write_new_report, load_json, run_preflight
 
 
 class RunSkillPreflightTests(unittest.TestCase):
@@ -19,6 +19,28 @@ class RunSkillPreflightTests(unittest.TestCase):
             path.write_text('{"skills":[],"skills":[{"id":"unexpected"}]}', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "duplicate_json_object_key"):
                 load_json(path)
+
+    def test_report_writer_rejects_symlink_destination(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.txt"
+            target.write_text("do not overwrite", encoding="utf-8")
+            link = root / "report.json"
+            try:
+                link.symlink_to(target)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks are unavailable on this platform")
+            with self.assertRaisesRegex(ValueError, "report_destination_already_exists"):
+                _write_new_report(link, '{"status":"new"}\\n')
+            self.assertEqual(target.read_text(encoding="utf-8"), "do not overwrite")
+
+    def test_report_writer_does_not_overwrite_existing_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.json"
+            path.write_text("original", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "report_destination_already_exists"):
+                _write_new_report(path, '{"status":"new"}\\n')
+            self.assertEqual(path.read_text(encoding="utf-8"), "original")
 
     def test_selected_security_skill_returns_full_evidence_bundle(self) -> None:
         report = run_preflight(["crypto-security"])

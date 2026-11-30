@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -82,6 +83,20 @@ def run_preflight(
     }
 
 
+def _write_new_report(path: Path, rendered: str) -> None:
+    """Create a new report without following or overwriting an existing path."""
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise OSError("secure_report_output_flags_unavailable")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    try:
+        descriptor = os.open(path, flags, 0o600)
+    except FileExistsError as exc:
+        raise ValueError("report_destination_already_exists") from exc
+    with os.fdopen(descriptor, "w", encoding="utf-8") as report_file:
+        report_file.write(rendered)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skill", action="append", dest="skills",
@@ -101,8 +116,10 @@ def main() -> int:
     rendered = json.dumps(report, ensure_ascii=False,
                           indent=2 if args.pretty else None) + "\n"
     if args.output:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(rendered, encoding="utf-8")
+        try:
+            _write_new_report(args.output, rendered)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
     else:
         sys.stdout.write(rendered)
     return 0
