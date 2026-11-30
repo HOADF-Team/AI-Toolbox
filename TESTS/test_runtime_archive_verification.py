@@ -272,6 +272,15 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                 archive, anchor_key, tsa_ca, expected_run_id="run-001"
             )
         self.assertEqual(report["run_id"], "run-001")
+        self.assertEqual(
+            report["run_identity_verification"],
+            {
+                "status": "host_expected_run_id_matched",
+                "archive_run_id": "run-001",
+                "host_expected_run_id": "run-001",
+                "global_replay_prevention": "not_provided",
+            },
+        )
 
     def test_host_expected_run_id_rejects_replayed_or_wrong_run_archive(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -307,6 +316,10 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             )
         self.assertEqual(report["status"], "runtime_archive_cryptographically_verified")
         self.assertEqual(report["verification_scope"], "offline_audit_only")
+        self.assertEqual(
+            report["run_identity_verification"]["status"],
+            "archive_signed_context_only",
+        )
         self.assertEqual(anchor_verifier.call_args.args[2], anchor_key)
         self.assertEqual(stage_verifier.call_count, 1)
         self.assertTrue(report["limitations"])
