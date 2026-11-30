@@ -8,6 +8,7 @@ import os
 import re
 from pathlib import Path
 
+from safe_archive_io import read_regular_file
 from strict_json import StrictJSONError, loads_strict
 
 ALLOWED_STATUSES = {
@@ -51,7 +52,7 @@ def validate(root: Path, catalog_path: Path) -> list[str]:
     if not is_safe_repository_path(root, catalog_path):
         return [f"Catalog path must stay inside the repository and must not traverse symlinks: {catalog_path}"]
     try:
-        catalog = loads_strict(catalog_path.read_text(encoding="utf-8"))
+        catalog = loads_strict(read_regular_file(catalog_path.parent, catalog_path.name, max_bytes=16 * 1024 * 1024).decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         return [f"Cannot read valid JSON from {catalog_path}: {exc}"]
 
@@ -134,7 +135,7 @@ def validate(root: Path, catalog_path: Path) -> list[str]:
                     errors.append(f"{prefix}.record does not exist: {record}")
                 else:
                     try:
-                        content = record_path.read_text(encoding="utf-8")
+                        content = read_regular_file(record_path.parent, record_path.name, max_bytes=4 * 1024 * 1024).decode("utf-8")
                     except (OSError, UnicodeError) as exc:
                         errors.append(f"Cannot read {record}: {exc}")
                     else:
@@ -178,7 +179,7 @@ def main() -> int:
             print(f" - {error}")
         return 1
 
-    catalog = loads_strict(catalog_path.read_text(encoding="utf-8"))
+    catalog = loads_strict(read_regular_file(catalog_path.parent, catalog_path.name, max_bytes=16 * 1024 * 1024).decode("utf-8"))
     print(f"Catalog validation passed: {len(catalog['tools'])} tool records checked.")
     return 0
 

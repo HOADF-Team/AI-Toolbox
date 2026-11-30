@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from safe_archive_io import read_regular_file
 from strict_json import StrictJSONError, loads_strict
 
 
@@ -121,7 +122,7 @@ def validate_workflow_catalog(
 def load_workflow_catalog(path: Path, skill_map: dict[str, Any]) -> dict[str, Any]:
     """Load a JSON catalog from a trusted local checkout and validate it."""
     try:
-        catalog = loads_strict(path.read_text(encoding="utf-8"))
+        catalog = loads_strict(read_regular_file(path.parent, path.name, max_bytes=16 * 1024 * 1024).decode("utf-8"))
     except (OSError, UnicodeDecodeError, StrictJSONError) as exc:
         raise WorkflowCatalogError(f"cannot load workflow catalog: {type(exc).__name__}") from exc
     report = validate_workflow_catalog(catalog, skill_map)

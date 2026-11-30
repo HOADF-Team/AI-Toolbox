@@ -7,6 +7,7 @@ import json
 import re
 from pathlib import Path
 
+from safe_archive_io import read_regular_file
 from strict_json import StrictJSONError, loads_strict
 
 
@@ -35,7 +36,7 @@ def discover_skills(skills_root: Path) -> set[str]:
 
 
 def mapped_skills(map_path: Path) -> list[str]:
-    content = map_path.read_text(encoding="utf-8")
+    content = read_regular_file(map_path.parent, map_path.name, max_bytes=4 * 1024 * 1024).decode("utf-8")
     marker = "## Per-Skill mapping"
     if marker not in content:
         raise ValueError(f"Missing section: {marker}")
