@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,7 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from check_skill_tools import check_skill  # noqa: E402
 from match_inventory import match_catalog  # noqa: E402
 from strict_json import loads_strict  # noqa: E402
-from safe_archive_io import read_regular_file  # noqa: E402
+from safe_archive_io import SafeFileError, read_regular_file, write_regular_file  # noqa: E402
 from bounded_process import ProcessOutputLimitError, run_bounded_process  # noqa: E402
 
 
@@ -85,16 +84,18 @@ def run_preflight(
 
 def _write_new_report(path: Path, rendered: str) -> None:
     """Create a new report without following or overwriting an existing path."""
-    if not hasattr(os, "O_NOFOLLOW"):
-        raise OSError("secure_report_output_flags_unavailable")
     path.parent.mkdir(parents=True, exist_ok=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
     try:
-        descriptor = os.open(path, flags, 0o600)
+        write_regular_file(
+            path.parent,
+            path.name,
+            rendered.encode("utf-8"),
+            overwrite=False,
+        )
     except FileExistsError as exc:
         raise ValueError("report_destination_already_exists") from exc
-    with os.fdopen(descriptor, "w", encoding="utf-8") as report_file:
-        report_file.write(rendered)
+    except SafeFileError as exc:
+        raise OSError(str(exc)) from exc
 
 
 def main() -> int:

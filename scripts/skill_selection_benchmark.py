@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from safe_archive_io import read_regular_file
+from safe_archive_io import read_regular_file, write_regular_file
 from strict_json import loads_strict
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -298,7 +298,7 @@ def main() -> int:
     ) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(rendered, encoding="utf-8")
+        write_regular_file(args.output.parent, args.output.name, rendered.encode("utf-8"))
     else:
         sys.stdout.write(rendered)
     return 0 if report["status"] == "scored" else 2
