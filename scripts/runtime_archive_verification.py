@@ -457,6 +457,14 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
         bundle = result.get("integrity_bundle")
         if not isinstance(envelope, dict) or not isinstance(bundle, dict):
             raise RuntimeArchiveVerificationError(f"stage_signature_material_missing:{stage_id}")
+        provenance_inputs = envelope.get("inputs")
+        if (
+            not isinstance(provenance_inputs, list)
+            or len(provenance_inputs) != 1
+            or not isinstance(provenance_inputs[0], dict)
+            or provenance_inputs[0].get("ref") != result.get("input_ref")
+        ):
+            raise RuntimeArchiveVerificationError(f"stage_provenance_input_ref_mismatch:{stage_id}")
         provenance_report = validate_provenance_envelope(envelope)
         if provenance_report.get("status") != "passed":
             raise RuntimeArchiveVerificationError(f"stage_provenance_invalid:{stage_id}")
@@ -468,15 +476,6 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
         seen_artifact_ids.add(artifact_id)
         if result.get("stage") != stage_id or result.get("skill_id") != stage_spec.get("skill_id", stage_id):
             raise RuntimeArchiveVerificationError(f"stage_identity_mismatch:{stage_id}")
-        provenance_inputs = envelope.get("inputs")
-        if (
-            not isinstance(provenance_inputs, list)
-            or len(provenance_inputs) != 1
-            or not isinstance(provenance_inputs[0], dict)
-            or provenance_inputs[0].get("ref") != result.get("input_ref")
-        ):
-            raise RuntimeArchiveVerificationError(f"stage_provenance_input_ref_mismatch:{stage_id}")
-
         is_content_bound = envelope.get("envelope_version") == "2.0"
         if content_bound_mode is None:
             content_bound_mode = is_content_bound
