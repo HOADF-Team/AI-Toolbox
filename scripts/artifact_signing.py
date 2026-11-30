@@ -88,7 +88,7 @@ def _write_private_key_snapshot(path: Path, key_bytes: bytes) -> None:
 
 def _private_key_matches_registry(
     private_key_snapshot: Path,
-    trusted_public_key: Path,
+    trusted_public_key: Path | bytes,
     expected_fingerprint: str,
 ) -> None:
     try:
@@ -120,7 +120,7 @@ def create_integrity_bundle(
     envelope: dict[str, Any],
     key_id: str,
     private_key: Path,
-    trusted_public_key: Path,
+    trusted_public_key: Path | bytes,
     expected_public_key_sha256: str,
     evidence_root: Path,
     evidence_paths: dict[str, str],
