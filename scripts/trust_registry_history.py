@@ -10,10 +10,11 @@ import re
 from email.utils import parsedate_to_datetime
 import subprocess
 import tempfile
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from artifact_integrity import canonical_json_bytes, sha256_bytes
 from safe_archive_io import SafeFileError, read_regular_file
@@ -49,6 +50,82 @@ _ACTIONS = {"key_added", "key_retired", "key_revoked", "key_rotated"}
 
 class RegistryHistoryError(ValueError):
     """Raised when a registry lifecycle history fails validation."""
+
+MAX_OPENSSL_OUTPUT_BYTES = 1024 * 1024
+
+
+def _run_bounded_process(
+    command: list[str],
+    *,
+    check: bool = False,
+    capture_output: bool = True,
+    text: bool = True,
+    timeout: float = 20,
+) -> subprocess.CompletedProcess:
+    """Run a child process while bounding captured stdout and stderr independently."""
+    if not capture_output:
+        raise RegistryHistoryError("bounded_process_capture_required")
+    process = subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    )
+    assert process.stdout is not None and process.stderr is not None
+    output = {"stdout": bytearray(), "stderr": bytearray()}
+    exceeded = threading.Event()
+
+    def drain(stream: BinaryIO, name: str) -> None:
+        while True:
+            chunk = stream.read(8192)
+            if not chunk:
+                return
+            buffer = output[name]
+            if len(buffer) + len(chunk) > MAX_OPENSSL_OUTPUT_BYTES:
+                exceeded.set()
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+                return
+            buffer.extend(chunk)
+
+    readers = [
+        threading.Thread(
+            target=drain, args=(process.stdout, "stdout"), daemon=True
+        ),
+        threading.Thread(
+            target=drain, args=(process.stderr, "stderr"), daemon=True
+        ),
+    ]
+    for reader in readers:
+        reader.start()
+    try:
+        returncode = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        process.kill()
+        process.wait()
+        for reader in readers:
+            reader.join()
+        raise subprocess.TimeoutExpired(
+            command, timeout, output=bytes(output["stdout"]),
+            stderr=bytes(output["stderr"]),
+        ) from exc
+    for reader in readers:
+        reader.join()
+    if exceeded.is_set():
+        raise RegistryHistoryError("openssl_output_limit_exceeded")
+    raw_stdout = bytes(output["stdout"])
+    raw_stderr = bytes(output["stderr"])
+    stdout: str | bytes = raw_stdout
+    stderr: str | bytes = raw_stderr
+    if text:
+        stdout = raw_stdout.decode("utf-8", errors="replace")
+        stderr = raw_stderr.decode("utf-8", errors="replace")
+    completed = subprocess.CompletedProcess(command, returncode, stdout, stderr)
+    if check and returncode != 0:
+        raise subprocess.CalledProcessError(
+            returncode, command, output=stdout, stderr=stderr
+        )
+    return completed
+
 
 
 _TSA_TRUST_SNAPSHOT_TOKEN = object()
@@ -498,7 +575,7 @@ def verify_rfc3161_timestamp(
         data_path = work / "timestamped-data.bin"
         data_path.write_bytes(data)
         try:
-            details = subprocess.run(
+            details = _run_bounded_process(
                 ["openssl", "ts", "-reply", "-in", str(timestamp_response), "-text"],
                 check=False, capture_output=True, text=True, timeout=20,
             )
@@ -531,7 +608,7 @@ def verify_rfc3161_timestamp(
         if untrusted_chain_file is not None:
             command.extend(["-untrusted", str(untrusted_chain_file)])
         try:
-            verified = subprocess.run(
+            verified = _run_bounded_process(
                 command, check=False, capture_output=True, text=True, timeout=20,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -546,14 +623,14 @@ def verify_rfc3161_timestamp(
             token_certs_path = work / "token-certificates.pem"
             cms_content_path = work / "timestamp-content.der"
             try:
-                extracted = subprocess.run(
+                extracted = _run_bounded_process(
                     ["openssl", "ts", "-reply", "-in", str(timestamp_response),
                      "-token_out", "-out", str(token_path)],
                     check=False, capture_output=True, text=True, timeout=20,
                 )
                 if extracted.returncode != 0:
                     raise RegistryHistoryError("rfc3161_token_extraction_failed")
-                signer = subprocess.run(
+                signer = _run_bounded_process(
                     ["openssl", "cms", "-verify", "-inform", "DER", "-in",
                      str(token_path), "-noverify", "-signer", str(signer_path),
                      "-out", str(cms_content_path)],
@@ -561,7 +638,7 @@ def verify_rfc3161_timestamp(
                 )
                 if signer.returncode != 0 or not signer_path.is_file():
                     raise RegistryHistoryError("rfc3161_signer_certificate_extraction_failed")
-                certs = subprocess.run(
+                certs = _run_bounded_process(
                     ["openssl", "pkcs7", "-inform", "DER", "-in", str(token_path),
                      "-print_certs", "-out", str(token_certs_path)],
                     check=False, capture_output=True, text=True, timeout=20,
@@ -624,7 +701,7 @@ def verify_rfc3161_timestamp(
                 cert_file = work / f"{label}.pem"
                 cert_file.write_bytes(block + b"\n")
                 try:
-                    result = subprocess.run(
+                    result = _run_bounded_process(
                         ["openssl", "x509", "-in", str(cert_file), "-noout", "-fingerprint", "-sha256"],
                         check=False, capture_output=True, text=True, timeout=20,
                     )
@@ -678,7 +755,7 @@ def verify_rfc3161_timestamp(
                     crl_path = work / f"{label}-{index}.crl"
                     crl_path.write_bytes(block + b"\n")
                     try:
-                        parsed_crl = subprocess.run(
+                        parsed_crl = _run_bounded_process(
                             ["openssl", "crl", "-in", str(crl_path), "-noout", "-lastupdate", "-nextupdate"],
                             check=False, capture_output=True, text=True, timeout=20,
                         )
@@ -720,7 +797,7 @@ def verify_rfc3161_timestamp(
                     "-crl_check", "-attime", attime, str(target_path),
                 ]
                 try:
-                    historical = subprocess.run(
+                    historical = _run_bounded_process(
                         historical_command, check=False, capture_output=True,
                         text=True, timeout=20,
                     )
@@ -735,7 +812,7 @@ def verify_rfc3161_timestamp(
                     "-crl_check", "-no_check_time", str(target_path),
                 ]
                 try:
-                    current = subprocess.run(
+                    current = _run_bounded_process(
                         current_command, check=False, capture_output=True,
                         text=True, timeout=20,
                     )
@@ -812,7 +889,7 @@ def verify_history_anchor(
         signature_path.write_bytes(signature)
         trusted_key_path.write_bytes(trusted_key_bytes)
         try:
-            completed = subprocess.run(
+            completed = _run_bounded_process(
                 ["openssl", "pkeyutl", "-verify", "-pubin", "-inkey",
                  str(trusted_key_path), "-rawin", "-in", str(statement_path),
                  "-sigfile", str(signature_path)],
