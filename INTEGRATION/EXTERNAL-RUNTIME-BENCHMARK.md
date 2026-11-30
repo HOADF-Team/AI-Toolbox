@@ -8,7 +8,7 @@ The Toolbox does **not** call an LLM, host a model, load model credentials, or e
 
 ## Two-step exchange
 
-Pin the exact Personal-AI-Library commit used by the runtime (40-character lowercase Git SHA). Create a unique run ID.
+Pin the exact Personal-AI-Library commit used by the runtime (40-character lowercase Git SHA). Create a unique run ID. The prepare command also hashes the complete benchmark JSON using sorted-key, compact UTF-8 JSON and records that SHA-256 in the run metadata. The request and response bundles must retain the same benchmark hash; any annotation or task change requires a new request export.
 
 ### 1. Export requests
 
@@ -33,6 +33,7 @@ The host writes a response JSON file using this schema:
   "run": {
     "run_id": "planner-build-2026-11-28-a",
     "skills_revision": "<same 40-character SHA>",
+    "benchmark_sha256": "<64-character lowercase SHA-256>",
     "planner_contract_version": "1.0"
   },
   "runtime": {
@@ -51,7 +52,7 @@ The host writes a response JSON file using this schema:
 }
 ```
 
-Every exported `case_id` must appear exactly once. Allowed decisions are `select`, `abstain`, and `clarify`. Every selected ID must exist in the current Skill map; duplicate and unknown IDs are rejected. Keep the same run ID, manifest revision, and planner contract version. Do not include credentials, user data, hidden chain-of-thought, or sensitive runtime logs. A concise decision rationale is sufficient.
+Every exported `case_id` must appear exactly once. Allowed decisions are `select`, `abstain`, and `clarify`. Every selected ID must exist in the current Skill map; duplicate and unknown IDs are rejected. Keep the same run ID, manifest revision, benchmark SHA-256, and planner contract version. Do not include credentials, user data, hidden chain-of-thought, or sensitive runtime logs. A concise decision rationale is sufficient.
 
 ### 3. Score the runtime output
 
