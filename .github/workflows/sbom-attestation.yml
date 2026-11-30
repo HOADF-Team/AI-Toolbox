@@ -31,6 +31,7 @@ jobs:
           fetch-depth: 1
 
       - name: Validate Skills and Toolbox dependency map against Personal-AI-Library main
+        id: library
         shell: bash
         run: |
           set -euo pipefail
@@ -57,6 +58,7 @@ jobs:
           }
           path.write_text(json.dumps(document, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
           PY
+          echo "library_sha=$library_sha" >> "$GITHUB_OUTPUT"
           printf '### Canonical Skills source\n- Personal-AI-Library commit: `%s`\n- Role: validation input (not a packaged runtime dependency)\n' "$library_sha" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install pinned Syft and verify the official release checksum
@@ -142,15 +144,52 @@ jobs:
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/sbom-attestation.yml" \
             --predicate-type "https://slsa.dev/provenance/v1"
 
-      - name: Verify external Skills material attestation and signer workflow identity
+      - name: Verify external Skills material attestation and exact library commit
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_LIBRARY_SHA: ${{ steps.library.outputs.library_sha }}
         run: |
           set -euo pipefail
+          verification="$RUNNER_TEMP/external-material-verification.json"
           gh attestation verify "${{ steps.source.outputs.archive }}" \
             --repo "$GITHUB_REPOSITORY" \
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/sbom-attestation.yml" \
-            --predicate-type "https://github.com/HOADF-Team/AI-Toolbox/attestations/external-materials/v1"
+            --predicate-type "https://github.com/HOADF-Team/AI-Toolbox/attestations/external-materials/v1" \
+            --format json > "$verification"
+          python - "$verification" "$EXPECTED_LIBRARY_SHA" <<'PY'
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "scripts")
+          from strict_json import loads_strict
+
+          verification = loads_strict(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          expected_sha = sys.argv[2]
+          expected_uri = "git+https://github.com/HOADF-Team/Personal-AI-Library.git"
+          predicate_type = "https://github.com/HOADF-Team/AI-Toolbox/attestations/external-materials/v1"
+
+          assert isinstance(verification, list), "Attestation verification output must be a JSON array"
+          matches = [
+              item.get("verificationResult", {}).get("statement", {})
+              for item in verification
+              if item.get("verificationResult", {}).get("statement", {}).get("predicateType") == predicate_type
+          ]
+          assert matches, "No verified external-materials predicate was returned"
+
+          for statement in matches:
+              predicate = statement.get("predicate")
+              assert isinstance(predicate, dict), "External-materials predicate is missing"
+              materials = predicate.get("materials")
+              assert isinstance(materials, list), "External-materials list is missing"
+              assert any(
+                  material.get("uri") == expected_uri
+                  and material.get("digest") == {"gitCommit": expected_sha}
+                  and material.get("role") == "validation-input"
+                  for material in materials
+                  if isinstance(material, dict)
+              ), "Verified attestation does not bind the exact Personal-AI-Library commit"
+          print(f"Verified signed validation material: Personal-AI-Library@{expected_sha}")
+          PY
 
       - name: Verify CycloneDX SBOM attestation and signer workflow identity
         env:
