@@ -18,11 +18,11 @@ This is not yet accepted as complete. CI must validate the implementation, and d
 
 ## Problem statement
 
-The archive creator currently performs a no-follow preflight open of the destination parent, closes that descriptor, creates a staging directory with path-based `tempfile.mkdtemp`, writes and verifies the staging tree through paths, and publishes it with `os.replace`. Exception cleanup uses path-based `shutil.rmtree`.
+At the reviewed baseline, the archive creator performed a no-follow preflight open of the destination parent, closed that descriptor, created a staging directory with path-based `tempfile.mkdtemp`, wrote and verified the staging tree through paths, and published it with `os.replace`. Exception cleanup used path-based `shutil.rmtree`. The audit-branch implementation above replaces that flow; its remaining guarantees are subject to the acceptance criteria below.
 
 The preflight check does not pin the parent used by subsequent operations. A concurrent change to an ancestor or the parent entry can redirect later path-based operations. Separately, `os.replace` does not provide a no-replace contract: on POSIX it may replace an existing destination object (including an empty directory). The earlier existence check is therefore raceable.
 
-PR #213 correctly moved archive validation before publication and removed unsafe deletion of a destination after export failure. That change does not close the parent-path or publication race described here.
+PR #213 moved archive validation before publication and removed unsafe deletion of a destination after export failure. It did not close the parent-path or publication race described here.
 
 ## Security invariants
 
