@@ -128,7 +128,7 @@ def _content_artifact_path(binding: dict[str, Any]) -> str:
     return f"workflow/artifacts/{binding['sha256']}"
 
 
-def _verify_archived_content_binding(root: Path, binding: Any, stage_id: str) -> str:
+def _verify_archived_content_binding(root: Path, binding: Any, stage_id: Any) -> str:
     try:
         normalized = validate_content_binding(binding)
     except ArtifactContentBindingError as exc:
