@@ -1,6 +1,6 @@
 # Runtime archive publication: security design
 
-**Status:** Linux implementation added on the audit branch; CI and race-test verification pending  
+**Status:** Implemented and verified on GitHub Actions Ubuntu 26.04.1; Linux is the only supported publication platform  
 **Scope:** `scripts/runtime_run_archive.py:create_runtime_archive`  
 **Baseline reviewed:** `701643ef73de80ecf4b058a2744a6620df17d44c`
 
@@ -14,7 +14,7 @@ The audit branch now:
 - removes failed staging trees through descriptor-relative traversal and checks the staging root device/inode before removing its directory entry;
 - fails closed outside Linux or when the no-replace primitive is unavailable.
 
-This is not yet accepted as complete. CI must validate the implementation, and deterministic race tests must pass before merge. Linux support is the only implementation target currently claimed. Same-effective-UID interference and crash durability remain outside the guarantees.
+The implementation was merged after the Python quality suite (584 tests), catalog validation, and post-merge SBOM/SLSA attestation verification all passed. The no-replace and race regressions execute on the GitHub-hosted Ubuntu 26.04.1 runner. No filesystem type or cross-platform compatibility is claimed beyond that tested environment. Linux is the only supported publication platform; other platforms and filesystems that reject the required primitive fail closed. Same-effective-UID interference and crash durability remain outside the guarantees.
 
 ## Problem statement
 
