@@ -58,6 +58,20 @@ class BoundedProcessTests(unittest.TestCase):
             )
 
     @unittest.skipUnless(os.name == "posix", "process-group termination is POSIX-specific")
+    @unittest.skipUnless(os.name == "posix", "process-group termination is POSIX-specific")
+    def test_normal_exit_cleans_up_background_descendant_holding_pipes(self) -> None:
+        code = (
+            "import subprocess,sys; "
+            "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(10)']); "
+            "print('leader finished', flush=True)"
+        )
+        result = run_bounded_process(
+            [sys.executable, "-c", code],
+            text=True,
+            timeout=2,
+        )
+        self.assertEqual(result.stdout, "leader finished\\n")
+
     def test_timeout_kills_descendant_holding_output_pipes(self) -> None:
         code = (
             "import subprocess,sys,time; "
