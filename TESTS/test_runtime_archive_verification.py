@@ -249,6 +249,29 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             report, _, _ = self.verify_with_fixtures(archive, anchor_key, tsa_ca)
         self.assertEqual(report["status"], "runtime_archive_cryptographically_verified")
 
+    def test_content_bound_artifacts_are_not_reopened_after_manifest_verification(self) -> None:
+        import runtime_archive_verification
+
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca, _ = self.make_content_bound_archive(Path(temp))
+            original_read = runtime_archive_verification.read_regular_file
+            artifact_reads: list[str] = []
+
+            def track_read(root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024) -> bytes:
+                if relative.startswith("workflow/artifacts/"):
+                    artifact_reads.append(relative)
+                return original_read(root, relative, max_bytes=max_bytes)
+
+            with patch(
+                "runtime_archive_verification.read_regular_file",
+                side_effect=track_read,
+            ):
+                report, _, _ = self.verify_with_fixtures(
+                    archive, anchor_key, tsa_ca
+                )
+        self.assertEqual(report["status"], "runtime_archive_cryptographically_verified")
+        self.assertEqual(artifact_reads, [])
+
     def test_content_bound_archive_rejects_bytes_changed_with_rewritten_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             archive, anchor_key, tsa_ca, output_digest = self.make_content_bound_archive(Path(temp))
