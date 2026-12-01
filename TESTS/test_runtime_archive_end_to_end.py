@@ -354,6 +354,7 @@ class RuntimeArchiveEndToEndTests(unittest.TestCase):
             "history_anchor_public_key": host_anchor_public,
             "history_anchor_key_id": anchor_key_id,
             "expected_history_log_id": "synthetic-stage-key-history",
+            "expected_archive_verification_policy_version": 2,
             "timestamp_ca_file": host_tsa_ca,
             "timestamp_untrusted_chain_file": host_tsa_chain,
             "historical_tsa_crl_file": host_historical_crl,
@@ -448,6 +449,36 @@ class RuntimeArchiveEndToEndTests(unittest.TestCase):
         policy.pop("current_tsa_crl_file")
         policy["require_tsa_revocation"] = False
         with self.assertRaisesRegex(ValueError, "tsa_revocation_crls_required"):
+            verify_runtime_archive_cryptographically(archive, policy)
+
+    def test_version_2_policy_version_downgrade_is_rejected_after_manifest_rebuild(self) -> None:
+        archive, _, _, context = self._run_and_export()
+        metadata_path = archive / "archive.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        metadata.pop("verification_policy_version")
+        metadata["verification_policy"] = {
+            "require_trusted_timestamp": False,
+            "require_tsa_revocation": False,
+        }
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+        from runtime_run_archive import MANIFEST_NAME
+        import hashlib
+        manifest_path = archive / MANIFEST_NAME
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        data = metadata_path.read_bytes()
+        entry = next(item for item in manifest["entries"] if item["path"] == "archive.json")
+        entry["size"] = len(data)
+        entry["sha256"] = hashlib.sha256(data).hexdigest()
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+        policy = dict(context["trust_policy"])
+        policy.pop("historical_tsa_crl_file")
+        policy.pop("current_tsa_crl_file")
+        policy["require_tsa_revocation"] = False
+        with self.assertRaisesRegex(
+            ValueError, "archive_verification_policy_version_mismatch"
+        ):
             verify_runtime_archive_cryptographically(archive, policy)
 
     def test_tampered_archived_stage_signature_fails_closed(self) -> None:
