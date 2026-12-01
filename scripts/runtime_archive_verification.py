@@ -313,9 +313,15 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
     """
     if not isinstance(trust_policy, dict):
         raise RuntimeArchiveVerificationError("external_trust_policy_required")
-    required_policy = {"history_anchor_public_key", "history_anchor_key_id", "expected_history_log_id", "timestamp_ca_file"}
+    required_policy = {
+        "history_anchor_public_key", "history_anchor_key_id", "expected_history_log_id",
+        "timestamp_ca_file", "expected_archive_verification_policy_version",
+    }
     if not required_policy.issubset(trust_policy):
         raise RuntimeArchiveVerificationError("external_trust_anchors_required")
+    expected_policy_version = trust_policy["expected_archive_verification_policy_version"]
+    if type(expected_policy_version) is not int or expected_policy_version not in {1, 2}:
+        raise RuntimeArchiveVerificationError("expected_archive_verification_policy_version_invalid")
     anchor_key_value = trust_policy["history_anchor_public_key"]
     tsa_ca_value = trust_policy["timestamp_ca_file"]
     anchor_key_id = trust_policy["history_anchor_key_id"]
