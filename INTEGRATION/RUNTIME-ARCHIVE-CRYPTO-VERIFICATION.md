@@ -64,11 +64,15 @@ report = verify_runtime_archive_cryptographically(
         "expected_history_log_id": "security-key-lifecycle",
         "expected_archive_verification_policy_version": 2,
         "timestamp_ca_file": Path("/host-trust/tsa-roots.pem"),
+        "historical_tsa_crl_file": Path("/host-trust/tsa-historical.crl"),
+        "current_tsa_crl_file": Path("/host-trust/tsa-current.crl"),
+        "registry_sha256": "<independently computed registry pin>",
+        "timestamp_ca_sha256": "<independently computed TSA bundle pin>",
+        "history_anchor_public_key_spki_sha256": "<independently computed anchor SPKI pin>",
         # Optional: require this exact run identity from the verifier host.
         "expected_run_id": "run-2026-001",
         # Optional:
         # "timestamp_untrusted_chain_file": Path("/host-trust/tsa-chain.pem"),
-        # "require_trusted_timestamps": True,
     },
 )
 ```
