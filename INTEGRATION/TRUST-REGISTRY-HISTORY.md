@@ -82,7 +82,7 @@ The signed statement binds:
 - timezone-aware `anchored_at`;
 - the exact `event_count` and `head_sha256` checkpoint.
 
-The verifier receives the trusted anchor public-key path and expected key ID from host policy. It verifies the signature first, then validates the complete hash chain against the signed checkpoint. Editing the checkpoint, changing the history, using another anchor key ID, or truncating the chain is rejected.
+The verifier receives the trusted anchor public-key path, expected anchor key ID, and expected `log_id` from host policy. It rejects a signed anchor for any other log before accepting the checkpoint, then verifies the signature and validates the complete hash chain. Editing the checkpoint, changing the history, using another anchor key ID, or truncating the chain is rejected.
 
 Example anchor payload creation:
 
@@ -112,6 +112,7 @@ report = verify_history_anchor(
     anchor,
     trusted_public_key=Path("anchor-public.pem"),
     trusted_anchor_key_id="external-audit-anchor-2026",
+    expected_log_id="security-key-lifecycle",
     timestamp_response=Path("anchor.tsr"),
     timestamp_ca_file=Path("tsa-trust-roots.pem"),
     timestamp_untrusted_chain_file=Path("tsa-intermediates.pem"),

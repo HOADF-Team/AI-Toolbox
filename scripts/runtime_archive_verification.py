@@ -226,7 +226,7 @@ def verify_runtime_archive_cryptographically(
     if not isinstance(trust_policy, dict):
         raise RuntimeArchiveVerificationError("external_trust_policy_required")
     required_policy = {
-        "history_anchor_public_key", "history_anchor_key_id", "timestamp_ca_file"
+        "history_anchor_public_key", "history_anchor_key_id", "expected_history_log_id", "timestamp_ca_file"
     }
     if not required_policy.issubset(trust_policy):
         raise RuntimeArchiveVerificationError("external_trust_anchors_required")
@@ -310,12 +310,13 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
     """
     if not isinstance(trust_policy, dict):
         raise RuntimeArchiveVerificationError("external_trust_policy_required")
-    required_policy = {"history_anchor_public_key", "history_anchor_key_id", "timestamp_ca_file"}
+    required_policy = {"history_anchor_public_key", "history_anchor_key_id", "expected_history_log_id", "timestamp_ca_file"}
     if not required_policy.issubset(trust_policy):
         raise RuntimeArchiveVerificationError("external_trust_anchors_required")
     anchor_key_value = trust_policy["history_anchor_public_key"]
     tsa_ca_value = trust_policy["timestamp_ca_file"]
     anchor_key_id = trust_policy["history_anchor_key_id"]
+    expected_history_log_id = trust_policy["expected_history_log_id"]
     if (
         not isinstance(anchor_key_value, (str, Path))
         or not str(anchor_key_value)
@@ -323,6 +324,8 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
         or not str(tsa_ca_value)
         or not isinstance(anchor_key_id, str)
         or not anchor_key_id.strip()
+        or not isinstance(expected_history_log_id, str)
+        or not expected_history_log_id.strip()
     ):
         raise RuntimeArchiveVerificationError("external_trust_anchor_policy_invalid")
     anchor_key = Path(anchor_key_value)
@@ -485,7 +488,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
     if require_timestamps:
         anchor_timestamp = _safe_file(root, "trust/history-anchor.tsr")
     anchor_report = verify_history_anchor(
-        history, anchor, anchor_key, anchor_key_id,
+        history, anchor, anchor_key, anchor_key_id, expected_history_log_id,
         timestamp_response=anchor_timestamp,
         timestamp_ca_file=tsa_ca if require_timestamps else None,
         timestamp_untrusted_chain_file=tsa_chain if require_timestamps else None,

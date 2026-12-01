@@ -11,6 +11,7 @@ The archive is untrusted input. Its embedded public keys, registry, history, sna
 The verifier host must supply:
 - `history_anchor_public_key`: independently provisioned public key that authenticates the registry-history checkpoint;
 - `history_anchor_key_id`: expected key identifier for that anchor;
+- `expected_history_log_id`: stable journal identifier expected by host policy; the signed anchor must match it exactly;
 - `timestamp_ca_file`: independently provisioned TSA trust bundle;
 - for version-2 archives, three independently provisioned SHA-256 pins are mandatory:
   `registry_sha256` (raw bytes of the archived `trust/registry.json`),
@@ -59,6 +60,8 @@ report = verify_runtime_archive_cryptographically(
     {
         "history_anchor_public_key": Path("/host-trust/registry-anchor.pub"),
         "history_anchor_key_id": "registry-anchor-2026",
+  "expected_history_log_id": "security-key-lifecycle",
+        "expected_history_log_id": "security-key-lifecycle",
         "timestamp_ca_file": Path("/host-trust/tsa-roots.pem"),
         # Optional: require this exact run identity from the verifier host.
         "expected_run_id": "run-2026-001",
