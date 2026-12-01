@@ -182,6 +182,13 @@ def resolve_trusted_key(
     expected_fingerprint = entry.get("public_key_sha256")
     if not isinstance(expected_fingerprint, str) or not _SHA256.fullmatch(expected_fingerprint):
         raise TrustRegistryError("invalid_registered_public_key_fingerprint")
+    if any(
+        other is not entry
+        and isinstance(other, dict)
+        and other.get("public_key_sha256") == expected_fingerprint
+        for other in entries
+    ):
+        raise TrustRegistryError("registered_public_key_fingerprint_reused")
     relative_key_path = entry.get("public_key_file")
     if not isinstance(relative_key_path, str) or not relative_key_path:
         raise TrustRegistryError("public_key_path_required")
