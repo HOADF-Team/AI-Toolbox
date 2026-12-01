@@ -754,5 +754,6 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             "The host-supplied history-anchor public key and TSA trust bundle are the trust roots.",
             "Embedded registry keys are accepted only after historical registry and anchor verification.",
             "Verification is retrospective audit evidence; it never authorizes live runtime handoff or external actions.",
+            "Stage signatures bind recorded actions_taken claims, including approval IDs and scopes, but host approval records are not archived or independently authenticated; offline verification cannot prove that a referenced approval was valid, unexpired, or scope-matched.",
         ],
     }
