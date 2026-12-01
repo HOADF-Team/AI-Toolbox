@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any
 
 from archival_verification import verify_archived_bundle
-from trust_registry import TrustRegistryResolutionCache
 from handoff_contract import validate_handoff_chain
 from handoff_runtime import stage_result_sha256
 from artifact_provenance import validate_provenance_envelope
@@ -518,7 +517,6 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             add_expected_archive_path(snapshot_path)
 
     verify_registry_history(history, checkpoint, snapshots)
-    trust_resolution_cache = TrustRegistryResolutionCache()
     stage_results: list[dict[str, Any]] = []
     stage_reports: list[dict[str, Any]] = []
     seen_artifact_ids: set[str] = set()
@@ -694,7 +692,6 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             historical_tsa_crl_file=historical_crl if use_tsa_crls else None,
             current_tsa_crl_file=current_crl if use_tsa_crls else None,
             require_tsa_revocation=require_tsa_revocation,
-            _resolution_cache=trust_resolution_cache,
             _tsa_trust_snapshot=tsa_trust_snapshot,
         )
         if report.get("status") != "archived_verified":
