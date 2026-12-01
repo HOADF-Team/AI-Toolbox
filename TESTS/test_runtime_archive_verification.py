@@ -249,7 +249,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         self.add_archive_bytes(archive, f"workflow/artifacts/{output_digest}", output_bytes)
         return archive, anchor_key, tsa_ca, output_digest
 
-    def test_registry_history_is_verified_once_for_multi_stage_archive(self) -> None:
+    def test_registry_history_is_reverified_for_each_archive_stage(self) -> None:
         import runtime_archive_verification
 
         with tempfile.TemporaryDirectory() as temp:
@@ -264,14 +264,9 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                 _, _, stage_verifier = self.verify_with_fixtures(
                     archive, anchor_key, tsa_ca
                 )
-        self.assertEqual(history_verifier.call_count, 1)
+        # One package-level check plus one independent check per archived stage.
+        self.assertEqual(history_verifier.call_count, 4)
         self.assertEqual(len(stage_verifier.call_args_list), 3)
-        reports = [
-            call.kwargs["_verified_history_report"]
-            for call in stage_verifier.call_args_list
-        ]
-        self.assertIs(reports[0], reports[1])
-        self.assertIs(reports[1], reports[2])
         caches = [
             call.kwargs["_resolution_cache"]
             for call in stage_verifier.call_args_list
