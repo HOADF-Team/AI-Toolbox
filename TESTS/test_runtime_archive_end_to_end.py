@@ -353,6 +353,7 @@ class RuntimeArchiveEndToEndTests(unittest.TestCase):
         host_trust = {
             "history_anchor_public_key": host_anchor_public,
             "history_anchor_key_id": anchor_key_id,
+            "expected_history_log_id": "synthetic-stage-key-history",
             "timestamp_ca_file": host_tsa_ca,
             "timestamp_untrusted_chain_file": host_tsa_chain,
             "historical_tsa_crl_file": host_historical_crl,
