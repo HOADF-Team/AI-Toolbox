@@ -850,7 +850,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         second_record = build_history_record(events[1], 2, first_record["event_sha256"])
         records = [first_record, second_record]
         with self.assertRaisesRegex(
-            RegistryHistoryError, "history_key_rotation_replacement_key_not_new"
+            RegistryHistoryError, "historical_registry_public_key_fingerprint_duplicated"
         ):
             verify_registry_history(
                 records, build_history_checkpoint(records),
