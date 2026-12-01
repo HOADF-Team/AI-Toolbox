@@ -948,7 +948,12 @@ def verify_registry_history(
             "sequence", "previous_event_sha256", "event", "event_sha256"
         }:
             raise RegistryHistoryError("invalid_history_record_fields")
-        if record.get("sequence") != index:
+        sequence = record.get("sequence")
+        if (
+            not isinstance(sequence, int)
+            or isinstance(sequence, bool)
+            or sequence != index
+        ):
             raise RegistryHistoryError("history_sequence_mismatch")
         if record.get("previous_event_sha256") != previous:
             raise RegistryHistoryError("history_previous_hash_mismatch")

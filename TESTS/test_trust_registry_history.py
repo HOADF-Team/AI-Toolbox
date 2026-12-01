@@ -447,6 +447,21 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(RegistryHistoryError, "history_sequence_mismatch"):
             verify_registry_history(list(reversed(records)), checkpoint)
 
+    def test_boolean_sequence_is_rejected_even_with_recomputed_hash(self) -> None:
+        records, checkpoint = self.chain()
+        records[0]["sequence"] = True
+        body = {
+            "sequence": True,
+            "previous_event_sha256": records[0]["previous_event_sha256"],
+            "event": records[0]["event"],
+        }
+        records[0]["event_sha256"] = trust_registry_history.sha256_bytes(
+            trust_registry_history.canonical_json_bytes(body)
+        )
+        checkpoint = build_history_checkpoint(records)
+        with self.assertRaisesRegex(RegistryHistoryError, "history_sequence_mismatch"):
+            verify_registry_history(records, checkpoint)
+
     def test_effective_times_cannot_move_backwards_in_history(self) -> None:
         first = build_history_record(
             {**self.event("evt-1", "key_added"), "effective_at": "2026-06-02T12:00:00Z"},
