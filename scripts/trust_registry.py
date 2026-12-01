@@ -10,7 +10,6 @@ import hashlib
 import json
 import re
 import subprocess
-from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -22,16 +21,6 @@ from bounded_process import ProcessOutputLimitError, run_bounded_process
 
 class TrustRegistryError(ValueError):
     """Raised when a trust registry entry cannot authorize a signature."""
-
-
-@dataclass
-class TrustRegistryResolutionCache:
-    """Per-verification cache of registry policy and pinned public-key bytes."""
-
-    registries: dict[str, dict[str, Any]] = field(default_factory=dict)
-    public_keys: dict[tuple[str, str], tuple[Path, bytes, str]] = field(
-        default_factory=dict
-    )
 
 
 _KEY_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -101,7 +90,6 @@ def resolve_trusted_key(
     now: datetime | None = None,
     verification_mode: str = "current",
     signed_at: str | None = None,
-    cache: TrustRegistryResolutionCache | None = None,
 ) -> dict[str, Any]:
     """Resolve a key under current-use or explicitly requested archival policy."""
     if not isinstance(key_id, str) or not _KEY_ID.fullmatch(key_id):
@@ -110,18 +98,13 @@ def resolve_trusted_key(
         raise TrustRegistryError("producer_id_required")
     if not isinstance(artifact_type, str) or not artifact_type:
         raise TrustRegistryError("artifact_type_required")
-    registry_cache_key = str(registry_path.absolute())
-    registry = cache.registries.get(registry_cache_key) if cache is not None else None
-    if registry is None:
-        try:
-            registry_bytes = read_regular_file(
-                registry_path.parent, registry_path.name, max_bytes=16 * 1024 * 1024
-            )
-            registry = loads_strict(registry_bytes.decode("utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError, SafeFileError) as exc:
-            raise TrustRegistryError("trust_registry_unavailable_or_invalid_json") from exc
-        if cache is not None and isinstance(registry, dict):
-            cache.registries[registry_cache_key] = registry
+    try:
+        registry_bytes = read_regular_file(
+            registry_path.parent, registry_path.name, max_bytes=16 * 1024 * 1024
+        )
+        registry = loads_strict(registry_bytes.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError, SafeFileError) as exc:
+        raise TrustRegistryError("trust_registry_unavailable_or_invalid_json") from exc
     if not isinstance(registry, dict) or registry.get("registry_version") != "1.0":
         raise TrustRegistryError("unsupported_trust_registry_version")
     entries = registry.get("keys")
@@ -192,24 +175,15 @@ def resolve_trusted_key(
     relative_key_path = entry.get("public_key_file")
     if not isinstance(relative_key_path, str) or not relative_key_path:
         raise TrustRegistryError("public_key_path_required")
-    key_cache_key = (str(key_root.absolute()), relative_key_path)
-    cached_key = cache.public_keys.get(key_cache_key) if cache is not None else None
-    if cached_key is None:
-        public_key = _confined_file(key_root, relative_key_path)
-        try:
-            public_key_bytes = read_regular_file(
-                key_root.resolve(strict=True), relative_key_path,
-                max_bytes=1024 * 1024,
-            )
-        except (OSError, SafeFileError) as exc:
-            raise TrustRegistryError("public_key_file_missing_or_outside_root") from exc
-        actual_fingerprint = public_key_fingerprint(public_key_bytes)
-        if cache is not None:
-            cache.public_keys[key_cache_key] = (
-                public_key, public_key_bytes, actual_fingerprint
-            )
-    else:
-        public_key, public_key_bytes, actual_fingerprint = cached_key
+    public_key = _confined_file(key_root, relative_key_path)
+    try:
+        public_key_bytes = read_regular_file(
+            key_root.resolve(strict=True), relative_key_path,
+            max_bytes=1024 * 1024,
+        )
+    except (OSError, SafeFileError) as exc:
+        raise TrustRegistryError("public_key_file_missing_or_outside_root") from exc
+    actual_fingerprint = public_key_fingerprint(public_key_bytes)
     if actual_fingerprint != expected_fingerprint:
         raise TrustRegistryError("trusted_public_key_fingerprint_mismatch")
     return {
