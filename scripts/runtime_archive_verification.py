@@ -517,7 +517,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             snapshots[digest] = snapshot
             add_expected_archive_path(snapshot_path)
 
-    verified_history_report = verify_registry_history(history, checkpoint, snapshots)
+    verify_registry_history(history, checkpoint, snapshots)
     trust_resolution_cache = TrustRegistryResolutionCache()
     stage_results: list[dict[str, Any]] = []
     stage_reports: list[dict[str, Any]] = []
