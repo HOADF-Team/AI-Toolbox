@@ -1122,6 +1122,21 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             self.assertEqual(response.read_bytes(), b"attacker replacement response")
             self.assertEqual(ca_file.read_bytes(), b"attacker replacement CA")
 
+    def test_strict_history_rejects_duplicate_public_key_fingerprints(self) -> None:
+        fingerprint = "a" * 64
+        snapshot = {"registry_version": "1.0", "keys": [
+            {"key_id": "key-a", "status": "active", "public_key_sha256": fingerprint},
+            {"key_id": "key-alias", "status": "active", "public_key_sha256": fingerprint},
+        ]}
+        records, checkpoint, snapshots = self._strict_snapshot_history([
+            ({"action": "key_added", "key_id": "key-a"}, snapshot),
+        ])
+        with self.assertRaisesRegex(
+            RegistryHistoryError,
+            "historical_registry_public_key_fingerprint_duplicated",
+        ):
+            verify_registry_history(records, checkpoint, snapshots)
+
 
 if __name__ == "__main__":
     unittest.main()
