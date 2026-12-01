@@ -46,10 +46,10 @@ jobs:
 
           gitleaks_version="8.30.1"
           gitleaks_archive="gitleaks_${gitleaks_version}_linux_x64.tar.gz"
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 2 \
             "https://github.com/gitleaks/gitleaks/releases/download/v${gitleaks_version}/${gitleaks_archive}" \
             -o "$gitleaks_archive"
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 2 \
             "https://github.com/gitleaks/gitleaks/releases/download/v${gitleaks_version}/gitleaks_${gitleaks_version}_checksums.txt" \
             -o gitleaks_checksums.txt
           echo "061476c21adaf5441516f96f185c1a4706a83cd6329b9b38762271b3d4a52fae  gitleaks_checksums.txt" | sha256sum --check -
@@ -60,10 +60,10 @@ jobs:
 
           trivy_version="0.76.2"
           trivy_archive="trivy_${trivy_version}_Linux-64bit.tar.gz"
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 2 \
             "https://github.com/aquasecurity/trivy/releases/download/v${trivy_version}/${trivy_archive}" \
             -o "$trivy_archive"
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 2 \
             "https://github.com/aquasecurity/trivy/releases/download/v${trivy_version}/trivy_${trivy_version}_checksums.txt" \
             -o trivy_checksums.txt
           echo "802e4ac1418ed967cd3c4b901f4f71ca00b7363ede67778665a22d9f13f58c83  trivy_checksums.txt" | sha256sum --check -
@@ -81,10 +81,10 @@ jobs:
           syft_version="1.57.1"
           syft_archive="syft_${syft_version}_linux_amd64.tar.gz"
           checksums_file="syft_${syft_version}_checksums.txt"
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 2 \
             "https://github.com/anchore/syft/releases/download/v${syft_version}/${syft_archive}" \
             -o "$syft_archive"
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 2 \
             "https://github.com/anchore/syft/releases/download/v${syft_version}/${checksums_file}" \
             -o "$checksums_file"
           echo "92466b2b1a4695ee908f8a1567f4ff074e0fbb4f34da28463927a2630901fe2c  ${checksums_file}" | sha256sum --check -
@@ -227,7 +227,7 @@ jobs:
           cd "$tmp"
 
           age_archive="age-v1.3.2-linux-amd64.tar.gz"
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 2 \
             "https://github.com/FiloSottile/age/releases/download/v1.3.2/${age_archive}" \
             -o "$age_archive"
           echo "cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10  ${age_archive}" | sha256sum --check -
@@ -241,7 +241,7 @@ jobs:
           sudo install -m 0755 "$age_keygen_binary" /usr/local/bin/age-keygen
 
           restic_archive="restic_0.20.0_linux_amd64.bz2"
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 2 \
             "https://github.com/restic/restic/releases/download/v0.20.0/${restic_archive}" \
             -o "$restic_archive"
           echo "0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7  ${restic_archive}" | sha256sum --check -
