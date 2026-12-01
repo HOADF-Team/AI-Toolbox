@@ -250,22 +250,25 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         return archive, anchor_key, tsa_ca, output_digest
 
     def test_registry_history_is_reverified_for_each_archive_stage(self) -> None:
+        import archival_verification
         import runtime_archive_verification
 
         with tempfile.TemporaryDirectory() as temp:
             archive, anchor_key, tsa_ca = self.make_archive(
                 Path(temp), stage_count=3
             )
-            original_verify = runtime_archive_verification.verify_registry_history
             with patch(
                 "runtime_archive_verification.verify_registry_history",
-                wraps=original_verify,
-            ) as history_verifier:
+                wraps=runtime_archive_verification.verify_registry_history,
+            ) as package_history_verifier, patch(
+                "archival_verification.verify_registry_history",
+                wraps=archival_verification.verify_registry_history,
+            ) as stage_history_verifier:
                 _, _, stage_verifier = self.verify_with_fixtures(
                     archive, anchor_key, tsa_ca
                 )
-        # One package-level check plus one independent check per archived stage.
-        self.assertEqual(history_verifier.call_count, 4)
+        self.assertEqual(package_history_verifier.call_count, 1)
+        self.assertEqual(stage_history_verifier.call_count, 3)
         self.assertEqual(len(stage_verifier.call_args_list), 3)
         caches = [
             call.kwargs["_resolution_cache"]
