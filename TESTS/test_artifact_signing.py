@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import os
 import subprocess
 import tempfile
@@ -21,7 +22,7 @@ from artifact_signing import (  # noqa: E402
     _read_signing_private_key,
     create_integrity_bundle,
 )
-from trust_registry import public_key_fingerprint  # noqa: E402
+from trust_registry import public_key_fingerprint, resolve_trusted_key  # noqa: E402
 
 
 class ArtifactSigningTests(unittest.TestCase):
@@ -91,6 +92,59 @@ class ArtifactSigningTests(unittest.TestCase):
         )
         self.assertEqual(report["status"], "verified")
         self.assertEqual(report["verified_evidence"], ["evidence:scan"])
+
+    def test_registry_resolution_bytes_flow_directly_into_signing(self) -> None:
+        key_root = self.root / "registry-keys"
+        key_root.mkdir()
+        registered_key = key_root / "approved.pub"
+        registered_key.write_bytes(self.public_key.read_bytes())
+        registry_path = self.root / "trust-registry.json"
+        registry_path.write_text(
+            json.dumps({
+                "registry_version": "1.0",
+                "keys": [{
+                    "key_id": "test-signing-key",
+                    "algorithm": "Ed25519",
+                    "public_key_file": "approved.pub",
+                    "public_key_sha256": self.fingerprint,
+                    "status": "active",
+                    "not_before": "2026-01-01T00:00:00Z",
+                    "not_after": "2027-01-01T00:00:00Z",
+                    "allowed_producers": ["test-producer"],
+                    "allowed_artifact_types": ["test.result"],
+                }],
+            }),
+            encoding="utf-8",
+        )
+        resolved = resolve_trusted_key(
+            registry_path, key_root, "test-signing-key", "test-producer", "test.result",
+            now=datetime.now(timezone.utc),
+        )
+        pinned_key_bytes = base64.b64decode(
+            resolved["trusted_public_key_base64"], validate=True
+        )
+
+        replacement_private = self.root / "replacement-registry-key.pem"
+        replacement_public = self.root / "replacement-registry-key.pub"
+        subprocess.run(
+            ["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(replacement_private)],
+            check=True, capture_output=True, timeout=15,
+        )
+        subprocess.run(
+            ["openssl", "pkey", "-in", str(replacement_private), "-pubout", "-out", str(replacement_public)],
+            check=True, capture_output=True, timeout=15,
+        )
+        registered_key.write_bytes(replacement_public.read_bytes())
+
+        bundle = self.sign(
+            trusted_public_key=pinned_key_bytes,
+            expected_public_key_sha256=resolved["public_key_sha256"],
+        )
+        report = verify_integrity_bundle(
+            self.envelope, bundle, pinned_key_bytes, "test-signing-key", self.evidence_root
+        )
+        self.assertEqual(report["status"], "verified")
+        self.assertNotEqual(registered_key.read_bytes(), pinned_key_bytes)
 
     def test_signing_accepts_pinned_registry_public_key_bytes(self) -> None:
         trusted_key_bytes = self.public_key.read_bytes()
