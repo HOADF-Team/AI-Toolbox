@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from trust_registry import (  # noqa: E402
     TrustRegistryError,
-    TrustRegistryResolutionCache,
     public_key_fingerprint,
     resolve_trusted_key,
 )
@@ -76,34 +75,15 @@ class TrustRegistryTests(unittest.TestCase):
         self.assertEqual(result["public_key_sha256"], self.entry["public_key_sha256"])
         self.assertEqual(base64.b64decode(result["trusted_public_key_base64"], validate=True), self.public_key.read_bytes())
 
-    def test_resolution_cache_reuses_pinned_registry_and_key_bytes(self) -> None:
-        import trust_registry
-
-        cache = TrustRegistryResolutionCache()
-        original_read = trust_registry.read_regular_file
-        with patch(
-            "trust_registry.read_regular_file", wraps=original_read
-        ) as read_file:
-            first = resolve_trusted_key(
-                self.registry_path, self.key_root,
-                "runtime-signing-2026-01", "crypto-security", "security.review",
-                self.now, cache=cache,
-            )
-            self.public_key.write_text("replaced after first resolution", encoding="utf-8")
-            self.write_registry([{**self.entry, "status": "revoked"}])
-            second = resolve_trusted_key(
-                self.registry_path, self.key_root,
-                "runtime-signing-2026-01", "crypto-security", "security.review",
-                self.now, cache=cache,
-            )
-
+    def test_registry_revocation_is_reloaded_between_resolutions(self) -> None:
+        first = self.resolve()
         self.assertEqual(first["status"], "active")
-        self.assertEqual(second["status"], "active")
-        self.assertEqual(
-            first["trusted_public_key_base64"],
-            second["trusted_public_key_base64"],
-        )
-        self.assertEqual(read_file.call_count, 2)
+
+        self.public_key.write_text("replaced after first resolution", encoding="utf-8")
+        self.write_registry([{**self.entry, "status": "revoked"}])
+
+        with self.assertRaisesRegex(TrustRegistryError, "signing_key_revoked"):
+            self.resolve()
 
     def test_revoked_key_is_rejected(self) -> None:
         entry = {**self.entry, "status": "revoked"}
