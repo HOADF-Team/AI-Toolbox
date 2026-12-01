@@ -97,7 +97,9 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         return records, build_history_checkpoint(records)
 
 
-    def _signed_anchor(self, root: Path):
+    def _signed_anchor(
+        self, root: Path, anchored_at: str = "2026-11-28T12:00:00Z"
+    ):
         private_key = root / "anchor-private.pem"
         public_key = root / "anchor-public.pem"
         subprocess.run(
@@ -110,7 +112,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         )
         records, checkpoint = self.chain()
         statement = build_history_anchor_statement(
-            "security-key-lifecycle", checkpoint, "2026-11-28T12:00:00Z", "external-anchor-2026"
+            "security-key-lifecycle", checkpoint, anchored_at, "external-anchor-2026"
         )
         statement_path = root / "anchor.json"
         signature_path = root / "anchor.sig"
@@ -349,6 +351,30 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                         now=datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc),
                     )
             self.assertEqual(run.call_count, 1)
+
+    def test_history_anchor_accepts_fractional_anchor_time_with_same_second_tsa_time(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            records, anchor, public_key = self._signed_anchor(
+                root, anchored_at="2026-11-28T12:00:00.900000Z"
+            )
+            response = root / "response.tsr"
+            ca_file = root / "trusted-ca.pem"
+            response.write_bytes(b"synthetic timestamp response")
+            ca_file.write_text("synthetic trusted CA", encoding="utf-8")
+            with patch(
+                "trust_registry_history.verify_rfc3161_timestamp",
+                return_value={
+                    "status": "verified",
+                    "gen_time": "2026-11-28T12:00:00+00:00",
+                    "verification": "openssl_ts_verify_with_host_supplied_ca",
+                },
+            ):
+                report = verify_history_anchor(
+                    records, anchor, public_key, "external-anchor-2026",
+                    timestamp_response=response, timestamp_ca_file=ca_file,
+                )
+            self.assertEqual(report["status"], "signed_checkpoint_verified")
 
     def test_history_anchor_rejects_tsa_time_before_signed_anchor_time(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

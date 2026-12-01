@@ -884,7 +884,10 @@ def verify_history_anchor(
         )
         anchored_time = _parse_history_event_time(anchored_at)
         timestamp_time = _parse_history_event_time(timestamp_report["gen_time"])
-        if anchored_time > timestamp_time:
+        # RFC 3161 genTime is commonly encoded at whole-second precision.
+        # Compare at that same precision so fractional seconds in the signed
+        # anchor assertion do not make a same-second timestamp appear earlier.
+        if int(anchored_time.timestamp()) > int(timestamp_time.timestamp()):
             raise RegistryHistoryError("history_anchor_anchored_at_after_tsa_gen_time")
     history_report = verify_registry_history(records, statement["checkpoint"])
     return {
