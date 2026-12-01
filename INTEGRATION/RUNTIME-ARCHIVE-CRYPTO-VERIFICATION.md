@@ -61,8 +61,8 @@ report = verify_runtime_archive_cryptographically(
     {
         "history_anchor_public_key": Path("/host-trust/registry-anchor.pub"),
         "history_anchor_key_id": "registry-anchor-2026",
-  "expected_history_log_id": "security-key-lifecycle",
         "expected_history_log_id": "security-key-lifecycle",
+        "expected_archive_verification_policy_version": 2,
         "timestamp_ca_file": Path("/host-trust/tsa-roots.pem"),
         # Optional: require this exact run identity from the verifier host.
         "expected_run_id": "run-2026-001",
