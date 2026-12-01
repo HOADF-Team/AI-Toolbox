@@ -92,6 +92,26 @@ class ArtifactSigningTests(unittest.TestCase):
         self.assertEqual(report["status"], "verified")
         self.assertEqual(report["verified_evidence"], ["evidence:scan"])
 
+    def test_signing_accepts_pinned_registry_public_key_bytes(self) -> None:
+        trusted_key_bytes = self.public_key.read_bytes()
+        replacement = self.root / "replacement-public.pem"
+        subprocess.run(
+            ["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(replacement)],
+            check=True, capture_output=True, timeout=15,
+        )
+        os.chmod(replacement, 0o600)
+        replacement_public = self.root / "replacement-public.pem.pub"
+        subprocess.run(
+            ["openssl", "pkey", "-in", str(replacement), "-pubout", "-out", str(replacement_public)],
+            check=True, capture_output=True, timeout=15,
+        )
+        self.public_key.write_bytes(replacement_public.read_bytes())
+        bundle = self.sign(trusted_public_key=trusted_key_bytes)
+        report = verify_integrity_bundle(
+            self.envelope, bundle, trusted_key_bytes, "test-signing-key", self.evidence_root
+        )
+        self.assertEqual(report["status"], "verified")
+
     def test_signing_uses_same_private_key_bytes_after_path_replacement(self) -> None:
         import artifact_signing
 
