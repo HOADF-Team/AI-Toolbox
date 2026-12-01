@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import copy
+from datetime import datetime, timezone
 import subprocess
 import sys
 import tempfile
@@ -325,6 +326,54 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             verification_command = run.call_args_list[1].args[0]
             self.assertIn("-CAfile", verification_command)
             self.assertIn("-attime", verification_command)
+
+    def test_rfc3161_timestamp_rejects_generation_time_in_the_future(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            response = root / "response.tsr"
+            ca_file = root / "trusted-ca.pem"
+            response.write_bytes(b"synthetic timestamp response")
+            ca_file.write_text("synthetic trusted CA", encoding="utf-8")
+            details = subprocess.CompletedProcess(
+                args=["openssl"], returncode=0,
+                stdout="Time Stamp: Nov 29 11:22:33 2026 GMT", stderr=""
+            )
+            with patch(
+                "trust_registry_history._run_bounded_process", return_value=details
+            ) as run:
+                with self.assertRaisesRegex(
+                    RegistryHistoryError, "rfc3161_generation_time_in_future"
+                ):
+                    verify_rfc3161_timestamp(
+                        b"exact signed statement", response, ca_file,
+                        now=datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc),
+                    )
+            self.assertEqual(run.call_count, 1)
+
+    def test_history_anchor_rejects_tsa_time_before_signed_anchor_time(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            records, anchor, public_key = self._signed_anchor(root)
+            response = root / "response.tsr"
+            ca_file = root / "trusted-ca.pem"
+            response.write_bytes(b"synthetic timestamp response")
+            ca_file.write_text("synthetic trusted CA", encoding="utf-8")
+            with patch(
+                "trust_registry_history.verify_rfc3161_timestamp",
+                return_value={
+                    "status": "verified",
+                    "gen_time": "2026-11-28T11:59:59+00:00",
+                    "verification": "openssl_ts_verify_with_host_supplied_ca",
+                },
+            ):
+                with self.assertRaisesRegex(
+                    RegistryHistoryError,
+                    "history_anchor_anchored_at_after_tsa_gen_time",
+                ):
+                    verify_history_anchor(
+                        records, anchor, public_key, "external-anchor-2026",
+                        timestamp_response=response, timestamp_ca_file=ca_file,
+                    )
 
     def test_rfc3161_timestamp_rejects_untrusted_or_invalid_response(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
