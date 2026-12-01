@@ -349,3 +349,20 @@ The verifier does not trust the archive to select its own policy version. The ho
 For host-expected version 2, timestamp and TSA/intermediate-CA revocation checks are mandatory even when the host configuration omits these flags or sets them to false. All three host trust pins are mandatory, and both historical and current issuer CRL bundles must be provided by the verifier host; otherwise verification fails closed. The verifier derives strict pin enforcement from the host-selected version, not from the untrusted archive metadata.
 
 The archive manifest detects accidental changes to archive files but is not an authenticity signature: an attacker able to modify an archive can also rebuild its manifest. The independently configured policy version and trust pins are therefore part of the trust boundary.
+
+## Relationship to live runtime handoff
+
+The live and offline paths intentionally enforce different temporal and trust policies:
+
+- **Live handoff** (`handoff_runtime.execute_with_adapter`) resolves the currently active signing key from the host's Trust Registry and verifies each stage result as it arrives. When execution-context enforcement is enabled, the signature is bound to the host run ID, workflow, stage, Skill and input reference, with an expiry and maximum-age check. Trusted timestamps are host-configurable; enabling TSA revocation additionally requires the registry-backed key path, run-bound context, a timestamp for every stage, the TSA trust bundle, and both historical/current CRLs. The revocation configuration is preflighted before the adapter is invoked.
+- **Offline archive verification** is retrospective and never authorizes a live action. It verifies the signed registry-history anchor and the complete history/snapshot chain, then resolves each signing key against the TSA-authenticated signing time. It does not reject a historical execution context merely because its expiry has passed at audit time; instead it checks that the authenticated TSA `genTime` falls inside the signed context window. Host-selected archive policy version 2 requires timestamps and TSA revocation for the anchor and every stage, plus the three independently provisioned trust pins.
+- **Key-state difference:** a key must be active for a new live handoff. An archived artifact may be checked against a key that has since been retired if its authenticated signing time and history prove it was valid before retirement. Revoked signing keys remain rejected by archival verification under the conservative revocation policy.
+- **History difference:** live handoff checks current registry state for the signing key. Offline verification additionally checks the signed checkpoint, expected history log ID, historical registry snapshots and key lifecycle events. This is necessary because an offline package must carry enough evidence to reconstruct its historical trust decision without treating its embedded registry as a trust root.
+
+These are not interchangeable verification results. A live handoff success is not an offline archive audit, and an offline archive verification never grants permission to execute a Skill or perform an external action. Optional live timestamp/revocation settings preserve the host's configurable runtime policy; strict archive policy version 2 is a separate, explicitly selected retrospective-audit contract.
+
+### Version-2 regression coverage
+
+The regression tests in `TESTS/test_runtime_archive_verification.py` verify that a version-2 archive still requires trusted timestamps and both TSA CRLs when the host attempts to set weaker flags, and that version 2 rejects an archive missing its mandatory TSA-revocation declaration. `TESTS/test_runtime_archive_export.py` verifies that the exporter rejects a version-2 request without the revocation requirement and preserves the required flag when exporting.
+
+These policy-wiring tests use synthetic archive fixtures and mocked cryptographic verifier calls. They do not replace the separate local-OpenSSL/RFC 3161 end-to-end tests, and they do not constitute a production TSA or external-host integration test.
