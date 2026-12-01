@@ -426,7 +426,7 @@ def execute_with_adapter(
         stopped_reason = "conflicting_integrity_policy_modes"
     if stopped_reason is None and content_binding_enabled and integrity_policy is None:
         stopped_reason = "content_binding_requires_integrity_policy"
-    elif content_binding_enabled and integrity_policy is not None:
+    elif stopped_reason is None and content_binding_enabled and integrity_policy is not None:
         # Content-bound execution must be signed for this exact run. Without
         # this requirement, a valid bundle from another run could be replayed.
         if (
