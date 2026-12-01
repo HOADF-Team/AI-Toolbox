@@ -694,7 +694,6 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             historical_tsa_crl_file=historical_crl if use_tsa_crls else None,
             current_tsa_crl_file=current_crl if use_tsa_crls else None,
             require_tsa_revocation=require_tsa_revocation,
-            _verified_history_report=verified_history_report,
             _resolution_cache=trust_resolution_cache,
             _tsa_trust_snapshot=tsa_trust_snapshot,
         )
