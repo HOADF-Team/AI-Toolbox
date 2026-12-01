@@ -363,7 +363,12 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         key_id = "synthetic-chain-key"
         fingerprint = public_key_fingerprint(public_key)
         tsa = LocalRfc3161TSA(root / "local-tsa")
-        timestamp_responses: dict[str, str] = {}
+        timestamp_responses: dict[str, str] = {
+            stage["id"]: str(
+                tsa.root / f"timestamp-{index:03d}.tsr"
+            )
+            for index, stage in enumerate(self.contract["stages"], start=1)
+        }
         registry_path = root / "trust-registry.json"
         registry_path.write_text(json.dumps({
             "registry_version": "1.0",
@@ -515,6 +520,104 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             verifier.call_args_list[0].kwargs["timestamp_response"],
             Path(policy["timestamp_responses"]["crypto-security"]),
         )
+
+    def test_runtime_passes_host_tsa_revocation_policy_to_verifier(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            adapter, policy, calls = self._signed_chain_fixture(Path(temp_dir))
+            policy["require_tsa_revocation"] = True
+            policy["historical_tsa_crl_file"] = str(Path(temp_dir) / "historical.crl")
+            policy["current_tsa_crl_file"] = str(Path(temp_dir) / "current.crl")
+            with patch(
+                "handoff_runtime.verify_integrity_bundle",
+                return_value={"status": "verified"},
+            ) as verifier:
+                report = execute_with_adapter(
+                    self.contract, self.plan(), adapter, integrity_policy=policy
+                )
+        self.assertEqual(report["status"], "completed")
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(verifier.call_count, 4)
+        for call in verifier.call_args_list:
+            self.assertTrue(call.kwargs["require_tsa_revocation"])
+            self.assertEqual(
+                call.kwargs["historical_tsa_crl_file"],
+                Path(policy["historical_tsa_crl_file"]),
+            )
+            self.assertEqual(
+                call.kwargs["current_tsa_crl_file"],
+                Path(policy["current_tsa_crl_file"]),
+            )
+
+    def test_required_tsa_revocation_blocks_before_adapter_without_both_crls(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            adapter, policy, calls = self._signed_chain_fixture(Path(temp_dir))
+            policy["require_tsa_revocation"] = True
+            policy["historical_tsa_crl_file"] = str(Path(temp_dir) / "historical.crl")
+            report = execute_with_adapter(
+                self.contract, self.plan(), adapter, integrity_policy=policy
+            )
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual(calls, [])
+        self.assertEqual(
+            report["stopped_reason"],
+            "historical_and_current_tsa_crls_must_be_supplied_together",
+        )
+
+    def test_required_tsa_revocation_requires_trusted_timestamps(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            adapter, policy, calls = self._signed_chain_fixture(Path(temp_dir))
+            policy["require_trusted_timestamp"] = False
+            policy["require_tsa_revocation"] = True
+            policy["historical_tsa_crl_file"] = str(Path(temp_dir) / "historical.crl")
+            policy["current_tsa_crl_file"] = str(Path(temp_dir) / "current.crl")
+            report = execute_with_adapter(
+                self.contract, self.plan(), adapter, integrity_policy=policy
+            )
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual(calls, [])
+        self.assertEqual(report["stopped_reason"], "tsa_revocation_requires_trusted_timestamp")
+
+    def test_required_tsa_revocation_preflights_every_stage_timestamp(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            adapter, policy, calls = self._signed_chain_fixture(Path(temp_dir))
+            policy["require_tsa_revocation"] = True
+            policy["historical_tsa_crl_file"] = str(Path(temp_dir) / "historical.crl")
+            policy["current_tsa_crl_file"] = str(Path(temp_dir) / "current.crl")
+            policy["timestamp_responses"] = {"crypto-security": str(Path(temp_dir) / "one-stage.tsr")}
+            report = execute_with_adapter(
+                self.contract, self.plan(), adapter, integrity_policy=policy
+            )
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual(calls, [])
+        self.assertEqual(report["stopped_reason"], "stage_trusted_timestamp_required")
+
+    def test_required_tsa_revocation_preflights_run_bound_registry_inputs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            adapter, policy, calls = self._signed_chain_fixture(Path(temp_dir))
+            policy["require_tsa_revocation"] = True
+            policy["historical_tsa_crl_file"] = str(Path(temp_dir) / "historical.crl")
+            policy["current_tsa_crl_file"] = str(Path(temp_dir) / "current.crl")
+            policy.pop("run_id")
+            report = execute_with_adapter(
+                self.contract, self.plan(), adapter, integrity_policy=policy
+            )
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual(calls, [])
+        self.assertEqual(
+            report["stopped_reason"],
+            "tsa_revocation_requires_registry_and_execution_context",
+        )
+
+    def test_invalid_tsa_revocation_policy_type_blocks_before_adapter(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            adapter, policy, calls = self._signed_chain_fixture(Path(temp_dir))
+            policy["require_tsa_revocation"] = "true"
+            report = execute_with_adapter(
+                self.contract, self.plan(), adapter, integrity_policy=policy
+            )
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual(calls, [])
+        self.assertEqual(report["stopped_reason"], "invalid_tsa_revocation_policy")
 
     def test_runtime_rejects_timestamp_outside_registered_key_window(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

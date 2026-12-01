@@ -330,6 +330,9 @@ def _validate_stage_result(
                     raise IntegrityVerificationError("invalid_stage_timestamp_response_path")
                 timestamp_ca_path = integrity_policy.get("timestamp_ca_file")
                 timestamp_chain_path = integrity_policy.get("timestamp_untrusted_chain_file")
+                historical_crl_path = integrity_policy.get("historical_tsa_crl_file")
+                current_crl_path = integrity_policy.get("current_tsa_crl_file")
+                require_tsa_revocation = integrity_policy.get("require_tsa_revocation", False)
                 if timestamp_response_path is not None and not isinstance(timestamp_ca_path, str):
                     raise IntegrityVerificationError("timestamp_ca_file_required")
                 if timestamp_chain_path is not None and not isinstance(timestamp_chain_path, str):
@@ -348,6 +351,15 @@ def _validate_stage_result(
                         else None
                     ),
                     require_trusted_timestamp=require_trusted_timestamp,
+                    historical_tsa_crl_file=(
+                        Path(historical_crl_path)
+                        if isinstance(historical_crl_path, str) else None
+                    ),
+                    current_tsa_crl_file=(
+                        Path(current_crl_path)
+                        if isinstance(current_crl_path, str) else None
+                    ),
+                    require_tsa_revocation=require_tsa_revocation,
                 )
                 if report.get("trusted_timestamp") is not None and "valid_from" in resolved:
                     _validate_timestamp_key_window(report["trusted_timestamp"], resolved)
@@ -424,6 +436,55 @@ def execute_with_adapter(
         # The registry-backed and host-pinned modes are distinct trust models.
         # Reject mixed configuration instead of silently choosing one.
         stopped_reason = "conflicting_integrity_policy_modes"
+    if stopped_reason is None and isinstance(integrity_policy, dict):
+        require_tsa_revocation = integrity_policy.get("require_tsa_revocation", False)
+        historical_crl_path = integrity_policy.get("historical_tsa_crl_file")
+        current_crl_path = integrity_policy.get("current_tsa_crl_file")
+        if not isinstance(require_tsa_revocation, bool):
+            stopped_reason = "invalid_tsa_revocation_policy"
+        elif (historical_crl_path is None) != (current_crl_path is None):
+            stopped_reason = "historical_and_current_tsa_crls_must_be_supplied_together"
+        elif any(
+            value is not None and (not isinstance(value, str) or not value.strip())
+            for value in (historical_crl_path, current_crl_path)
+        ):
+            stopped_reason = "invalid_tsa_crl_path"
+        elif require_tsa_revocation and (
+            historical_crl_path is None or current_crl_path is None
+        ):
+            stopped_reason = "tsa_revocation_crls_required"
+        elif require_tsa_revocation and integrity_policy.get("require_trusted_timestamp") is not True:
+            stopped_reason = "tsa_revocation_requires_trusted_timestamp"
+        elif require_tsa_revocation and (
+            not isinstance(integrity_policy.get("trust_registry_path"), str)
+            or not integrity_policy["trust_registry_path"].strip()
+            or integrity_policy.get("require_execution_context") is not True
+            or not isinstance(integrity_policy.get("run_id"), str)
+            or not integrity_policy["run_id"].strip()
+            or not isinstance(integrity_policy.get("key_root"), str)
+            or not integrity_policy["key_root"].strip()
+            or not isinstance(integrity_policy.get("evidence_root"), str)
+            or not integrity_policy["evidence_root"].strip()
+        ):
+            stopped_reason = "tsa_revocation_requires_registry_and_execution_context"
+        elif require_tsa_revocation and (
+            not isinstance(integrity_policy.get("timestamp_ca_file"), str)
+            or not integrity_policy["timestamp_ca_file"].strip()
+        ):
+            stopped_reason = "timestamp_ca_file_required"
+        elif require_tsa_revocation and (
+            not contract_stages
+            or not isinstance(integrity_policy.get("timestamp_responses"), dict)
+            or any(
+                not isinstance(stage, dict)
+                or not isinstance(stage.get("id"), str)
+                or not stage["id"]
+                or not isinstance(integrity_policy["timestamp_responses"].get(stage["id"]), str)
+                or not integrity_policy["timestamp_responses"][stage["id"]].strip()
+                for stage in contract_stages
+            )
+        ):
+            stopped_reason = "stage_trusted_timestamp_required"
     if stopped_reason is None and content_binding_enabled and integrity_policy is None:
         stopped_reason = "content_binding_requires_integrity_policy"
     elif stopped_reason is None and content_binding_enabled and integrity_policy is not None:

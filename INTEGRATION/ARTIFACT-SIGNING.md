@@ -125,6 +125,19 @@ integrity_policy = {
 
 When required, every stage must have its own configured timestamp response and the runtime fails closed if one is missing or invalid. The RFC 3161 verifier checks the response's message imprint against the decoded raw signature bytes and verifies the TSA certificate chain against the host-supplied CA bundle. It rejects a generation time later than the verifier's current clock.
 
-For registry-backed keys, the runtime also requires the TSA-authenticated `genTime` to fall within the signing key's registered `not_before` / `not_after` window. Mandatory trusted-time policy therefore requires the host trust registry; a bare public-key path has no revocation or key-validity lifecycle to check. Current handoff verification continues to reject revoked or retired keys through the existing registry policy.
+The host may additionally require TSA certificate revocation checks during live handoff:
+
+```python
+{
+    "require_trusted_timestamp": True,
+    "require_tsa_revocation": True,
+    "historical_tsa_crl_file": "/host/policy/tsa-historical.crl",
+    "current_tsa_crl_file": "/host/policy/tsa-current.crl",
+}
+```
+
+Both CRL bundles must be provisioned independently by the host. The historical CRL must cover the authenticated timestamp generation time; the current CRL must be fresh at verification time. The verifier checks the TSA signer and supplied non-root intermediates against the issuer CRLs. A currently revoked TSA certificate is rejected even when the revocation date is later than the timestamp (the conservative compromise-response policy). Enabling this option without both CRL files, trusted timestamps, registry-backed keys, and run-bound execution context blocks the handoff before the adapter is invoked. The option defaults to false for compatibility; hosts requiring this protection must explicitly enable it.
+
+For registry-backed keys, the runtime also requires the TSA-authenticated `genTime` to fall within the signing key's registered `not_before` / `not_after` window. Mandatory trusted-time policy therefore requires the host trust registry; a bare public-key path has no revocation or key-validity lifecycle to check. Current handoff verification continues to reject revoked or retired signing keys through the existing registry policy.
 
 A timestamp proves that the exact signature bytes were presented to the trusted TSA no later than its authenticated `genTime`. It does not prove that the signer’s claims are true, that the evidence is truthful, or that the TSA is honest. The TSA response and trust bundle must be preserved and authenticated independently. The local RFC 3161 end-to-end regression test uses an ephemeral local CA/TSA only; no public TSA interoperability is claimed.
