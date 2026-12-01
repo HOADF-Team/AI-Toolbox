@@ -799,6 +799,7 @@ def verify_history_anchor(
     anchor: dict[str, Any],
     trusted_public_key: Path,
     trusted_anchor_key_id: str,
+    expected_log_id: str,
     timestamp_response: Path | None = None,
     timestamp_ca_file: Path | None = None,
     timestamp_untrusted_chain_file: Path | None = None,
@@ -818,6 +819,8 @@ def verify_history_anchor(
         raise RegistryHistoryError("unsupported_history_anchor_version")
     if not isinstance(trusted_anchor_key_id, str) or not trusted_anchor_key_id:
         raise RegistryHistoryError("trusted_history_anchor_key_id_required")
+    if not isinstance(expected_log_id, str) or not expected_log_id.strip():
+        raise RegistryHistoryError("trusted_history_log_id_required")
     if anchor.get("anchor_key_id") != trusted_anchor_key_id:
         raise RegistryHistoryError("untrusted_history_anchor_key_id")
     log_id = anchor.get("log_id")
@@ -826,6 +829,8 @@ def verify_history_anchor(
     anchor_key_id = anchor.get("anchor_key_id")
     if not isinstance(log_id, str) or not isinstance(checkpoint, dict) or not isinstance(anchored_at, str) or not isinstance(anchor_key_id, str):
         raise RegistryHistoryError("invalid_history_anchor_statement_fields")
+    if log_id != expected_log_id:
+        raise RegistryHistoryError("untrusted_history_anchor_log_id")
     statement = build_history_anchor_statement(
         log_id, checkpoint, anchored_at, anchor_key_id
     )
