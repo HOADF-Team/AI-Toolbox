@@ -276,12 +276,10 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             }
             for call in stage_verifier.call_args_list
         ))
-        caches = [
-            call.kwargs["_resolution_cache"]
+        self.assertTrue(all(
+            "_resolution_cache" not in call.kwargs
             for call in stage_verifier.call_args_list
-        ]
-        self.assertIs(caches[0], caches[1])
-        self.assertIs(caches[1], caches[2])
+        ))
         tsa_snapshots = [
             call.kwargs["_tsa_trust_snapshot"]
             for call in stage_verifier.call_args_list
