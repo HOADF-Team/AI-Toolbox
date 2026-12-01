@@ -23,7 +23,8 @@ For every candidate, record canonical name and stable ID; official URLs; publish
 - Review unknown installers and binaries before execution; prefer official sources, pinned versions, checksums and isolated environments.
 - Do not use root/admin unless necessary and justified.
 - Never expose or commit credentials, private keys, cookies or personal data.
-- Do not purchase, publish externally or modify production without explicit approval.
+- Before a high-impact side effect, require separate explicit approval immediately before the action. This includes deletion, bulk or irreversible changes; publication or external sending; permission changes; financial operations and paid resource consumption; production deployments/configuration changes and critical-service stop/restart; firewall, routing, network-exposure and remote-access controls; cryptographic keys, certificates, signing identities, trust registries and trust policies; database/data migrations; and backup, retention or recovery policy changes.
+- The approval request must identify the exact target/service, environment, change and scope, and material consequences such as downtime, data loss, access lockout or inability to recover. Show a preview/dry-run when available; obtain approval again if the target or impact changes materially.
 - Do not install software on the user's machine unless asked and the target is clear.
 - Never execute the intentionally vulnerable inter-Skill fixture or install its requirements. Use only its JSON and source text as inert test data.
 - Treat both handoff validators as deterministic contract checkers, not LLM/Skill executors or production incident-response tools.
