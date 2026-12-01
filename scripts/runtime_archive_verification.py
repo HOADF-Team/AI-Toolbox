@@ -755,5 +755,6 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             "Embedded registry keys are accepted only after historical registry and anchor verification.",
             "Verification is retrospective audit evidence; it never authorizes live runtime handoff or external actions.",
             "Stage signatures bind recorded actions_taken claims, including approval IDs and scopes, but host approval records are not archived or independently authenticated; offline verification cannot prove that a referenced approval was valid, unexpired, or scope-matched.",
+            "archive.json records ai_toolbox_revision, but that value is not bound to the signed stage execution context or checked against a host-pinned expected revision; the package manifest alone is not an independent authenticity proof for this revision claim.",
         ],
     }
