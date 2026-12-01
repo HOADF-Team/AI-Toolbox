@@ -153,7 +153,8 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         policy = {
             "history_anchor_public_key": anchor_key,
             "history_anchor_key_id": "external-anchor",
-                        "expected_history_log_id": "security-key-lifecycle",
+            "expected_history_log_id": "security-key-lifecycle",
+            "expected_archive_verification_policy_version": 1,
             "timestamp_ca_file": tsa_ca,
             "require_trusted_timestamps": True,
         }
@@ -371,6 +372,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                         "history_anchor_public_key": anchor_key,
                         "history_anchor_key_id": "external-anchor",
                         "expected_history_log_id": "security-key-lifecycle",
+                        "expected_archive_verification_policy_version": 1,
                         "timestamp_ca_file": tsa_ca,
                         "expected_run_id": " ",
                     },
@@ -583,6 +585,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                                 "history_anchor_public_key": anchor_key,
                                 "history_anchor_key_id": "external-anchor",
                         "expected_history_log_id": "security-key-lifecycle",
+                        "expected_archive_verification_policy_version": 1,
                                 "timestamp_ca_file": tsa_ca,
                             },
                         )
@@ -609,6 +612,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                     "history_anchor_public_key": anchor_key,
                     "history_anchor_key_id": "external-anchor",
                         "expected_history_log_id": "security-key-lifecycle",
+                        "expected_archive_verification_policy_version": 1,
                     "timestamp_ca_file": tsa_ca,
                 })
 
@@ -748,6 +752,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                         **{field: path for field, path in sources.items()},
                         "history_anchor_key_id": "external-anchor",
                         "expected_history_log_id": "security-key-lifecycle",
+                        "expected_archive_verification_policy_version": 1,
                     },
                 )
             self.assertEqual(report["status"], "snapshots_pinned")
@@ -792,6 +797,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
                         "history_anchor_public_key": anchor_key,
                         "history_anchor_key_id": "external-anchor",
                         "expected_history_log_id": "security-key-lifecycle",
+                        "expected_archive_verification_policy_version": 1,
                         "timestamp_ca_file": tsa_ca,
                     },
                 )

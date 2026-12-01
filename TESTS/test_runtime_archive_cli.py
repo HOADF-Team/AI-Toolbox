@@ -30,11 +30,15 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             config.write_text(json.dumps({
                 "history_anchor_public_key": "anchor.pub",
                 "history_anchor_key_id": "anchor-01",
+                "expected_history_log_id": "history-01",
+                "expected_archive_verification_policy_version": 2,
                 "timestamp_ca_file": "tsa.pem",
             }), encoding="utf-8")
             policy = load_trust_policy(config)
             self.assertEqual(policy["history_anchor_public_key"], root / "anchor.pub")
             self.assertEqual(policy["timestamp_ca_file"], root / "tsa.pem")
+            self.assertEqual(policy["expected_history_log_id"], "history-01")
+            self.assertEqual(policy["expected_archive_verification_policy_version"], 2)
             self.assertTrue(policy["require_trusted_timestamps"])
 
     def test_trust_config_loads_expected_run_id(self) -> None:
@@ -46,6 +50,8 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             config.write_text(json.dumps({
                 "history_anchor_public_key": "anchor.pub",
                 "history_anchor_key_id": "anchor-01",
+                "expected_history_log_id": "history-01",
+                "expected_archive_verification_policy_version": 2,
                 "timestamp_ca_file": "tsa.pem",
                 "expected_run_id": "run-2026-001",
             }), encoding="utf-8")
@@ -61,6 +67,8 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             config.write_text(json.dumps({
                 "history_anchor_public_key": "anchor.pub",
                 "history_anchor_key_id": "anchor-01",
+                "expected_history_log_id": "history-01",
+                "expected_archive_verification_policy_version": 2,
                 "timestamp_ca_file": "tsa.pem",
                 "expected_run_id": " ",
             }), encoding="utf-8")
@@ -78,6 +86,8 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             config.write_text(json.dumps({
                 "history_anchor_public_key": "anchor.pub",
                 "history_anchor_key_id": "anchor-01",
+                "expected_history_log_id": "history-01",
+                "expected_archive_verification_policy_version": 2,
                 "timestamp_ca_file": "tsa.pem",
                 "historical_tsa_crl_file": "historical.crl",
                 "current_tsa_crl_file": "current.crl",
@@ -97,6 +107,8 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             config.write_text(json.dumps({
                 "history_anchor_public_key": "anchor.pub",
                 "history_anchor_key_id": "anchor",
+                "expected_history_log_id": "history",
+                "expected_archive_verification_policy_version": 2,
                 "timestamp_ca_file": "tsa.pem",
                 "require_tsa_revocation": True,
             }), encoding="utf-8")
@@ -114,6 +126,8 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             config.write_text(json.dumps({
                 "history_anchor_public_key": "anchor.pub",
                 "history_anchor_key_id": "anchor",
+                "expected_history_log_id": "history",
+                "expected_archive_verification_policy_version": 2,
                 "timestamp_ca_file": "tsa.pem",
                 "trust_archive_key": True,
             }), encoding="utf-8")
@@ -142,6 +156,8 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             config.write_text(json.dumps({
                 "history_anchor_public_key": "anchor.pub",
                 "history_anchor_key_id": "anchor",
+                "expected_history_log_id": "history",
+                "expected_archive_verification_policy_version": 2,
                 "timestamp_ca_file": "tsa.pem",
             }), encoding="utf-8")
             with self.assertRaisesRegex(
@@ -173,6 +189,8 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             config.write_text(json.dumps({
                 "history_anchor_public_key": "anchor.pem",
                 "history_anchor_key_id": "anchor",
+                "expected_history_log_id": "history",
+                "expected_archive_verification_policy_version": 2,
                 "timestamp_ca_file": "tsa.pem",
             }), encoding="utf-8")
             with self.assertRaisesRegex(
@@ -191,6 +209,8 @@ class RuntimeArchiveCLITests(unittest.TestCase):
             config.write_text(json.dumps({
                 "history_anchor_public_key": "anchor.pem",
                 "history_anchor_key_id": "anchor",
+                "expected_history_log_id": "history",
+                "expected_archive_verification_policy_version": 2,
                 "timestamp_ca_file": "tsa.pem",
             }), encoding="utf-8")
             with self.assertRaisesRegex(
