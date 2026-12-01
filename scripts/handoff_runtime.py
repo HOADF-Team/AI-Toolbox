@@ -456,12 +456,15 @@ def execute_with_adapter(
         elif require_tsa_revocation and integrity_policy.get("require_trusted_timestamp") is not True:
             stopped_reason = "tsa_revocation_requires_trusted_timestamp"
         elif require_tsa_revocation and (
-            "trust_registry_path" not in integrity_policy
+            not isinstance(integrity_policy.get("trust_registry_path"), str)
+            or not integrity_policy["trust_registry_path"].strip()
             or integrity_policy.get("require_execution_context") is not True
             or not isinstance(integrity_policy.get("run_id"), str)
             or not integrity_policy["run_id"].strip()
             or not isinstance(integrity_policy.get("key_root"), str)
             or not integrity_policy["key_root"].strip()
+            or not isinstance(integrity_policy.get("evidence_root"), str)
+            or not integrity_policy["evidence_root"].strip()
         ):
             stopped_reason = "tsa_revocation_requires_registry_and_execution_context"
         elif require_tsa_revocation and (
@@ -470,12 +473,15 @@ def execute_with_adapter(
         ):
             stopped_reason = "timestamp_ca_file_required"
         elif require_tsa_revocation and (
-            not isinstance(integrity_policy.get("timestamp_responses"), dict)
+            not contract_stages
+            or not isinstance(integrity_policy.get("timestamp_responses"), dict)
             or any(
-                not isinstance(integrity_policy["timestamp_responses"].get(stage.get("id")), str)
-                or not integrity_policy["timestamp_responses"][stage.get("id")].strip()
+                not isinstance(stage, dict)
+                or not isinstance(stage.get("id"), str)
+                or not stage["id"]
+                or not isinstance(integrity_policy["timestamp_responses"].get(stage["id"]), str)
+                or not integrity_policy["timestamp_responses"][stage["id"]].strip()
                 for stage in contract_stages
-                if isinstance(stage, dict)
             )
         ):
             stopped_reason = "stage_trusted_timestamp_required"
