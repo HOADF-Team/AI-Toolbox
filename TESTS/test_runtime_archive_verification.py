@@ -405,6 +405,16 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeArchiveVerificationError, "stage_content_size_mismatch:alpha|stage_content_digest_mismatch:alpha"):
                 self.verify_with_fixtures(archive, anchor_key, tsa_ca)
 
+    def test_report_discloses_host_approval_evidence_boundary(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            report, _, _ = self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+        self.assertTrue(any(
+            "host approval records are not archived or independently authenticated"
+            in limitation
+            for limitation in report["limitations"]
+        ))
+
     def test_host_expected_run_id_accepts_matching_archive(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
