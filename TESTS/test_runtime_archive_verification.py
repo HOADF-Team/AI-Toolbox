@@ -249,8 +249,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         self.add_archive_bytes(archive, f"workflow/artifacts/{output_digest}", output_bytes)
         return archive, anchor_key, tsa_ca, output_digest
 
-    def test_registry_history_is_reverified_for_each_archive_stage(self) -> None:
-        import archival_verification
+    def test_package_history_is_verified_and_each_stage_requires_history(self) -> None:
         import runtime_archive_verification
 
         with tempfile.TemporaryDirectory() as temp:
@@ -260,16 +259,23 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             with patch(
                 "runtime_archive_verification.verify_registry_history",
                 wraps=runtime_archive_verification.verify_registry_history,
-            ) as package_history_verifier, patch(
-                "archival_verification.verify_registry_history",
-                wraps=archival_verification.verify_registry_history,
-            ) as stage_history_verifier:
+            ) as package_history_verifier:
                 _, _, stage_verifier = self.verify_with_fixtures(
                     archive, anchor_key, tsa_ca
                 )
         self.assertEqual(package_history_verifier.call_count, 1)
-        self.assertEqual(stage_history_verifier.call_count, 3)
         self.assertEqual(len(stage_verifier.call_args_list), 3)
+        self.assertTrue(all(
+            call.kwargs["require_history"] is True
+            for call in stage_verifier.call_args_list
+        ))
+        self.assertTrue(all(
+            call.kwargs["history_records"] == []
+            and call.kwargs["history_checkpoint"] == {
+                "event_count": 0, "head_sha256": "0" * 64
+            }
+            for call in stage_verifier.call_args_list
+        ))
         caches = [
             call.kwargs["_resolution_cache"]
             for call in stage_verifier.call_args_list
