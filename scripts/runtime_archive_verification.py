@@ -225,10 +225,14 @@ def verify_runtime_archive_cryptographically(
     if not isinstance(trust_policy, dict):
         raise RuntimeArchiveVerificationError("external_trust_policy_required")
     required_policy = {
-        "history_anchor_public_key", "history_anchor_key_id", "expected_history_log_id", "timestamp_ca_file"
+        "history_anchor_public_key", "history_anchor_key_id", "expected_history_log_id",
+        "timestamp_ca_file", "expected_archive_verification_policy_version",
     }
     if not required_policy.issubset(trust_policy):
         raise RuntimeArchiveVerificationError("external_trust_anchors_required")
+    expected_policy_version = trust_policy["expected_archive_verification_policy_version"]
+    if type(expected_policy_version) is not int or expected_policy_version not in {1, 2}:
+        raise RuntimeArchiveVerificationError("expected_archive_verification_policy_version_invalid")
     with tempfile.TemporaryDirectory(prefix="runtime-archive-trust-") as temp_dir:
         snapshot_directory = Path(temp_dir)
         snapshot_policy = _snapshot_external_trust_policy(
@@ -396,7 +400,10 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
     policy_version = metadata.get("verification_policy_version")
     if policy_version is not None and (type(policy_version) is not int or policy_version != 2):
         raise RuntimeArchiveVerificationError("unsupported_archive_verification_policy_version")
-    if policy_version == 2:
+    effective_policy_version = 1 if policy_version is None else policy_version
+    if effective_policy_version != expected_policy_version:
+        raise RuntimeArchiveVerificationError("archive_verification_policy_version_mismatch")
+    if expected_policy_version == 2:
         if archive_policy.get("require_trusted_timestamp") is not True or archive_policy.get("require_tsa_revocation") is not True:
             raise RuntimeArchiveVerificationError("archive_version_2_policy_invalid")
         # Host policy may strengthen, but never weaken, archive requirements.
@@ -411,7 +418,7 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
         raise RuntimeArchiveVerificationError("tsa_revocation_crls_required")
     use_tsa_crls = historical_crl is not None
 
-    strict_pins = policy_version == 2
+    strict_pins = expected_policy_version == 2
     if strict_pins:
         _verify_trust_pin(
             trust_policy, "timestamp_ca_sha256",
