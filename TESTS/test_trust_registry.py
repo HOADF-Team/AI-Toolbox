@@ -139,6 +139,14 @@ class TrustRegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(TrustRegistryError, "artifact_type_not_authorized_for_key"):
             self.resolve(artifact="deployment.change")
 
+    def test_duplicate_public_key_fingerprint_under_another_key_id_is_rejected(self) -> None:
+        alias = {**self.entry, "key_id": "alternate-runtime-signing-key"}
+        self.write_registry([self.entry, alias])
+        with self.assertRaisesRegex(
+            TrustRegistryError, "registered_public_key_fingerprint_reused"
+        ):
+            self.resolve()
+
     def test_duplicate_key_id_is_rejected(self) -> None:
         self.write_registry([self.entry, self.entry])
         with self.assertRaisesRegex(TrustRegistryError, "key_id_missing_or_duplicated"):
