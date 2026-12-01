@@ -249,29 +249,33 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         self.add_archive_bytes(archive, f"workflow/artifacts/{output_digest}", output_bytes)
         return archive, anchor_key, tsa_ca, output_digest
 
-    def test_registry_history_is_verified_once_for_multi_stage_archive(self) -> None:
+    def test_package_history_is_verified_and_each_stage_requires_history(self) -> None:
         import runtime_archive_verification
 
         with tempfile.TemporaryDirectory() as temp:
             archive, anchor_key, tsa_ca = self.make_archive(
                 Path(temp), stage_count=3
             )
-            original_verify = runtime_archive_verification.verify_registry_history
             with patch(
                 "runtime_archive_verification.verify_registry_history",
-                wraps=original_verify,
-            ) as history_verifier:
+                wraps=runtime_archive_verification.verify_registry_history,
+            ) as package_history_verifier:
                 _, _, stage_verifier = self.verify_with_fixtures(
                     archive, anchor_key, tsa_ca
                 )
-        self.assertEqual(history_verifier.call_count, 1)
+        self.assertEqual(package_history_verifier.call_count, 1)
         self.assertEqual(len(stage_verifier.call_args_list), 3)
-        reports = [
-            call.kwargs["_verified_history_report"]
+        self.assertTrue(all(
+            call.kwargs["require_history"] is True
             for call in stage_verifier.call_args_list
-        ]
-        self.assertIs(reports[0], reports[1])
-        self.assertIs(reports[1], reports[2])
+        ))
+        self.assertTrue(all(
+            call.kwargs["history_records"] == []
+            and call.kwargs["history_checkpoint"] == {
+                "event_count": 0, "head_sha256": "0" * 64
+            }
+            for call in stage_verifier.call_args_list
+        ))
         caches = [
             call.kwargs["_resolution_cache"]
             for call in stage_verifier.call_args_list

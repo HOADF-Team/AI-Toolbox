@@ -42,7 +42,6 @@ def verify_archived_bundle(
     historical_tsa_crl_file: Path | None = None,
     current_tsa_crl_file: Path | None = None,
     require_tsa_revocation: bool = False,
-    _verified_history_report: dict[str, Any] | None = None,
     _resolution_cache: TrustRegistryResolutionCache | None = None,
     _tsa_trust_snapshot: RFC3161TrustSnapshot | None = None,
 ) -> dict[str, Any]:
@@ -153,19 +152,9 @@ def verify_archived_bundle(
     if require_history:
         if history_records is None or history_checkpoint is None or registry_snapshots is None:
             raise RegistryHistoryError("authenticated_registry_history_and_snapshots_required")
-        if _verified_history_report is None:
-            history_report = verify_registry_history(
-                history_records, history_checkpoint, registry_snapshots
-            )
-        else:
-            if (
-                not isinstance(_verified_history_report, dict)
-                or _verified_history_report.get("status") != "verified"
-                or not isinstance(_verified_history_report.get("events"), list)
-                or not isinstance(_verified_history_report.get("key_lifecycle"), dict)
-            ):
-                raise RegistryHistoryError("preverified_registry_history_invalid")
-            history_report = _verified_history_report
+        history_report = verify_registry_history(
+            history_records, history_checkpoint, registry_snapshots
+        )
         key_id = resolved["trusted_key_id"]
         key_events = [
             event for event in history_report["events"]

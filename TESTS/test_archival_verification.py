@@ -423,6 +423,27 @@ class ArchivalVerificationTests(unittest.TestCase):
             self.verify(envelope=changed, bundle=bundle)
 
 
+    def test_archival_verifier_rejects_caller_supplied_preverified_history(self) -> None:
+        with self.assertRaisesRegex(
+            TypeError, "unexpected keyword argument '_verified_history_report'"
+        ):
+            self.verify(
+                history_records=[],
+                history_checkpoint={},
+                require_history=True,
+                registry_snapshots={},
+                _verified_history_report={
+                    "status": "verified",
+                    "events": [{
+                        "action": "key_added",
+                        "key_id": "archive-key-2026",
+                        "effective_at": "2026-01-01T00:00:00Z",
+                        "registry_sha256": "0" * 64,
+                    }],
+                    "key_lifecycle": {"archive-key-2026": "retired"},
+                },
+            )
+
     def test_strict_archive_verification_requires_external_history_checkpoint(self) -> None:
         with self.assertRaisesRegex(
             ValueError, "authenticated_registry_history_and_snapshots_required"
