@@ -148,6 +148,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
     def verify_with_fixtures(
         self, archive: Path, anchor_key: Path, tsa_ca: Path,
         *, expected_run_id: str | None = None,
+        policy_overrides: dict | None = None,
     ):
         checkpoint = {"event_count": 0, "head_sha256": "0" * 64}
         policy = {
@@ -160,6 +161,7 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         }
         if expected_run_id is not None:
             policy["expected_run_id"] = expected_run_id
+        policy.update(policy_overrides or {})
         with (
             patch(
                 "runtime_archive_verification.verify_history_anchor",
@@ -287,6 +289,76 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         ]
         self.assertIs(tsa_snapshots[0], tsa_snapshots[1])
         self.assertIs(tsa_snapshots[1], tsa_snapshots[2])
+
+    def test_archive_policy_v2_enforces_timestamps_and_tsa_revocation_against_host_downgrade(self) -> None:
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive, anchor_key, tsa_ca = self.make_archive(root)
+            metadata = json.loads((archive / "archive.json").read_text(encoding="utf-8"))
+            metadata["verification_policy_version"] = 2
+            metadata["verification_policy"] = {
+                "require_trusted_timestamp": True,
+                "require_tsa_revocation": True,
+            }
+            self.rewrite_archive_json(archive, "archive.json", json.dumps(metadata))
+
+            historical_crl = root / "historical.crl"
+            current_crl = root / "current.crl"
+            historical_crl.write_bytes(b"historical CRL fixture")
+            current_crl.write_bytes(b"current CRL fixture")
+            policy_overrides = {
+                "expected_archive_verification_policy_version": 2,
+                # Version 2 must not let host settings weaken archive requirements.
+                "require_trusted_timestamps": False,
+                "require_tsa_revocation": False,
+                "historical_tsa_crl_file": historical_crl,
+                "current_tsa_crl_file": current_crl,
+                "timestamp_ca_sha256": hashlib.sha256(tsa_ca.read_bytes()).hexdigest(),
+                "history_anchor_public_key_spki_sha256": "d" * 64,
+                "registry_sha256": hashlib.sha256(
+                    (archive / "trust/registry.json").read_bytes()
+                ).hexdigest(),
+            }
+            with patch(
+                "runtime_archive_verification._public_key_spki_sha256",
+                return_value="d" * 64,
+            ):
+                report, anchor_verifier, stage_verifier = self.verify_with_fixtures(
+                    archive, anchor_key, tsa_ca, policy_overrides=policy_overrides
+                )
+
+        self.assertEqual(report["status"], "runtime_archive_cryptographically_verified")
+        self.assertTrue(anchor_verifier.call_args.kwargs["require_tsa_revocation"])
+        self.assertIsNotNone(anchor_verifier.call_args.kwargs["historical_tsa_crl_file"])
+        self.assertIsNotNone(anchor_verifier.call_args.kwargs["current_tsa_crl_file"])
+        self.assertEqual(stage_verifier.call_count, 1)
+        self.assertTrue(all(
+            call.kwargs["require_trusted_timestamp"] is True
+            and call.kwargs["require_tsa_revocation"] is True
+            and call.kwargs["historical_tsa_crl_file"] is not None
+            and call.kwargs["current_tsa_crl_file"] is not None
+            for call in stage_verifier.call_args_list
+        ))
+
+    def test_archive_policy_v2_rejects_missing_tsa_revocation_requirement(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive, anchor_key, tsa_ca = self.make_archive(root)
+            metadata = json.loads((archive / "archive.json").read_text(encoding="utf-8"))
+            metadata["verification_policy_version"] = 2
+            metadata["verification_policy"] = {"require_trusted_timestamp": True}
+            self.rewrite_archive_json(archive, "archive.json", json.dumps(metadata))
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError, "archive_version_2_policy_invalid"
+            ):
+                self.verify_with_fixtures(
+                    archive,
+                    anchor_key,
+                    tsa_ca,
+                    policy_overrides={"expected_archive_verification_policy_version": 2},
+                )
 
     def test_content_bound_archive_verifies_exact_root_and_output_bytes_offline(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
