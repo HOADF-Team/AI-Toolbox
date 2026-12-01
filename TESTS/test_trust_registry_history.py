@@ -640,6 +640,71 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             verify_registry_history(records, build_history_checkpoint(records))
 
 
+    def test_strict_history_rejects_missing_initial_key_fingerprint(self) -> None:
+        snapshot = {
+            "registry_version": "1.0",
+            "keys": [{"key_id": "first-key", "status": "active"}],
+        }
+        event = {
+            "event_id": "add-first", "action": "key_added", "key_id": "first-key",
+            "effective_at": "2026-06-01T12:00:00Z",
+            "registry_sha256": registry_snapshot_sha256(snapshot),
+        }
+        record = build_history_record(event, 1)
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "historical_registry_key_fingerprint_invalid"
+        ):
+            verify_registry_history(
+                [record], build_history_checkpoint([record]),
+                {event["registry_sha256"]: snapshot},
+            )
+
+    def test_strict_history_rejects_malformed_fingerprint_on_later_key_added(self) -> None:
+        first = {
+            "registry_version": "1.0",
+            "keys": [{
+                "key_id": "first-key", "status": "active",
+                "public_key_sha256": "1" * 64,
+            }],
+        }
+        second = {
+            "registry_version": "1.0",
+            "keys": [
+                {
+                    "key_id": "first-key", "status": "active",
+                    "public_key_sha256": "1" * 64,
+                },
+                {
+                    "key_id": "second-key", "status": "active",
+                    "public_key_sha256": "not-a-sha256",
+                },
+            ],
+        }
+        events = [
+            {
+                "event_id": "add-first", "action": "key_added", "key_id": "first-key",
+                "effective_at": "2026-06-01T12:00:00Z",
+                "registry_sha256": registry_snapshot_sha256(first),
+            },
+            {
+                "event_id": "add-second", "action": "key_added", "key_id": "second-key",
+                "effective_at": "2026-06-02T12:00:00Z",
+                "registry_sha256": registry_snapshot_sha256(second),
+            },
+        ]
+        records = [build_history_record(events[0], 1)]
+        records.append(build_history_record(events[1], 2, records[0]["event_sha256"]))
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "historical_registry_key_fingerprint_invalid"
+        ):
+            verify_registry_history(
+                records, build_history_checkpoint(records),
+                {
+                    events[0]["registry_sha256"]: first,
+                    events[1]["registry_sha256"]: second,
+                },
+            )
+
     def test_strict_history_verifies_every_snapshot_and_transition(self) -> None:
         first_snapshot = {
             "registry_version": "1.0",
