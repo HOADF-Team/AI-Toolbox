@@ -458,8 +458,27 @@ def execute_with_adapter(
         elif require_tsa_revocation and (
             "trust_registry_path" not in integrity_policy
             or integrity_policy.get("require_execution_context") is not True
+            or not isinstance(integrity_policy.get("run_id"), str)
+            or not integrity_policy["run_id"].strip()
+            or not isinstance(integrity_policy.get("key_root"), str)
+            or not integrity_policy["key_root"].strip()
         ):
             stopped_reason = "tsa_revocation_requires_registry_and_execution_context"
+        elif require_tsa_revocation and (
+            not isinstance(integrity_policy.get("timestamp_ca_file"), str)
+            or not integrity_policy["timestamp_ca_file"].strip()
+        ):
+            stopped_reason = "timestamp_ca_file_required"
+        elif require_tsa_revocation and (
+            not isinstance(integrity_policy.get("timestamp_responses"), dict)
+            or any(
+                not isinstance(integrity_policy["timestamp_responses"].get(stage.get("id")), str)
+                or not integrity_policy["timestamp_responses"][stage.get("id")].strip()
+                for stage in contract_stages
+                if isinstance(stage, dict)
+            )
+        ):
+            stopped_reason = "stage_trusted_timestamp_required"
     if stopped_reason is None and content_binding_enabled and integrity_policy is None:
         stopped_reason = "content_binding_requires_integrity_policy"
     elif stopped_reason is None and content_binding_enabled and integrity_policy is not None:
