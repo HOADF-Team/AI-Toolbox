@@ -12,7 +12,7 @@ Each event records:
 - `registry_sha256`: canonical SHA-256 digest of the registry snapshot associated with the event;
 - optional `reason` and `replacement_key_id` where applicable.
 
-The helper builds a sequential hash chain. Each record contains its sequence number, previous event digest, event object, and digest of the canonical record body. It checks lifecycle order: a key must be added before retirement or revocation; a retired key may later be revoked; revoked is terminal. A `key_rotated` event is an atomic transition: the named old key becomes `retired`, and the previously unknown `replacement_key_id` becomes `active`. The registry snapshot for that event must contain both entries in those resulting states. The replacement cannot be registered a second time.
+The helper builds a sequential hash chain. Each record contains its sequence number, previous event digest, event object, and digest of the canonical record body. It checks lifecycle order: a key must be added before retirement or revocation; a retired key may later be revoked; revoked is terminal. A `key_rotated` event is an atomic transition: the named old key becomes `retired`, and the previously unknown `replacement_key_id` becomes `active` with a valid SHA-256 public-key fingerprint different from the old key's fingerprint. A new key ID alone is not a cryptographic rotation. The registry snapshot for that event must contain both entries in those resulting states. The replacement cannot be registered a second time.
 
 ## Host-side flow
 
