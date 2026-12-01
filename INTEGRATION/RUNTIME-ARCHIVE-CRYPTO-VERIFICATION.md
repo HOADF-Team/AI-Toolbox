@@ -12,6 +12,7 @@ The verifier host must supply:
 - `history_anchor_public_key`: independently provisioned public key that authenticates the registry-history checkpoint;
 - `history_anchor_key_id`: expected key identifier for that anchor;
 - `expected_history_log_id`: stable journal identifier expected by host policy; the signed anchor must match it exactly;
+- `expected_archive_verification_policy_version`: host-selected archive policy version (integer `1` or `2`); the archive metadata must match this independently configured value. Version 2 requires all three trust pins and TSA revocation checks;
 - `timestamp_ca_file`: independently provisioned TSA trust bundle;
 - for version-2 archives, three independently provisioned SHA-256 pins are mandatory:
   `registry_sha256` (raw bytes of the archived `trust/registry.json`),
@@ -193,6 +194,8 @@ Create `host-trust/trust-config.json`:
 {
   "history_anchor_public_key": "history-anchor-public.pem",
   "history_anchor_key_id": "registry-anchor-2026",
+  "expected_history_log_id": "security-key-lifecycle",
+  "expected_archive_verification_policy_version": 2,
   "timestamp_ca_file": "tsa-roots.pem",
   "timestamp_untrusted_chain_file": "tsa-intermediates.pem",
   "historical_tsa_crl_file": "tsa-historical.crl",
@@ -337,6 +340,8 @@ These tests use generated local keys and a local RFC 3161 TSA fixture only. They
 
 New cryptographic archives may declare `verification_policy_version: 2` in `archive.json`. Version 2 requires both `verification_policy.require_trusted_timestamp: true` and `verification_policy.require_tsa_revocation: true`. The exporter rejects a version-2 archive request that omits either requirement or declares an unsupported policy version.
 
-The verifier derives effective requirements from archive metadata and host configuration. For version 2, timestamp and TSA/intermediate-CA revocation checks are mandatory even when the host configuration omits these flags or sets them to false. Both historical and current issuer CRL bundles must be provided by the verifier host; otherwise verification fails closed. Host configuration can add requirements but cannot downgrade version-2 requirements.
+The verifier does not trust the archive to select its own policy version. The host must set `expected_archive_verification_policy_version` to integer `1` or `2`; the archive metadata must match that independently configured value. A missing metadata version is treated as legacy version 1 only when the host explicitly expects version 1. This prevents an archive producer from downgrading a version-2 archive by editing `archive.json` and rebuilding the ordinary package manifest.
 
-Archives without `verification_policy_version` remain in legacy mode and retain prior host-controlled policy behavior. Unknown policy versions are rejected rather than interpreted as legacy. The version field is covered by the archive manifest digest, so changing it without rebuilding the manifest is detected by package verification.
+For host-expected version 2, timestamp and TSA/intermediate-CA revocation checks are mandatory even when the host configuration omits these flags or sets them to false. All three host trust pins are mandatory, and both historical and current issuer CRL bundles must be provided by the verifier host; otherwise verification fails closed. The verifier derives strict pin enforcement from the host-selected version, not from the untrusted archive metadata.
+
+The archive manifest detects accidental changes to archive files but is not an authenticity signature: an attacker able to modify an archive can also rebuild its manifest. The independently configured policy version and trust pins are therefore part of the trust boundary.
