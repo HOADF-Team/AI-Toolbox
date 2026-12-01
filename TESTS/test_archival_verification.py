@@ -52,7 +52,7 @@ class ArchivalVerificationTests(unittest.TestCase):
             "public_key_file": "archived.pub",
             "public_key_sha256": public_key_fingerprint(self.public_key),
             "status": "retired",
-            "retired_at": "2026-12-01T00:00:00Z",
+            "retired_at": "2026-12-31T00:00:00Z",
             "not_before": "2026-01-01T00:00:00Z",
             "not_after": "2027-01-01T00:00:00Z",
             "allowed_producers": ["crypto-security"],
