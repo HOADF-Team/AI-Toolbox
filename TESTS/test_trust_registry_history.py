@@ -644,6 +644,55 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 {added_event["registry_sha256"]: active},
             )
 
+    def test_strict_rotation_rejects_reuse_of_old_public_key_fingerprint(self) -> None:
+        first = {
+            "registry_version": "1.0",
+            "keys": [{
+                "key_id": "old-key", "status": "active",
+                "public_key_sha256": "1" * 64,
+            }],
+        }
+        rotated = {
+            "registry_version": "1.0",
+            "keys": [
+                {
+                    "key_id": "old-key", "status": "retired",
+                    "retired_at": "2026-06-02T12:00:00Z",
+                    "public_key_sha256": "1" * 64,
+                },
+                {
+                    "key_id": "new-key", "status": "active",
+                    "public_key_sha256": "1" * 64,
+                },
+            ],
+        }
+        events = [
+            {
+                "event_id": "add-old", "action": "key_added", "key_id": "old-key",
+                "effective_at": "2026-06-01T12:00:00Z",
+                "registry_sha256": registry_snapshot_sha256(first),
+            },
+            {
+                "event_id": "rotate-old", "action": "key_rotated", "key_id": "old-key",
+                "replacement_key_id": "new-key", "reason": "planned rotation",
+                "effective_at": "2026-06-02T12:00:00Z",
+                "registry_sha256": registry_snapshot_sha256(rotated),
+            },
+        ]
+        first_record = build_history_record(events[0], 1)
+        second_record = build_history_record(events[1], 2, first_record["event_sha256"])
+        records = [first_record, second_record]
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "history_key_rotation_replacement_key_not_new"
+        ):
+            verify_registry_history(
+                records, build_history_checkpoint(records),
+                {
+                    events[0]["registry_sha256"]: first,
+                    events[1]["registry_sha256"]: rotated,
+                },
+            )
+
     def test_strict_history_rejects_inconsistent_rotation_snapshot(self) -> None:
         first = {
             "registry_version": "1.0",

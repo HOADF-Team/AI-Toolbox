@@ -316,6 +316,17 @@ def verify_registry_history_snapshots(
                     raise RegistryHistoryError("history_key_rotation_old_key_transition_mismatch")
                 if replacement is None or replacement.get("status") != "active":
                     raise RegistryHistoryError("history_key_rotation_replacement_not_active")
+                replacement_fingerprint = replacement.get("public_key_sha256")
+                if not isinstance(replacement_fingerprint, str) or not _SHA256.fullmatch(
+                    replacement_fingerprint
+                ):
+                    raise RegistryHistoryError(
+                        "history_key_rotation_replacement_fingerprint_invalid"
+                    )
+                if replacement_fingerprint == current.get("public_key_sha256"):
+                    raise RegistryHistoryError(
+                        "history_key_rotation_replacement_key_not_new"
+                    )
                 if any(
                     entries[existing_id] != old_entry
                     for existing_id, old_entry in previous_entries.items()
