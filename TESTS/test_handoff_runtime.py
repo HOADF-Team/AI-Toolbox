@@ -255,7 +255,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
     def test_non_object_integrity_policy_stops_content_bound_execution_cleanly(self) -> None:
         resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:", "root"))
         root_ref = self.plan()[0]["envelope"]["input_ref"]
-        root = resolver.put(root_ref, b"root", media_type="text/plain")
+        root = resolver.put(root_ref, b"root", media_type="text/plain", storage_version="root-v1")
         adapter, calls = self.adapter_for()
 
         report = execute_with_adapter(
