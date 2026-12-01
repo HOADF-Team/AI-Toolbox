@@ -132,7 +132,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
     def test_signed_external_anchor_authenticates_history_checkpoint(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             records, anchor, public_key = self._signed_anchor(Path(temp_dir))
-            report = verify_history_anchor(records, anchor, public_key, "external-anchor-2026")
+            report = verify_history_anchor(records, anchor, public_key, "external-anchor-2026", "security-key-lifecycle")
         self.assertEqual(report["status"], "signed_checkpoint_verified")
         self.assertEqual(report["history"]["event_count"], 2)
         self.assertEqual(report["log_id"], "security-key-lifecycle")
@@ -143,13 +143,25 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             changed = copy.deepcopy(records)
             changed[0]["event"]["event_id"] = "tampered-event-id"
             with self.assertRaisesRegex(RegistryHistoryError, "history_event_hash_mismatch"):
-                verify_history_anchor(changed, anchor, public_key, "external-anchor-2026")
+                verify_history_anchor(changed, anchor, public_key, "external-anchor-2026", "security-key-lifecycle")
 
     def test_signed_external_anchor_rejects_wrong_anchor_key_id(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             records, anchor, public_key = self._signed_anchor(Path(temp_dir))
             with self.assertRaisesRegex(RegistryHistoryError, "untrusted_history_anchor_key_id"):
-                verify_history_anchor(records, anchor, public_key, "other-anchor")
+                verify_history_anchor(records, anchor, public_key, "other-anchor", "security-key-lifecycle")
+
+
+    def test_signed_external_anchor_rejects_wrong_log_id(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            records, anchor, public_key = self._signed_anchor(Path(temp_dir))
+            with self.assertRaisesRegex(
+                RegistryHistoryError, "untrusted_history_anchor_log_id"
+            ):
+                verify_history_anchor(
+                    records, anchor, public_key, "external-anchor-2026",
+                    "another-log",
+                )
 
     def test_signed_external_anchor_rejects_changed_checkpoint(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -157,7 +169,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             changed = copy.deepcopy(anchor)
             changed["checkpoint"]["head_sha256"] = "f" * 64
             with self.assertRaisesRegex(RegistryHistoryError, "history_anchor_signature_verification_failed"):
-                verify_history_anchor(records, changed, public_key, "external-anchor-2026")
+                verify_history_anchor(records, changed, public_key, "external-anchor-2026", "security-key-lifecycle")
 
 
 
@@ -190,7 +202,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "trust_registry_history._run_bounded_process",
                 side_effect=replace_key_before_verification,
             ):
-                report = verify_history_anchor(records, anchor, public_key, "external-anchor-2026")
+                report = verify_history_anchor(records, anchor, public_key, "external-anchor-2026", "security-key-lifecycle")
             self.assertTrue(replaced)
             self.assertEqual(report["status"], "signed_checkpoint_verified")
 
@@ -213,7 +225,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 return_value=timestamp_report,
             ) as verify_timestamp:
                 report = verify_history_anchor(
-                    records, anchor, public_key, "external-anchor-2026",
+                    records, anchor, public_key, "external-anchor-2026", "security-key-lifecycle",
                     timestamp_response=token_path, timestamp_ca_file=ca_path,
                 )
             self.assertEqual(verify_timestamp.call_args.args[0], expected_signature)
@@ -371,7 +383,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 },
             ):
                 report = verify_history_anchor(
-                    records, anchor, public_key, "external-anchor-2026",
+                    records, anchor, public_key, "external-anchor-2026", "security-key-lifecycle",
                     timestamp_response=response, timestamp_ca_file=ca_file,
                 )
             self.assertEqual(report["status"], "signed_checkpoint_verified")
@@ -397,7 +409,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     "history_anchor_anchored_at_after_tsa_gen_time",
                 ):
                     verify_history_anchor(
-                        records, anchor, public_key, "external-anchor-2026",
+                        records, anchor, public_key, "external-anchor-2026", "security-key-lifecycle",
                         timestamp_response=response, timestamp_ca_file=ca_file,
                     )
 
@@ -424,7 +436,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 RegistryHistoryError, "timestamp_response_and_ca_must_be_supplied_together"
             ):
                 verify_history_anchor(
-                    records, anchor, public_key, "external-anchor-2026",
+                    records, anchor, public_key, "external-anchor-2026", "security-key-lifecycle",
                     timestamp_response=Path(temp_dir) / "missing.tsr",
                 )
 
