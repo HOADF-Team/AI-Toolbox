@@ -551,7 +551,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             report = execute_with_adapter(
                 self.contract, self.plan(), adapter, integrity_policy=policy
             )
-        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["status"], "incomplete")
         self.assertEqual(calls, [])
         self.assertEqual(
             report["stopped_reason"],
@@ -568,7 +568,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             report = execute_with_adapter(
                 self.contract, self.plan(), adapter, integrity_policy=policy
             )
-        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["status"], "incomplete")
         self.assertEqual(calls, [])
         self.assertEqual(report["stopped_reason"], "tsa_revocation_requires_trusted_timestamp")
 
@@ -582,7 +582,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             report = execute_with_adapter(
                 self.contract, self.plan(), adapter, integrity_policy=policy
             )
-        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["status"], "incomplete")
         self.assertEqual(calls, [])
         self.assertEqual(report["stopped_reason"], "stage_trusted_timestamp_required")
 
@@ -596,7 +596,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             report = execute_with_adapter(
                 self.contract, self.plan(), adapter, integrity_policy=policy
             )
-        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["status"], "incomplete")
         self.assertEqual(calls, [])
         self.assertEqual(
             report["stopped_reason"],
@@ -610,7 +610,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             report = execute_with_adapter(
                 self.contract, self.plan(), adapter, integrity_policy=policy
             )
-        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["status"], "incomplete")
         self.assertEqual(calls, [])
         self.assertEqual(report["stopped_reason"], "invalid_tsa_revocation_policy")
 
