@@ -363,7 +363,12 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         key_id = "synthetic-chain-key"
         fingerprint = public_key_fingerprint(public_key)
         tsa = LocalRfc3161TSA(root / "local-tsa")
-        timestamp_responses: dict[str, str] = {}
+        timestamp_responses: dict[str, str] = {
+            stage["id"]: str(
+                tsa.root / f"timestamp-{index:03d}.tsr"
+            )
+            for index, stage in enumerate(self.contract["stages"], start=1)
+        }
         registry_path = root / "trust-registry.json"
         registry_path.write_text(json.dumps({
             "registry_version": "1.0",
