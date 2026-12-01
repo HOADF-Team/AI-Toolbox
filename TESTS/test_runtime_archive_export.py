@@ -96,6 +96,38 @@ class RuntimeArchiveExportTests(unittest.TestCase):
         }
         return source, files, metadata
 
+    def test_version_2_export_rejects_missing_tsa_revocation_requirement(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            metadata["verification_policy_version"] = 2
+            with self.assertRaisesRegex(
+                RuntimeArchiveExportError, "version_2_policy_requires_tsa_revocation"
+            ):
+                create_cryptographic_runtime_archive(
+                    source, root / "archive", metadata, files
+                )
+            self.assertFalse((root / "archive").exists())
+
+    def test_version_2_export_preserves_mandatory_tsa_revocation_policy(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            metadata["verification_policy_version"] = 2
+            metadata["verification_policy"]["require_tsa_revocation"] = True
+            report = create_cryptographic_runtime_archive(
+                source, root / "archive", metadata, files
+            )
+            archived_metadata = json.loads(
+                (root / "archive" / "archive.json").read_text(encoding="utf-8")
+            )
+        self.assertEqual(report["status"], "archive_integrity_verified")
+        self.assertEqual(archived_metadata["verification_policy_version"], 2)
+        self.assertIs(
+            archived_metadata["verification_policy"]["require_tsa_revocation"],
+            True,
+        )
+
     def test_export_preflight_enforces_directory_count_limit(self) -> None:
         import runtime_archive_export
 
