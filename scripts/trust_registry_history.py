@@ -209,6 +209,7 @@ def verify_registry_history_snapshots(
             raise RegistryHistoryError("historical_registry_keys_must_be_array")
 
         entries: dict[str, dict[str, Any]] = {}
+        fingerprint_owners: dict[str, str] = {}
         for entry in keys:
             if not isinstance(entry, dict):
                 raise RegistryHistoryError("historical_registry_entry_must_be_object")
@@ -220,6 +221,11 @@ def verify_registry_history_snapshots(
             fingerprint = entry.get("public_key_sha256")
             if not isinstance(fingerprint, str) or not _SHA256.fullmatch(fingerprint):
                 raise RegistryHistoryError("historical_registry_key_fingerprint_invalid")
+            if fingerprint in fingerprint_owners:
+                raise RegistryHistoryError(
+                    "historical_registry_public_key_fingerprint_duplicated"
+                )
+            fingerprint_owners[fingerprint] = key_id
             entries[key_id] = entry
 
         key_id = event["key_id"]
