@@ -252,6 +252,43 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         self.assertIn("missing_integrity_bundle", report["stages"][0]["errors"])
 
 
+    def test_non_object_integrity_policy_stops_content_bound_execution_cleanly(self) -> None:
+        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:", "root"))
+        root_ref = self.plan()[0]["envelope"]["input_ref"]
+        root = resolver.put(root_ref, b"root", media_type="text/plain", storage_version="root-v1")
+        adapter, calls = self.adapter_for()
+
+        report = execute_with_adapter(
+            self.contract,
+            self.plan(),
+            adapter,
+            integrity_policy=["not", "a", "mapping"],
+            artifact_resolver=resolver,
+            root_input_content_binding=root.content_binding(),
+        )
+
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual(report["stopped_reason"], "invalid_integrity_policy")
+        self.assertEqual(calls, [])
+
+    def test_integrity_policy_rejects_mixed_trust_modes(self) -> None:
+        adapter, calls = self.adapter_for()
+        policy = {
+            "trust_registry_path": "/tmp/registry.json",
+            "key_root": "/tmp/keys",
+            "trusted_public_key": "/tmp/pinned-key.pem",
+            "trusted_key_id": "pinned-key",
+            "evidence_root": "/tmp/evidence",
+        }
+
+        report = execute_with_adapter(
+            self.contract, self.plan(), adapter, integrity_policy=policy
+        )
+
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual(report["stopped_reason"], "conflicting_integrity_policy_modes")
+        self.assertEqual(calls, [])
+
     def test_runtime_binds_signature_to_current_run_and_stage(self) -> None:
         adapter, _ = self.adapter_for()
 

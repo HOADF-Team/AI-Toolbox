@@ -412,9 +412,21 @@ def execute_with_adapter(
     stopped_reason: str | None = None
     previous_content_binding: dict[str, Any] | None = None
     content_binding_enabled = artifact_resolver is not None or root_input_content_binding is not None
-    if content_binding_enabled and integrity_policy is None:
+    if integrity_policy is not None and not isinstance(integrity_policy, dict):
+        stopped_reason = "invalid_integrity_policy"
+    elif isinstance(integrity_policy, dict) and (
+        "trust_registry_path" in integrity_policy
+        and any(
+            key in integrity_policy
+            for key in ("trusted_public_key", "trusted_key_id")
+        )
+    ):
+        # The registry-backed and host-pinned modes are distinct trust models.
+        # Reject mixed configuration instead of silently choosing one.
+        stopped_reason = "conflicting_integrity_policy_modes"
+    if stopped_reason is None and content_binding_enabled and integrity_policy is None:
         stopped_reason = "content_binding_requires_integrity_policy"
-    elif content_binding_enabled and integrity_policy is not None:
+    elif stopped_reason is None and content_binding_enabled and integrity_policy is not None:
         # Content-bound execution must be signed for this exact run. Without
         # this requirement, a valid bundle from another run could be replayed.
         if (
