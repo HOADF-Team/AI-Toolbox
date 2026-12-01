@@ -557,6 +557,8 @@ def verify_rfc3161_timestamp(
         if generation_time is None or generation_time.tzinfo is None:
             raise RegistryHistoryError("rfc3161_generation_time_missing")
         generation_time = generation_time.astimezone(timezone.utc)
+        if generation_time > audit_time:
+            raise RegistryHistoryError("rfc3161_generation_time_in_future")
         # This candidate time is not trusted until OpenSSL verifies the token
         # signature and exact message imprint below.
         attime = str(int(generation_time.timestamp()))
@@ -880,6 +882,10 @@ def verify_history_anchor(
             now,
             trust_snapshot,
         )
+        anchored_time = _parse_history_event_time(anchored_at)
+        timestamp_time = _parse_history_event_time(timestamp_report["gen_time"])
+        if anchored_time > timestamp_time:
+            raise RegistryHistoryError("history_anchor_anchored_at_after_tsa_gen_time")
     history_report = verify_registry_history(records, statement["checkpoint"])
     return {
         "status": "signed_checkpoint_verified",
