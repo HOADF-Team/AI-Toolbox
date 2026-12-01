@@ -572,6 +572,37 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertEqual(report["stopped_reason"], "tsa_revocation_requires_trusted_timestamp")
 
+    def test_required_tsa_revocation_preflights_every_stage_timestamp(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            adapter, policy, calls = self._signed_chain_fixture(Path(temp_dir))
+            policy["require_tsa_revocation"] = True
+            policy["historical_tsa_crl_file"] = str(Path(temp_dir) / "historical.crl")
+            policy["current_tsa_crl_file"] = str(Path(temp_dir) / "current.crl")
+            policy["timestamp_responses"] = {"crypto-security": str(Path(temp_dir) / "one-stage.tsr")}
+            report = execute_with_adapter(
+                self.contract, self.plan(), adapter, integrity_policy=policy
+            )
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(calls, [])
+        self.assertEqual(report["stopped_reason"], "stage_trusted_timestamp_required")
+
+    def test_required_tsa_revocation_preflights_run_bound_registry_inputs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            adapter, policy, calls = self._signed_chain_fixture(Path(temp_dir))
+            policy["require_tsa_revocation"] = True
+            policy["historical_tsa_crl_file"] = str(Path(temp_dir) / "historical.crl")
+            policy["current_tsa_crl_file"] = str(Path(temp_dir) / "current.crl")
+            policy.pop("run_id")
+            report = execute_with_adapter(
+                self.contract, self.plan(), adapter, integrity_policy=policy
+            )
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(calls, [])
+        self.assertEqual(
+            report["stopped_reason"],
+            "tsa_revocation_requires_registry_and_execution_context",
+        )
+
     def test_invalid_tsa_revocation_policy_type_blocks_before_adapter(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             adapter, policy, calls = self._signed_chain_fixture(Path(temp_dir))
