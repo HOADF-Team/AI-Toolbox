@@ -217,6 +217,9 @@ def verify_registry_history_snapshots(
                 raise RegistryHistoryError("historical_registry_key_id_missing_or_duplicated")
             if entry.get("status") not in {"active", "retired", "revoked"}:
                 raise RegistryHistoryError("historical_registry_key_status_invalid")
+            fingerprint = entry.get("public_key_sha256")
+            if not isinstance(fingerprint, str) or not _SHA256.fullmatch(fingerprint):
+                raise RegistryHistoryError("historical_registry_key_fingerprint_invalid")
             entries[key_id] = entry
 
         key_id = event["key_id"]
