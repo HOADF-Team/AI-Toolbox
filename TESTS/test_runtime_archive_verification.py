@@ -405,6 +405,16 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeArchiveVerificationError, "stage_content_size_mismatch:alpha|stage_content_digest_mismatch:alpha"):
                 self.verify_with_fixtures(archive, anchor_key, tsa_ca)
 
+    def test_report_discloses_unpinned_ai_toolbox_revision_boundary(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            report, _, _ = self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+        self.assertTrue(any(
+            "ai_toolbox_revision" in limitation
+            and "not bound to the signed stage execution context" in limitation
+            for limitation in report["limitations"]
+        ))
+
     def test_report_discloses_host_approval_evidence_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
