@@ -36,7 +36,9 @@ _EXPORT_FIELDS = {"source_root", "destination", "metadata", "files"}
 _TRUST_FIELDS = {
     "history_anchor_public_key",
     "history_anchor_key_id",
+    "expected_history_log_id",
     "timestamp_ca_file",
+    "expected_archive_verification_policy_version",
 }
 _OPTIONAL_TRUST_FIELDS = {
     "timestamp_untrusted_chain_file",
@@ -99,6 +101,12 @@ def load_trust_policy(config_path: Path) -> dict[str, Any]:
     key_id = config["history_anchor_key_id"]
     if not isinstance(key_id, str) or not key_id.strip():
         raise RuntimeArchiveCLIError("trust_config_invalid_history_anchor_key_id")
+    expected_history_log_id = config["expected_history_log_id"]
+    if not isinstance(expected_history_log_id, str) or not expected_history_log_id.strip():
+        raise RuntimeArchiveCLIError("trust_config_invalid_expected_history_log_id")
+    expected_policy_version = config["expected_archive_verification_policy_version"]
+    if type(expected_policy_version) is not int or expected_policy_version not in {1, 2}:
+        raise RuntimeArchiveCLIError("trust_config_invalid_expected_archive_verification_policy_version")
     expected_run_id = config.get("expected_run_id")
     if expected_run_id is not None and (
         not isinstance(expected_run_id, str) or not expected_run_id.strip()
@@ -139,6 +147,8 @@ def load_trust_policy(config_path: Path) -> dict[str, Any]:
             "history_anchor_public_key",
         ),
         "history_anchor_key_id": key_id,
+        "expected_history_log_id": expected_history_log_id,
+        "expected_archive_verification_policy_version": expected_policy_version,
         "timestamp_ca_file": _validate_trust_file(
             _resolve_path(config["timestamp_ca_file"], base, "timestamp_ca_file"),
             "timestamp_ca_file",
