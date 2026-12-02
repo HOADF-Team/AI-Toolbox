@@ -22,6 +22,7 @@ from trust_registry_history import (  # noqa: E402
     _read_bounded_file,
     _run_bounded_process,
     _enforce_pem_block_limit,
+    _validate_crl_required_extensions,
     RegistryHistoryError,
     _make_rfc3161_trust_snapshot_from_pinned_paths,
     build_history_checkpoint,
@@ -44,6 +45,79 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             "registry_sha256": "a" * 64,
             **extra,
         }
+
+    def test_crl_required_extensions_accept_valid_aki_and_number(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier:\\n"
+            "            keyid:01:23:45:67:89:AB:CD:EF\\n"
+            "        X509v3 CRL Number:\\n"
+            "            4096\\n"
+        )
+        _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_missing_aki(self) -> None:
+        text = "        X509v3 CRL Number:\\n            1\\n"
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_authority_key_identifier_missing_or_duplicated"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_missing_crl_number(self) -> None:
+        text = "        X509v3 Authority Key Identifier:\\n            keyid:01:02\\n"
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_number_missing_or_duplicated"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_critical_extensions(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier: critical\\n"
+            "            keyid:01:02\\n"
+            "        X509v3 CRL Number:\\n"
+            "            1\\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_required_extension_critical"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_malformed_aki(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier:\\n"
+            "            keyid:GG:02\\n"
+            "        X509v3 CRL Number:\\n"
+            "            1\\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_authority_key_identifier_invalid"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_negative_or_malformed_number(self) -> None:
+        for value in ("-1", "01", "not-a-number"):
+            with self.subTest(value=value):
+                text = (
+                    "        X509v3 Authority Key Identifier:\\n"
+                    "            keyid:01:02\\n"
+                    "        X509v3 CRL Number:\\n"
+                    f"            {value}\\n"
+                )
+                with self.assertRaisesRegex(
+                    RegistryHistoryError, "test_crl_number_invalid"
+                ):
+                    _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_number_over_160_bits(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier:\\n"
+            "            keyid:01:02\\n"
+            "        X509v3 CRL Number:\\n"
+            f"            {2**160}\\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_number_invalid"
+        ):
+            _validate_crl_required_extensions(text, "test")
 
     def test_bounded_file_reader_rejects_oversized_temporary_output(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
