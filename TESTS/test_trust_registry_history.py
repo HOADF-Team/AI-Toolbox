@@ -135,6 +135,28 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         ):
             self._validate_test_crl_extensions(text)
 
+    def test_crl_required_extensions_reject_remove_from_crl_in_complete_crl(self) -> None:
+        for reason_text in (
+            "                X509v3 CRL Reason Code:\n"
+            "                    Remove From CRL\n",
+            "                X509v3 CRL Reason Code: Remove From CRL\n",
+        ):
+            with self.subTest(reason_text=reason_text):
+                text = (
+                    "        Revoked Certificates:\n"
+                    "            Serial Number: 01\n"
+                    + reason_text
+                    + "        X509v3 Authority Key Identifier:\n"
+                    "            01:02\n"
+                    "        X509v3 CRL Number:\n"
+                    "            1\n"
+                )
+                with self.assertRaisesRegex(
+                    RegistryHistoryError,
+                    "test_crl_remove_from_crl_in_complete_crl",
+                ):
+                    self._validate_test_crl_extensions(text)
+
     def test_crl_required_extensions_reject_critical_extensions(self) -> None:
         text = (
             "        X509v3 Authority Key Identifier: critical\n"
