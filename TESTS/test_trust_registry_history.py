@@ -675,14 +675,42 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     require_tsa_revocation=True, now=now,
                 )
 
-            # Revoke only the intermediate CA at the root. The TSA leaf remains unrevoked.
+            # Revoke the intermediate, then issue a CRL from an alternate
+            # CA certificate with the same key and an equivalent issuer name
+            # (different case and repeated whitespace).
             run_openssl("ca", "-config", str(root_config), "-revoke", str(int_cert))
-            run_openssl("ca", "-gencrl", "-config", str(root_config), "-out", str(current_root))
-
-            # The old and new CRLs overlap in validity, but only the new one
-            # contains the intermediate revocation. Reject the ambiguous bundle.
+            alternate_root_cert = root / "alternate-root.pem"
+            run_openssl(
+                "req", "-x509", "-new", "-key", str(root_key),
+                "-out", str(alternate_root_cert), "-subj",
+                "/CN=ephemeral  root ca", "-days", "5",
+                "-addext", "basicConstraints=critical,CA:TRUE",
+                "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+                "-addext", "subjectKeyIdentifier=hash",
+            )
+            alternate_root_config = root / "alternate-root.cnf"
+            alternate_root_config.write_text(
+                root_config.read_text(encoding="utf-8").replace(
+                    str(root_cert), str(alternate_root_cert)
+                ),
+                encoding="utf-8",
+            )
             duplicate_new = root / "duplicate-new-root.crl"
-            duplicate_new.write_bytes(current_root.read_bytes())
+            run_openssl(
+                "ca", "-gencrl", "-config", str(alternate_root_config),
+                "-out", str(duplicate_new),
+            )
+            old_issuer = subprocess.run(
+                ["openssl", "crl", "-in", str(duplicate_old), "-noout",
+                 "-issuer", "-nameopt", "RFC2253"],
+                check=True, capture_output=True, text=True, timeout=20,
+            ).stdout.strip()
+            new_issuer = subprocess.run(
+                ["openssl", "crl", "-in", str(duplicate_new), "-noout",
+                 "-issuer", "-nameopt", "RFC2253"],
+                check=True, capture_output=True, text=True, timeout=20,
+            ).stdout.strip()
+            self.assertNotEqual(old_issuer, new_issuer)
             current_bundle.write_bytes(
                 duplicate_old.read_bytes() + duplicate_new.read_bytes()
                 + current_int.read_bytes()
@@ -698,6 +726,9 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     now=datetime.now(timezone.utc),
                 )
 
+            # Generate the ordinary current CRL as well; the subsequent
+            # single-CRL revocation test must retain its original coverage.
+            run_openssl("ca", "-gencrl", "-config", str(root_config), "-out", str(current_root))
             current_bundle.write_bytes(current_root.read_bytes() + current_int.read_bytes())
             with self.assertRaisesRegex(
                 RegistryHistoryError,
