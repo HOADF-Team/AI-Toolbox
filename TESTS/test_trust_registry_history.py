@@ -38,7 +38,7 @@ from trust_registry_history import (  # noqa: E402
 class TrustRegistryHistoryTests(unittest.TestCase):
     def _validate_test_crl_extensions(self, text: str) -> None:
         _validate_crl_required_extensions(
-            "        Version 2 (0x1)\\n" + text, "test"
+            "        Version 2 (0x1)\n" + text, "test"
         )
 
     def event(self, event_id, action, key_id="signing-key-2026", **extra):
@@ -53,11 +53,11 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_required_extensions_reject_v1_crl_with_extensions(self) -> None:
         text = (
-            "        Version 1 (0x0)\\n"
-            "        X509v3 Authority Key Identifier:\\n"
-            "            01:23:45:67\\n"
-            "        X509v3 CRL Number:\\n"
-            "            1\\n"
+            "        Version 1 (0x0)\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            01:23:45:67\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
         )
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_version_invalid"
@@ -66,10 +66,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_required_extensions_reject_missing_crl_version(self) -> None:
         text = (
-            "        X509v3 Authority Key Identifier:\\n"
-            "            01:23:45:67\\n"
-            "        X509v3 CRL Number:\\n"
-            "            1\\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            01:23:45:67\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
         )
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_version_invalid"
