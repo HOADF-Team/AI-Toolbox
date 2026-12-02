@@ -637,8 +637,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             historical_bundle.write_bytes(historical_root.read_bytes() + historical_int.read_bytes())
 
             # A syntactically valid CRL from the wrong issuer must not stand in
-            # for the intermediate CA's CRL. The root CRL cannot revoke the TSA leaf.
-            current_bundle.write_bytes(current_root.read_bytes() + current_root.read_bytes())
+            # for the intermediate CA's CRL. The root CRL alone is insufficient.
+            current_bundle.write_bytes(current_root.read_bytes())
             with self.assertRaisesRegex(
                 RegistryHistoryError,
                 "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
