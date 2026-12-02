@@ -428,6 +428,46 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
         self.assertEqual(report["status"], "runtime_archive_cryptographically_verified")
         self.assertEqual(metadata["ai_toolbox_revision"], "d" * 40)
 
+    def test_host_pinned_ai_toolbox_revision_must_match_archive_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            report, _, _ = self.verify_with_fixtures(
+                archive, anchor_key, tsa_ca,
+                policy_overrides={"expected_ai_toolbox_revision": "c" * 40},
+            )
+        self.assertEqual(
+            report["ai_toolbox_revision_verification"]["status"],
+            "host_expected_revision_matched",
+        )
+        self.assertEqual(
+            report["ai_toolbox_revision_verification"]["execution_provenance"],
+            "not_independently_attested",
+        )
+
+    def test_host_pinned_ai_toolbox_revision_rejects_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError,
+                "archive_ai_toolbox_revision_mismatch",
+            ):
+                self.verify_with_fixtures(
+                    archive, anchor_key, tsa_ca,
+                    policy_overrides={"expected_ai_toolbox_revision": "d" * 40},
+                )
+
+    def test_host_pinned_ai_toolbox_revision_requires_full_git_sha(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            with self.assertRaisesRegex(
+                RuntimeArchiveVerificationError,
+                "expected_ai_toolbox_revision_policy_invalid",
+            ):
+                self.verify_with_fixtures(
+                    archive, anchor_key, tsa_ca,
+                    policy_overrides={"expected_ai_toolbox_revision": "main"},
+                )
+
     def test_report_discloses_unpinned_ai_toolbox_revision_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
