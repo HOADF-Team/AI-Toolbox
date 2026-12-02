@@ -48,9 +48,9 @@ A failed, interrupted, or blocked execution must produce a correspondingly non-s
 
 The versioned canonical statement must include, at minimum:
 
-- \`statement_version\` and an explicit canonicalization profile identifier;
-- \`challenge_id\`, \`challenge_nonce\`, \`challenge_expires_at\`;
-- \`run_id\`, \`workflow_id\`, \`stage_id\`, stage index, and Skill ID;
+- `statement_version` and an explicit canonicalization profile identifier;
+- `challenge_id`, `challenge_nonce`, `challenge_expires_at`;
+- `run_id`, `workflow_id`, `stage_id`, stage index, and Skill ID;
 - AI-Toolbox repository identity and full commit SHA;
 - Skill repository identity and full commit SHA, plus the exact manifest path and SHA-256;
 - execution controller identity and attestation key ID;
@@ -75,7 +75,7 @@ For a multi-stage workflow:
 - each statement binds the corresponding signed artifact result digest;
 - the final run summary, if present, references the ordered attestation digests and is itself signed by the controller.
 
-The archive manifest protects package consistency but is not a trust anchor. The offline verifier must authenticate each statement with host-provisioned keys and validate the complete chain. \`archive.json\` metadata alone must never satisfy an attestation requirement.
+The archive manifest protects package consistency but is not a trust anchor. The offline verifier must authenticate each statement with host-provisioned keys and validate the complete chain. `archive.json` metadata alone must never satisfy an attestation requirement.
 
 ## 7. Required negative tests
 
@@ -114,7 +114,7 @@ Until these gates pass, reports must continue to label adapter output as agent-r
 
 This protocol complements, but does not replace:
 
-- \`scripts/handoff_runtime.py\` structural and content-bound handoff validation;
+- `scripts/handoff_runtime.py` structural and content-bound handoff validation;
 - Ed25519 artifact integrity bundles and host trust registry;
 - RFC 3161 timestamps for signature-time evidence;
 - AI-Toolbox revision comparison in offline archive verification;
