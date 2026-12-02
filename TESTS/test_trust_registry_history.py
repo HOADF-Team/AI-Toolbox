@@ -561,26 +561,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
             # Reproduce the stale-first-CRL bypass: two currently valid CRLs
             # from the same issuer, where the later CRL revokes the intermediate.
+            # Keep the pre-revocation CRL for the duplicate-issuer regression
+            # below, after the test revokes the intermediate exactly once.
             duplicate_old = root / "duplicate-old-root.crl"
-            duplicate_new = root / "duplicate-new-root.crl"
             duplicate_old.write_bytes(current_root.read_bytes())
-            run_openssl("ca", "-config", str(root_config), "-revoke", str(int_cert))
-            run_openssl(
-                "ca", "-gencrl", "-config", str(root_config), "-out", str(duplicate_new)
-            )
-            current_bundle.write_bytes(
-                duplicate_old.read_bytes() + duplicate_new.read_bytes()
-                + current_int.read_bytes()
-            )
-            with self.assertRaisesRegex(
-                RegistryHistoryError, "current_tsa_duplicate_crl_issuer"
-            ):
-                verify_rfc3161_timestamp(
-                    data, response_path, root_cert, int_cert,
-                    historical_tsa_crl_file=historical_bundle,
-                    current_tsa_crl_file=current_bundle,
-                    require_tsa_revocation=True, now=now,
-                )
 
             # A CRL bundle must contain a valid CRL for each issuing CA in the
             # non-root TSA path. A valid CRL from only one issuer is insufficient.
@@ -694,6 +678,26 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             # Revoke only the intermediate CA at the root. The TSA leaf remains unrevoked.
             run_openssl("ca", "-config", str(root_config), "-revoke", str(int_cert))
             run_openssl("ca", "-gencrl", "-config", str(root_config), "-out", str(current_root))
+
+            # The old and new CRLs overlap in validity, but only the new one
+            # contains the intermediate revocation. Reject the ambiguous bundle.
+            duplicate_new = root / "duplicate-new-root.crl"
+            duplicate_new.write_bytes(current_root.read_bytes())
+            current_bundle.write_bytes(
+                duplicate_old.read_bytes() + duplicate_new.read_bytes()
+                + current_int.read_bytes()
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError, "current_tsa_duplicate_crl_issuer"
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, int_cert,
+                    historical_tsa_crl_file=historical_bundle,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
             current_bundle.write_bytes(current_root.read_bytes() + current_int.read_bytes())
             with self.assertRaisesRegex(
                 RegistryHistoryError,
