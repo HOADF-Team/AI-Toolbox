@@ -107,7 +107,16 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 ):
                     _validate_crl_required_extensions(text, "test")
 
-    def test_crl_required_extensions_reject_number_over_160_bits(self) -> None:
+    def test_crl_required_extensions_accept_maximum_20_octet_number(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier:\\n"
+            "            keyid:01:02\\n"
+            "        X509v3 CRL Number:\\n"
+            f"            {2**159 - 1}\\n"
+        )
+        _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_number_over_20_octets(self) -> None:
         text = (
             "        X509v3 Authority Key Identifier:\\n"
             "            keyid:01:02\\n"
