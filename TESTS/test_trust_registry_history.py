@@ -293,6 +293,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "default_md = sha256\n"
                 "default_days = 2\n"
                 "default_crl_days = 2\n"
+                "crl_extensions = crl_ext\n"
                 "policy = policy_any\n"
                 "x509_extensions = v3_tsa\n"
                 "[ policy_any ]\n"
