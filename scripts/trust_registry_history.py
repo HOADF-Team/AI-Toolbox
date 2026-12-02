@@ -753,7 +753,10 @@ def verify_rfc3161_timestamp(
                     ]
                     if len(issuer_lines) != 1 or not issuer_lines[0].startswith("issuer="):
                         raise RegistryHistoryError(f"{label}_crl_issuer_invalid")
-                    issuer = issuer_lines[0]
+                    # OpenSSL compares X.509 names case-insensitively and
+                    # normalizes insignificant whitespace. Apply the same
+                    # conservative textual normalization before duplicate checks.
+                    issuer = " ".join(issuer_lines[0].casefold().split())
                     if issuer in seen_issuers:
                         raise RegistryHistoryError(f"{label}_duplicate_crl_issuer")
                     seen_issuers.add(issuer)
