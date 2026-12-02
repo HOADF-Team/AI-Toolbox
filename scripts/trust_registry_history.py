@@ -86,7 +86,7 @@ def _validate_crl_required_extensions(text: str, label: str) -> tuple[str, int]:
     if version_headers != ["Version 2 (0x1)"]:
         raise RegistryHistoryError(f"{label}_crl_version_invalid")
     if re.search(
-        r"(?im)^[ \\t]*X509v3 CRL Reason Code:[ \\t]*(?:\\r?\\n[ \\t]*)?Remove From CRL[ \\t]*$",
+        r"(?im)^[ \t]*X509v3 CRL Reason Code:[ \t]*(?:\r?\n[ \t]*)?Remove From CRL[ \t]*$",
         text,
     ):
         raise RegistryHistoryError(f"{label}_crl_remove_from_crl_in_complete_crl")
