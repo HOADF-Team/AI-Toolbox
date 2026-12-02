@@ -186,6 +186,33 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         ):
             _validate_crl_required_extensions(text, "test")
 
+
+    def test_crl_required_extensions_accept_aki_with_issuer_and_serial(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:01:02:03\n"
+            "            DirName:/CN=AKI Test CA\n"
+            "            serial:2A\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
+        )
+        _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_aki_without_key_identifier(self) -> None:
+        # RFC 5280 CRL profile requires the key-identifier method; issuer and
+        # serial fields alone are not sufficient for a conforming CRL.
+        text = (
+            "        X509v3 Authority Key Identifier:\n"
+            "            DirName:/CN=AKI Test CA\n"
+            "            serial:2A\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_authority_key_identifier_invalid"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
     def test_bounded_file_reader_rejects_oversized_temporary_output(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "oversized.pem"
