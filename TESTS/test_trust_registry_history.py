@@ -392,6 +392,157 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     now=datetime.now(timezone.utc),
                 )
 
+
+    def test_rfc3161_timestamp_rejects_revoked_intermediate_ca(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            root_key, root_cert = root / "root.key", root / "root.pem"
+            int_key, int_csr, int_cert = root / "int.key", root / "int.csr", root / "int.pem"
+            tsa_key, tsa_csr, tsa_cert = root / "tsa.key", root / "tsa.csr", root / "tsa.pem"
+            data_path, request_path, response_path = (
+                root / "statement.json", root / "request.tsq", root / "response.tsr"
+            )
+            root_db, int_db = root / "root-index.txt", root / "int-index.txt"
+            root_new, int_new = root / "root-newcerts", root / "int-newcerts"
+            root_serial, int_serial = root / "root-serial", root / "int-serial"
+            root_crlnum, int_crlnum = root / "root-crlnum", root / "int-crlnum"
+            root_new.mkdir()
+            int_new.mkdir()
+            root_db.write_text("", encoding="ascii")
+            int_db.write_text("", encoding="ascii")
+            root_serial.write_text("1000\n", encoding="ascii")
+            int_serial.write_text("2000\n", encoding="ascii")
+            root_crlnum.write_text("1000\n", encoding="ascii")
+            int_crlnum.write_text("2000\n", encoding="ascii")
+            data = b'{"checkpoint":{"event_count":2,"head_sha256":"intermediate"}}'
+            data_path.write_bytes(data)
+
+            def run_openssl(*args: str) -> None:
+                result = subprocess.run(
+                    ["openssl", *args], check=False, capture_output=True,
+                    text=True, timeout=30,
+                )
+                if result.returncode:
+                    self.fail(
+                        f"OpenSSL command failed: {args!r}; "
+                        f"stdout={result.stdout}; stderr={result.stderr}"
+                    )
+
+            run_openssl(
+                "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                "-keyout", str(root_key), "-out", str(root_cert),
+                "-subj", "/CN=Ephemeral Root CA", "-days", "5",
+                "-addext", "basicConstraints=critical,CA:TRUE",
+                "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+                "-addext", "subjectKeyIdentifier=hash",
+            )
+            root_config = root / "root.cnf"
+            root_config.write_text(
+                "[ ca ]\ndefault_ca = CA_default\n[ CA_default ]\n"
+                f"database = {root_db}\nnew_certs_dir = {root_new}\n"
+                f"certificate = {root_cert}\nprivate_key = {root_key}\n"
+                f"serial = {root_serial}\ncrlnumber = {root_crlnum}\n"
+                "default_md = sha256\ndefault_days = 4\ndefault_crl_days = 3\n"
+                "policy = policy_any\nx509_extensions = v3_intermediate\n"
+                "[ policy_any ]\ncommonName = supplied\n"
+                "[ v3_intermediate ]\nbasicConstraints = critical,CA:TRUE,pathlen:0\n"
+                "keyUsage = critical,keyCertSign,cRLSign\n"
+                "subjectKeyIdentifier = hash\nauthorityKeyIdentifier = keyid,issuer\n",
+                encoding="utf-8",
+            )
+            run_openssl(
+                "req", "-new", "-newkey", "rsa:2048", "-nodes",
+                "-keyout", str(int_key), "-out", str(int_csr),
+                "-subj", "/CN=Ephemeral Intermediate CA",
+            )
+            run_openssl(
+                "ca", "-batch", "-config", str(root_config), "-in", str(int_csr),
+                "-out", str(int_cert), "-extensions", "v3_intermediate",
+            )
+
+            int_config = root / "intermediate.cnf"
+            int_config.write_text(
+                "[ ca ]\ndefault_ca = CA_default\n[ CA_default ]\n"
+                f"database = {int_db}\nnew_certs_dir = {int_new}\n"
+                f"certificate = {int_cert}\nprivate_key = {int_key}\n"
+                f"serial = {int_serial}\ncrlnumber = {int_crlnum}\n"
+                "default_md = sha256\ndefault_days = 3\ndefault_crl_days = 3\n"
+                "policy = policy_any\nx509_extensions = v3_tsa\n"
+                "[ policy_any ]\ncommonName = supplied\n"
+                "[ v3_tsa ]\nbasicConstraints = critical,CA:FALSE\n"
+                "keyUsage = critical,digitalSignature,nonRepudiation\n"
+                "extendedKeyUsage = critical,timeStamping\n"
+                "subjectKeyIdentifier = hash\nauthorityKeyIdentifier = keyid,issuer\n",
+                encoding="utf-8",
+            )
+            run_openssl(
+                "req", "-new", "-newkey", "rsa:2048", "-nodes",
+                "-keyout", str(tsa_key), "-out", str(tsa_csr),
+                "-subj", "/CN=Ephemeral TSA Signer",
+            )
+            run_openssl(
+                "ca", "-batch", "-config", str(int_config), "-in", str(tsa_csr),
+                "-out", str(tsa_cert), "-extensions", "v3_tsa",
+            )
+
+            historical_root = root / "historical-root.crl"
+            historical_int = root / "historical-int.crl"
+            current_root = root / "current-root.crl"
+            current_int = root / "current-int.crl"
+            historical_bundle = root / "historical-bundle.pem"
+            current_bundle = root / "current-bundle.pem"
+            run_openssl("ca", "-gencrl", "-config", str(root_config), "-out", str(historical_root))
+            run_openssl("ca", "-gencrl", "-config", str(int_config), "-out", str(historical_int))
+
+            tsa_config = root / "tsa.cnf"
+            tsa_serial = root / "tsa-serial"
+            tsa_serial.write_text("01\n", encoding="ascii")
+            tsa_config.write_text(
+                "[ tsa ]\ndefault_tsa = tsa_config1\n[ tsa_config1 ]\n"
+                f"serial = {tsa_serial}\ncrypto_device = builtin\n"
+                f"signer_cert = {tsa_cert}\ncerts = {int_cert}\n"
+                f"signer_key = {tsa_key}\nsigner_digest = sha256\n"
+                "default_policy = 1.2.3.4.1\ndigests = sha256, sha384, sha512\n"
+                "accuracy = secs:1\nordering = yes\ntsa_name = yes\ness_cert_id_chain = no\n",
+                encoding="utf-8",
+            )
+            run_openssl(
+                "ts", "-query", "-data", str(data_path), "-sha256", "-cert",
+                "-out", str(request_path),
+            )
+            run_openssl(
+                "ts", "-reply", "-config", str(tsa_config), "-queryfile",
+                str(request_path), "-out", str(response_path),
+            )
+            run_openssl("ca", "-gencrl", "-config", str(root_config), "-out", str(current_root))
+            run_openssl("ca", "-gencrl", "-config", str(int_config), "-out", str(current_int))
+            historical_bundle.write_bytes(historical_root.read_bytes() + historical_int.read_bytes())
+            current_bundle.write_bytes(current_root.read_bytes() + current_int.read_bytes())
+            now = datetime.now(timezone.utc)
+            accepted = verify_rfc3161_timestamp(
+                data, response_path, root_cert, int_cert,
+                historical_tsa_crl_file=historical_bundle,
+                current_tsa_crl_file=current_bundle,
+                require_tsa_revocation=True, now=now,
+            )
+            self.assertEqual(accepted["status"], "verified")
+
+            # Revoke only the intermediate CA at the root. The TSA leaf remains unrevoked.
+            run_openssl("ca", "-config", str(root_config), "-revoke", str(int_cert))
+            run_openssl("ca", "-gencrl", "-config", str(root_config), "-out", str(current_root))
+            current_bundle.write_bytes(current_root.read_bytes() + current_int.read_bytes())
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, int_cert,
+                    historical_tsa_crl_file=historical_bundle,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
     def test_rfc3161_timestamp_end_to_end_with_ephemeral_local_tsa(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
