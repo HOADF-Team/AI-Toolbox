@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import subprocess
 import sys
+import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -377,8 +378,36 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     now=now + timedelta(days=3),
                 )
 
-            # Revoke the actual TSA signer and publish a fresh current CRL.
+            # Revoke the TSA signer after the timestamp was issued. The historical
+            # CRL still validates at genTime, but policy deliberately rejects the
+            # certificate when the fresh current CRL reports it revoked.
+            generation_time = datetime.fromisoformat(
+                accepted["gen_time"].replace("Z", "+00:00")
+            )
+            # OpenSSL CA database records revocationDate only to whole seconds.
+            # Ensure revocation occurs in a strictly later second than genTime.
+            wait_seconds = (
+                generation_time.replace(microsecond=0)
+                + timedelta(seconds=1)
+                - datetime.now(timezone.utc)
+            ).total_seconds()
+            if wait_seconds > 0:
+                time.sleep(wait_seconds)
             run_openssl("ca", "-config", str(ca_config), "-revoke", str(tsa_cert))
+            revoked_rows = [
+                line.split("\t")
+                for line in index.read_text(encoding="ascii").splitlines()
+                if line.startswith("R\t")
+            ]
+            self.assertEqual(len(revoked_rows), 1)
+            revocation_time = datetime.strptime(
+                revoked_rows[0][2], "%y%m%d%H%M%SZ"
+            ).replace(tzinfo=timezone.utc)
+            self.assertGreater(
+                revocation_time,
+                generation_time,
+                "fixture must revoke the TSA certificate after timestamp genTime",
+            )
             run_openssl(
                 "ca", "-gencrl", "-config", str(ca_config),
                 "-out", str(current_crl),
