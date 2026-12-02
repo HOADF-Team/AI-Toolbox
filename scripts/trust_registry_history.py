@@ -125,7 +125,7 @@ def _validate_crl_required_extensions(text: str, label: str) -> None:
     if len(number_values) != 1 or not re.fullmatch(r"(?:0|[1-9][0-9]*)", number_values[0]):
         raise RegistryHistoryError(f"{label}_crl_number_invalid")
     number = int(number_values[0])
-    if number.bit_length() > 160:
+    if number.bit_length() > 159:
         raise RegistryHistoryError(f"{label}_crl_number_invalid")
 
 
