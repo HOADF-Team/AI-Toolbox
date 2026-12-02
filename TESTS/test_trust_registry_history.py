@@ -112,7 +112,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             "        X509v3 Authority Key Identifier:\\n"
             "            keyid:01:02\\n"
             "        X509v3 CRL Number:\\n"
-            f"            {2**160}\\n"
+            f"            {2**159}\\n"
         )
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_number_invalid"
