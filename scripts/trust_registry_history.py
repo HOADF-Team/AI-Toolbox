@@ -130,9 +130,17 @@ def _validate_crl_required_extensions(text: str, label: str) -> None:
         for index in number_headers
         if index + 1 < len(lines)
     ]
-    if len(number_values) != 1 or not re.fullmatch(r"(?:0|[1-9][0-9]*)", number_values[0]):
+    if len(number_values) != 1:
         raise RegistryHistoryError(f"{label}_crl_number_invalid")
-    number = int(number_values[0])
+    number_value = number_values[0]
+    if re.fullmatch(r"(?:0|[1-9][0-9]*)", number_value):
+        number = int(number_value)
+    elif re.fullmatch(r"0[xX][0-9A-Fa-f]+", number_value):
+        # OpenSSL switches to hexadecimal notation for sufficiently large
+        # ASN.1 INTEGER values in its human-readable CRL output.
+        number = int(number_value[2:], 16)
+    else:
+        raise RegistryHistoryError(f"{label}_crl_number_invalid")
     if number.bit_length() > 159:
         raise RegistryHistoryError(f"{label}_crl_number_invalid")
 
