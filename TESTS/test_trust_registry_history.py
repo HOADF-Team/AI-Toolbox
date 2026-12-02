@@ -536,6 +536,25 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "historical_and_current_crl_verified_for_tsa_and_intermediates",
             )
 
+            # A newer CRL with a reused/lower number is a rollback even when
+            # both CRLs are currently inside their validity windows.
+            time.sleep(1.1)
+            crlnumber.write_text("1000\\n", encoding="ascii")
+            run_openssl(
+                "ca", "-gencrl", "-config", str(ca_config),
+                "-out", str(current_crl),
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError, "current_tsa_crl_number_rollback"
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, ca_cert, tsa_cert,
+                    historical_tsa_crl_file=historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
             # A correctly signed but expired current CRL must not be accepted.
             with self.assertRaisesRegex(
                 RegistryHistoryError,
