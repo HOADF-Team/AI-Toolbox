@@ -527,6 +527,60 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             )
             self.assertEqual(accepted["status"], "verified")
 
+            # A CRL bundle must contain a valid CRL for each issuing CA in the
+            # non-root TSA path. A valid CRL from only one issuer is insufficient.
+            current_bundle.write_bytes(current_root.read_bytes())
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, int_cert,
+                    historical_tsa_crl_file=historical_bundle,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True, now=now,
+                )
+
+            current_bundle.write_bytes(current_int.read_bytes())
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, int_cert,
+                    historical_tsa_crl_file=historical_bundle,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True, now=now,
+                )
+
+            # The historical bundle has the same per-issuer completeness rule.
+            current_bundle.write_bytes(current_root.read_bytes() + current_int.read_bytes())
+            historical_bundle.write_bytes(historical_root.read_bytes())
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "historical_tsa_revocation_or_crl_verification_failed",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, int_cert,
+                    historical_tsa_crl_file=historical_bundle,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True, now=now,
+                )
+
+            historical_bundle.write_bytes(historical_int.read_bytes())
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "historical_tsa_revocation_or_crl_verification_failed",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, int_cert,
+                    historical_tsa_crl_file=historical_bundle,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True, now=now,
+                )
+
+            historical_bundle.write_bytes(historical_root.read_bytes() + historical_int.read_bytes())
+
             # Revoke only the intermediate CA at the root. The TSA leaf remains unrevoked.
             run_openssl("ca", "-config", str(root_config), "-revoke", str(int_cert))
             run_openssl("ca", "-gencrl", "-config", str(root_config), "-out", str(current_root))
