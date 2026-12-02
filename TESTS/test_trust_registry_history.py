@@ -368,7 +368,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             self.assertEqual(accepted["status"], "verified")
             self.assertEqual(
                 accepted["tsa_revocation"],
-                "historical_and_current_crls_verified",
+                "historical_and_current_crl_verified_for_tsa_and_intermediates",
             )
 
             # Revoke the actual TSA signer and publish a fresh current CRL.
