@@ -48,21 +48,21 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_required_extensions_accept_valid_aki_and_number(self) -> None:
         text = (
-            "        X509v3 Authority Key Identifier:\\n"
-            "            keyid:01:23:45:67:89:AB:CD:EF\\n"
-            "        X509v3 CRL Number:\\n"
-            "            4096\\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:01:23:45:67:89:AB:CD:EF\n"
+            "        X509v3 CRL Number:\n"
+            "            4096\n"
         )
         _validate_crl_required_extensions(text, "test")
 
     def test_crl_required_extensions_reject_duplicate_extensions(self) -> None:
         text = (
-            "        X509v3 Authority Key Identifier:\\n"
-            "            keyid:01:02\\n"
-            "        X509v3 Authority Key Identifier:\\n"
-            "            keyid:03:04\\n"
-            "        X509v3 CRL Number:\\n"
-            "            1\\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:01:02\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:03:04\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
         )
         with self.assertRaisesRegex(
             RegistryHistoryError,
@@ -71,12 +71,12 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             _validate_crl_required_extensions(text, "test")
 
         text = (
-            "        X509v3 Authority Key Identifier:\\n"
-            "            keyid:01:02\\n"
-            "        X509v3 CRL Number:\\n"
-            "            1\\n"
-            "        X509v3 CRL Number:\\n"
-            "            2\\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:01:02\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
+            "        X509v3 CRL Number:\n"
+            "            2\n"
         )
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_number_missing_or_duplicated"
@@ -84,14 +84,14 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             _validate_crl_required_extensions(text, "test")
 
     def test_crl_required_extensions_reject_missing_aki(self) -> None:
-        text = "        X509v3 CRL Number:\\n            1\\n"
+        text = "        X509v3 CRL Number:\n            1\n"
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_authority_key_identifier_missing_or_duplicated"
         ):
             _validate_crl_required_extensions(text, "test")
 
     def test_crl_required_extensions_reject_missing_crl_number(self) -> None:
-        text = "        X509v3 Authority Key Identifier:\\n            keyid:01:02\\n"
+        text = "        X509v3 Authority Key Identifier:\n            keyid:01:02\n"
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_number_missing_or_duplicated"
         ):
@@ -99,10 +99,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_required_extensions_reject_critical_extensions(self) -> None:
         text = (
-            "        X509v3 Authority Key Identifier: critical\\n"
-            "            keyid:01:02\\n"
-            "        X509v3 CRL Number:\\n"
-            "            1\\n"
+            "        X509v3 Authority Key Identifier: critical\n"
+            "            keyid:01:02\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
         )
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_required_extension_critical"
@@ -111,10 +111,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_required_extensions_reject_malformed_aki(self) -> None:
         text = (
-            "        X509v3 Authority Key Identifier:\\n"
-            "            keyid:GG:02\\n"
-            "        X509v3 CRL Number:\\n"
-            "            1\\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:GG:02\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
         )
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_authority_key_identifier_invalid"
@@ -125,10 +125,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         for value in ("-1", "01", "not-a-number"):
             with self.subTest(value=value):
                 text = (
-                    "        X509v3 Authority Key Identifier:\\n"
-                    "            keyid:01:02\\n"
-                    "        X509v3 CRL Number:\\n"
-                    f"            {value}\\n"
+                    "        X509v3 Authority Key Identifier:\n"
+                    "            keyid:01:02\n"
+                    "        X509v3 CRL Number:\n"
+                    f"            {value}\n"
                 )
                 with self.assertRaisesRegex(
                     RegistryHistoryError, "test_crl_number_invalid"
@@ -137,19 +137,19 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_required_extensions_accept_maximum_20_octet_number(self) -> None:
         text = (
-            "        X509v3 Authority Key Identifier:\\n"
-            "            keyid:01:02\\n"
-            "        X509v3 CRL Number:\\n"
-            f"            {2**159 - 1}\\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:01:02\n"
+            "        X509v3 CRL Number:\n"
+            f"            {2**159 - 1}\n"
         )
         _validate_crl_required_extensions(text, "test")
 
     def test_crl_required_extensions_reject_number_over_20_octets(self) -> None:
         text = (
-            "        X509v3 Authority Key Identifier:\\n"
-            "            keyid:01:02\\n"
-            "        X509v3 CRL Number:\\n"
-            f"            {2**159}\\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:01:02\n"
+            "        X509v3 CRL Number:\n"
+            f"            {2**159}\n"
         )
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_number_invalid"
