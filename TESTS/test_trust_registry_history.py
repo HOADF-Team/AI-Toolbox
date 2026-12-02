@@ -539,7 +539,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             # A newer CRL with a reused/lower number is a rollback even when
             # both CRLs are currently inside their validity windows.
             time.sleep(1.1)
-            crlnumber.write_text("1000\\n", encoding="ascii")
+            crlnumber.write_text("1000\n", encoding="ascii")
             run_openssl(
                 "ca", "-gencrl", "-config", str(ca_config),
                 "-out", str(current_crl),
