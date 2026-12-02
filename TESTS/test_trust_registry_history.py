@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import subprocess
 import sys
+import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -383,6 +384,15 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             generation_time = datetime.fromisoformat(
                 accepted["gen_time"].replace("Z", "+00:00")
             )
+            # OpenSSL CA database records revocationDate only to whole seconds.
+            # Ensure revocation occurs in a strictly later second than genTime.
+            wait_seconds = (
+                generation_time.replace(microsecond=0)
+                + timedelta(seconds=1)
+                - datetime.now(timezone.utc)
+            ).total_seconds()
+            if wait_seconds > 0:
+                time.sleep(wait_seconds)
             run_openssl("ca", "-config", str(ca_config), "-revoke", str(tsa_cert))
             revoked_rows = [
                 line.split("\t")
