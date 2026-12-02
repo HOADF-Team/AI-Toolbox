@@ -554,7 +554,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     require_tsa_revocation=True,
                     now=datetime.now(timezone.utc),
                 )
-            crlnumber.write_text("1001\\n", encoding="ascii")
+            crlnumber.write_text("1001\n", encoding="ascii")
             run_openssl(
                 "ca", "-gencrl", "-config", str(ca_config),
                 "-out", str(current_crl),
