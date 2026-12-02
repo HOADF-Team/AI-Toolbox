@@ -47,13 +47,21 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         }
 
     def test_crl_required_extensions_accept_valid_aki_and_number(self) -> None:
+        # OpenSSL prints CRL AKI as raw colon-separated octets.
         text = (
-            "        X509v3 Authority Key Identifier:\n"
-            "            keyid:01:23:45:67:89:AB:CD:EF\n"
-            "        X509v3 CRL Number:\n"
+            "        X509v3 Authority Key Identifier: \n"
+            "            01:23:45:67:89:AB:CD:EF\n"
+            "        X509v3 CRL Number: \n"
             "            4096\n"
         )
         _validate_crl_required_extensions(text, "test")
+
+        # Also accept the explicit keyid: prefix used by some OpenSSL outputs.
+        prefixed = text.replace(
+            "            01:23:45:67:89:AB:CD:EF\n",
+            "            keyid:01:23:45:67:89:AB:CD:EF\n",
+        )
+        _validate_crl_required_extensions(prefixed, "test")
 
     def test_crl_required_extensions_reject_duplicate_extensions(self) -> None:
         text = (
@@ -406,9 +414,9 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "default_crl_days = 2\n"
                 "crl_extensions = crl_ext\n"
                 "policy = policy_any\n"
+                "x509_extensions = v3_tsa\n"
                 "[ crl_ext ]\n"
                 "authorityKeyIdentifier = keyid:always\n"
-                "x509_extensions = v3_tsa\n"
                 "[ policy_any ]\n"
                 "commonName = supplied\n"
                 "[ v3_tsa ]\n"
