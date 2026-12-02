@@ -36,6 +36,11 @@ from trust_registry_history import (  # noqa: E402
 
 
 class TrustRegistryHistoryTests(unittest.TestCase):
+    def _validate_test_crl_extensions(self, text: str) -> None:
+        _validate_crl_required_extensions(
+            "        Version 2 (0x1)\n" + text, "test"
+        )
+
     def event(self, event_id, action, key_id="signing-key-2026", **extra):
         return {
             "event_id": event_id,
@@ -46,6 +51,31 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             **extra,
         }
 
+    def test_crl_required_extensions_reject_v1_crl_with_extensions(self) -> None:
+        text = (
+            "        Version 1 (0x0)\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            01:23:45:67\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_version_invalid"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_missing_crl_version(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier:\n"
+            "            01:23:45:67\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_version_invalid"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
     def test_crl_required_extensions_accept_valid_aki_and_number(self) -> None:
         # OpenSSL prints CRL AKI as raw colon-separated octets.
         text = (
@@ -54,14 +84,14 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             "        X509v3 CRL Number: \n"
             "            4096\n"
         )
-        _validate_crl_required_extensions(text, "test")
+        self._validate_test_crl_extensions(text)
 
         # Also accept the explicit keyid: prefix used by some OpenSSL outputs.
         prefixed = text.replace(
             "            01:23:45:67:89:AB:CD:EF\n",
             "            keyid:01:23:45:67:89:AB:CD:EF\n",
         )
-        _validate_crl_required_extensions(prefixed, "test")
+        self._validate_test_crl_extensions(prefixed)
 
     def test_crl_required_extensions_reject_duplicate_extensions(self) -> None:
         text = (
@@ -76,7 +106,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             RegistryHistoryError,
             "test_crl_authority_key_identifier_missing_or_duplicated",
         ):
-            _validate_crl_required_extensions(text, "test")
+            self._validate_test_crl_extensions(text)
 
         text = (
             "        X509v3 Authority Key Identifier:\n"
@@ -89,21 +119,21 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_number_missing_or_duplicated"
         ):
-            _validate_crl_required_extensions(text, "test")
+            self._validate_test_crl_extensions(text)
 
     def test_crl_required_extensions_reject_missing_aki(self) -> None:
         text = "        X509v3 CRL Number:\n            1\n"
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_authority_key_identifier_missing_or_duplicated"
         ):
-            _validate_crl_required_extensions(text, "test")
+            self._validate_test_crl_extensions(text)
 
     def test_crl_required_extensions_reject_missing_crl_number(self) -> None:
         text = "        X509v3 Authority Key Identifier:\n            keyid:01:02\n"
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_number_missing_or_duplicated"
         ):
-            _validate_crl_required_extensions(text, "test")
+            self._validate_test_crl_extensions(text)
 
     def test_crl_required_extensions_reject_critical_extensions(self) -> None:
         text = (
@@ -115,7 +145,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_required_extension_critical"
         ):
-            _validate_crl_required_extensions(text, "test")
+            self._validate_test_crl_extensions(text)
 
     def test_crl_required_extensions_reject_malformed_aki(self) -> None:
         text = (
@@ -127,7 +157,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_authority_key_identifier_invalid"
         ):
-            _validate_crl_required_extensions(text, "test")
+            self._validate_test_crl_extensions(text)
 
     def test_crl_required_extensions_reject_negative_or_malformed_number(self) -> None:
         for value in ("-1", "01", "not-a-number"):
@@ -141,7 +171,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 with self.assertRaisesRegex(
                     RegistryHistoryError, "test_crl_number_invalid"
                 ):
-                    _validate_crl_required_extensions(text, "test")
+                    self._validate_test_crl_extensions(text)
 
     def test_crl_required_extensions_accept_maximum_20_octet_number(self) -> None:
         text = (
@@ -150,7 +180,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             "        X509v3 CRL Number:\n"
             f"            {2**159 - 1}\n"
         )
-        _validate_crl_required_extensions(text, "test")
+        self._validate_test_crl_extensions(text)
 
     def test_crl_required_extensions_accept_openssl_hex_number(self) -> None:
         # OpenSSL prints large ASN.1 INTEGER values in hexadecimal notation.
@@ -160,7 +190,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             "        X509v3 CRL Number: \n"
             "            0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n"
         )
-        _validate_crl_required_extensions(text, "test")
+        self._validate_test_crl_extensions(text)
 
     def test_crl_required_extensions_reject_hex_number_over_20_octets(self) -> None:
         text = (
@@ -172,7 +202,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_number_invalid"
         ):
-            _validate_crl_required_extensions(text, "test")
+            self._validate_test_crl_extensions(text)
 
     def test_crl_required_extensions_reject_number_over_20_octets(self) -> None:
         text = (
@@ -184,7 +214,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_number_invalid"
         ):
-            _validate_crl_required_extensions(text, "test")
+            self._validate_test_crl_extensions(text)
 
 
     def test_crl_required_extensions_accept_aki_with_issuer_and_serial(self) -> None:
@@ -196,7 +226,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             "        X509v3 CRL Number:\n"
             "            1\n"
         )
-        _validate_crl_required_extensions(text, "test")
+        self._validate_test_crl_extensions(text)
 
     def test_crl_required_extensions_reject_aki_without_key_identifier(self) -> None:
         # RFC 5280 CRL profile requires the key-identifier method; issuer and
@@ -211,7 +241,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_authority_key_identifier_invalid"
         ):
-            _validate_crl_required_extensions(text, "test")
+            self._validate_test_crl_extensions(text)
 
     def test_bounded_file_reader_rejects_oversized_temporary_output(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
