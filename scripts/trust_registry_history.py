@@ -722,6 +722,7 @@ def verify_rfc3161_timestamp(
                 if not blocks:
                     raise RegistryHistoryError(f"{label}_crl_invalid")
                 dates: list[tuple[datetime, datetime]] = []
+                seen_issuers: set[str] = set()
                 for index, block in enumerate(blocks):
                     crl_path = work / f"{label}-{index}.crl"
                     crl_path.write_bytes(block + b"\n")
@@ -734,6 +735,28 @@ def verify_rfc3161_timestamp(
                         raise RegistryHistoryError(f"{label}_crl_parser_unavailable") from exc
                     if parsed_crl.returncode != 0:
                         raise RegistryHistoryError(f"{label}_crl_invalid")
+                    try:
+                        issuer_result = _run_bounded_process(
+                            ["openssl", "crl", "-in", str(crl_path), "-noout",
+                             "-issuer", "-nameopt", "RFC2253"],
+                            check=False, capture_output=True, text=True, timeout=20,
+                        )
+                    except (OSError, subprocess.TimeoutExpired) as exc:
+                        raise RegistryHistoryError(
+                            f"{label}_crl_issuer_inspection_unavailable"
+                        ) from exc
+                    if issuer_result.returncode != 0:
+                        raise RegistryHistoryError(f"{label}_crl_issuer_invalid")
+                    issuer_lines = [
+                        line.strip() for line in issuer_result.stdout.splitlines()
+                        if line.strip()
+                    ]
+                    if len(issuer_lines) != 1 or not issuer_lines[0].startswith("issuer="):
+                        raise RegistryHistoryError(f"{label}_crl_issuer_invalid")
+                    issuer = issuer_lines[0]
+                    if issuer in seen_issuers:
+                        raise RegistryHistoryError(f"{label}_duplicate_crl_issuer")
+                    seen_issuers.add(issuer)
                     values: dict[str, datetime] = {}
                     for line in parsed_crl.stdout.splitlines():
                         if "=" not in line:
