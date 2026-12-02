@@ -189,12 +189,12 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_required_extensions_accept_aki_with_issuer_and_serial(self) -> None:
         text = (
-            "        X509v3 Authority Key Identifier:\\n"
-            "            keyid:01:02:03\\n"
-            "            DirName:/CN=AKI Test CA\\n"
-            "            serial:2A\\n"
-            "        X509v3 CRL Number:\\n"
-            "            1\\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:01:02:03\n"
+            "            DirName:/CN=AKI Test CA\n"
+            "            serial:2A\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
         )
         _validate_crl_required_extensions(text, "test")
 
@@ -202,11 +202,11 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         # RFC 5280 CRL profile requires the key-identifier method; issuer and
         # serial fields alone are not sufficient for a conforming CRL.
         text = (
-            "        X509v3 Authority Key Identifier:\\n"
-            "            DirName:/CN=AKI Test CA\\n"
-            "            serial:2A\\n"
-            "        X509v3 CRL Number:\\n"
-            "            1\\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            DirName:/CN=AKI Test CA\n"
+            "            serial:2A\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
         )
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_authority_key_identifier_invalid"
