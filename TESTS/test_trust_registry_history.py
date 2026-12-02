@@ -623,7 +623,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 )
 
             # A malformed PEM CRL must fail during parsing, never be ignored.
-            malformed_crl = b"-----BEGIN X509 CRL-----\\nnot-a-valid-crl\\n-----END X509 CRL-----\\n"
+            malformed_crl = b"-----BEGIN X509 CRL-----\nnot-a-valid-crl\n-----END X509 CRL-----\n"
             current_bundle.write_bytes(current_root.read_bytes() + malformed_crl)
             with self.assertRaisesRegex(
                 RegistryHistoryError,
