@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 import copy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import subprocess
 import sys
 import tempfile
@@ -360,6 +360,19 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 accepted["tsa_revocation"],
                 "historical_and_current_crl_verified_for_tsa_and_intermediates",
             )
+
+            # A correctly signed but expired current CRL must not be accepted.
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_crl_stale_or_not_yet_valid",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, ca_cert, tsa_cert,
+                    historical_tsa_crl_file=historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=now + timedelta(days=3),
+                )
 
             # Revoke the actual TSA signer and publish a fresh current CRL.
             run_openssl("ca", "-config", str(ca_config), "-revoke", str(tsa_cert))
