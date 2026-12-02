@@ -239,7 +239,6 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             tsa_key = root / "tsa.key"
             tsa_csr = root / "tsa.csr"
             tsa_cert = root / "tsa.pem"
-            tsa_ext = root / "tsa.ext"
             ca_config = root / "ca.cnf"
             tsa_config = root / "tsa.cnf"
             index = root / "index.txt"
@@ -277,15 +276,6 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "-addext", "keyUsage=critical,keyCertSign,cRLSign",
                 "-addext", "subjectKeyIdentifier=hash",
             )
-            tsa_ext.write_text(
-                "[ v3_tsa ]\n"
-                "basicConstraints = critical,CA:FALSE\n"
-                "keyUsage = critical,digitalSignature,nonRepudiation\n"
-                "extendedKeyUsage = critical,timeStamping\n"
-                "subjectKeyIdentifier = hash\n"
-                "authorityKeyIdentifier = keyid,issuer\n",
-                encoding="utf-8",
-            )
             ca_config.write_text(
                 "[ ca ]\n"
                 "default_ca = CA_default\n"
@@ -300,7 +290,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "default_days = 2\n"
                 "default_crl_days = 2\n"
                 "policy = policy_any\n"
-                f"x509_extensions = v3_tsa\n"
+                "x509_extensions = v3_tsa\n"
                 "[ policy_any ]\n"
                 "commonName = supplied\n"
                 "[ v3_tsa ]\n"
