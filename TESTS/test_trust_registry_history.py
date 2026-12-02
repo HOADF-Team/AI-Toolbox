@@ -408,7 +408,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "policy = policy_any\n"
                 "[ crl_ext ]\n"
                 "authorityKeyIdentifier = keyid:always\n"
-                "x509_extensions = v3_tsa\n[ crl_ext ]\nauthorityKeyIdentifier = keyid:always\n"
+                "x509_extensions = v3_tsa\n"
                 "[ policy_any ]\n"
                 "commonName = supplied\n"
                 "[ v3_tsa ]\n"
