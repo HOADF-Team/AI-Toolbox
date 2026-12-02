@@ -85,6 +85,10 @@ def _validate_crl_required_extensions(text: str, label: str) -> tuple[str, int]:
     ]
     if version_headers != ["Version 2 (0x1)"]:
         raise RegistryHistoryError(f"{label}_crl_version_invalid")
+    if any(
+        line.strip().startswith("X509v3 Delta CRL Indicator:") for line in lines
+    ):
+        raise RegistryHistoryError(f"{label}_delta_crl_unsupported")
     if re.search(
         r"(?im)^[ \t]*X509v3 CRL Reason Code:[ \t]*(?:\r?\n[ \t]*)?Remove From CRL[ \t]*$",
         text,
