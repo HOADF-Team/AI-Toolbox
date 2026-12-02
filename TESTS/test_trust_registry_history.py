@@ -55,6 +55,34 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         )
         _validate_crl_required_extensions(text, "test")
 
+    def test_crl_required_extensions_reject_duplicate_extensions(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier:\\n"
+            "            keyid:01:02\\n"
+            "        X509v3 Authority Key Identifier:\\n"
+            "            keyid:03:04\\n"
+            "        X509v3 CRL Number:\\n"
+            "            1\\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError,
+            "test_crl_authority_key_identifier_missing_or_duplicated",
+        ):
+            _validate_crl_required_extensions(text, "test")
+
+        text = (
+            "        X509v3 Authority Key Identifier:\\n"
+            "            keyid:01:02\\n"
+            "        X509v3 CRL Number:\\n"
+            "            1\\n"
+            "        X509v3 CRL Number:\\n"
+            "            2\\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_number_missing_or_duplicated"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
     def test_crl_required_extensions_reject_missing_aki(self) -> None:
         text = "        X509v3 CRL Number:\\n            1\\n"
         with self.assertRaisesRegex(
