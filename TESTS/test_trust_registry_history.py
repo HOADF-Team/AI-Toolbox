@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import copy
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "TESTS"))
+from local_tsa_fixture import LocalRfc3161TSA  # noqa: E402
 import trust_registry_history  # noqa: E402
 from trust_registry_history import (  # noqa: E402
     GENESIS_HASH,
@@ -650,6 +653,64 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     current_tsa_crl_file=current_bundle,
                     require_tsa_revocation=True,
                     now=datetime.now(timezone.utc),
+                )
+
+    def test_rfc3161_current_crl_validity_window_boundaries(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"exact timestamped checkpoint bytes"
+            response = tsa.issue(data)
+            current_crl = tsa.generate_crl(root / "current.crl")
+
+            dates = subprocess.run(
+                [
+                    "openssl", "crl", "-in", str(current_crl),
+                    "-noout", "-lastupdate", "-nextupdate",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            parsed_dates = {
+                field: parsedate_to_datetime(value.strip())
+                for line in dates.stdout.splitlines()
+                if "=" in line
+                for field, value in [line.split("=", 1)]
+                if field in {"lastUpdate", "nextUpdate"}
+            }
+            self.assertEqual(set(parsed_dates), {"lastUpdate", "nextUpdate"})
+            last_update = parsed_dates["lastUpdate"].astimezone(timezone.utc)
+            next_update = parsed_dates["nextUpdate"].astimezone(timezone.utc)
+
+            # lastUpdate is inclusive: a CRL is usable at its exact start time.
+            accepted = verify_rfc3161_timestamp(
+                data,
+                response,
+                tsa.ca_cert,
+                tsa.tsa_cert,
+                historical_tsa_crl_file=tsa.historical_crl,
+                current_tsa_crl_file=current_crl,
+                require_tsa_revocation=True,
+                now=last_update,
+            )
+            self.assertEqual(accepted["status"], "verified")
+
+            # nextUpdate is exclusive: the same CRL is stale at that exact instant.
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_crl_stale_or_not_yet_valid",
+            ):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    tsa.ca_cert,
+                    tsa.tsa_cert,
+                    historical_tsa_crl_file=tsa.historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=next_update,
                 )
 
     def test_rfc3161_timestamp_end_to_end_with_ephemeral_local_tsa(self) -> None:
