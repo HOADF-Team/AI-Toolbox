@@ -106,15 +106,23 @@ def _validate_crl_required_extensions(text: str, label: str) -> None:
         len(lines),
     )
     aki_body = lines[aki_headers[0] + 1:aki_end]
+    # OpenSSL renders CRL AKI keyIdentifier as colon-separated octets (without
+    # the "keyid:" prefix used for certificate AKI in some text outputs).
     key_ids = [
         match.group(1)
         for line in aki_body
-        if (match := re.fullmatch(r"\s*keyid:([0-9A-Fa-f:]+)\s*", line))
+        if (
+            match := re.fullmatch(
+                r"\s*(?:keyid:)?([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2})*)\s*",
+                line,
+                re.IGNORECASE,
+            )
+        )
     ]
     if len(key_ids) != 1:
         raise RegistryHistoryError(f"{label}_crl_authority_key_identifier_invalid")
     key_id = key_ids[0].replace(":", "")
-    if not key_id or len(key_id) % 2 or not re.fullmatch(r"[0-9A-Fa-f]+", key_id):
+    if not key_id or not re.fullmatch(r"[0-9A-Fa-f]+", key_id):
         raise RegistryHistoryError(f"{label}_crl_authority_key_identifier_invalid")
 
     number_values = [
