@@ -80,6 +80,11 @@ def _run_bounded_process(
 def _validate_crl_required_extensions(text: str, label: str) -> tuple[str, int]:
     """Require RFC 5280 CRL Authority Key Identifier and CRL Number extensions."""
     lines = text.splitlines()
+    version_headers = [
+        line.strip() for line in lines if line.strip().startswith("Version ")
+    ]
+    if version_headers != ["Version 2 (0x1)"]:
+        raise RegistryHistoryError(f"{label}_crl_version_invalid")
     aki_headers = [
         index for index, line in enumerate(lines)
         if line.strip().startswith("X509v3 Authority Key Identifier:")
