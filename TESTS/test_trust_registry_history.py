@@ -152,6 +152,28 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         )
         _validate_crl_required_extensions(text, "test")
 
+    def test_crl_required_extensions_accept_openssl_hex_number(self) -> None:
+        # OpenSSL prints large ASN.1 INTEGER values in hexadecimal notation.
+        text = (
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:01:02\n"
+            "        X509v3 CRL Number: \n"
+            "            0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n"
+        )
+        _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_hex_number_over_20_octets(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:01:02\n"
+            "        X509v3 CRL Number: \n"
+            "            0x8000000000000000000000000000000000000000\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_number_invalid"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
     def test_crl_required_extensions_reject_number_over_20_octets(self) -> None:
         text = (
             "        X509v3 Authority Key Identifier:\n"
