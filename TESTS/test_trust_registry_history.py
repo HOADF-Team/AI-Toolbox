@@ -231,6 +231,154 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             self.assertEqual(verify_timestamp.call_args.args[0], expected_signature)
             self.assertEqual(report["timestamp"]["status"], "verified")
 
+    def test_rfc3161_timestamp_checks_real_historical_and_current_crls(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            ca_key = root / "ca.key"
+            ca_cert = root / "ca.pem"
+            tsa_key = root / "tsa.key"
+            tsa_csr = root / "tsa.csr"
+            tsa_cert = root / "tsa.pem"
+            ca_config = root / "ca.cnf"
+            tsa_config = root / "tsa.cnf"
+            index = root / "index.txt"
+            serial = root / "serial"
+            crlnumber = root / "crlnumber"
+            new_certs = root / "newcerts"
+            historical_crl = root / "historical.crl"
+            current_crl = root / "current.crl"
+            data_path = root / "statement.json"
+            request_path = root / "request.tsq"
+            response_path = root / "response.tsr"
+            data = b'{"checkpoint":{"event_count":1,"head_sha256":"abc"}}'
+            data_path.write_bytes(data)
+            index.write_text("", encoding="ascii")
+            serial.write_text("1000\n", encoding="ascii")
+            crlnumber.write_text("1000\n", encoding="ascii")
+            new_certs.mkdir()
+
+            def run_openssl(*args: str) -> None:
+                completed = subprocess.run(
+                    ["openssl", *args], check=False, capture_output=True,
+                    text=True, timeout=30,
+                )
+                if completed.returncode != 0:
+                    self.fail(
+                        f"OpenSSL command failed: {args!r}; "
+                        f"stdout={completed.stdout}; stderr={completed.stderr}"
+                    )
+
+            run_openssl(
+                "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                "-keyout", str(ca_key), "-out", str(ca_cert),
+                "-subj", "/CN=HOADF Ephemeral CRL Test Root", "-days", "3",
+                "-addext", "basicConstraints=critical,CA:TRUE",
+                "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+                "-addext", "subjectKeyIdentifier=hash",
+            )
+            ca_config.write_text(
+                "[ ca ]\n"
+                "default_ca = CA_default\n"
+                "[ CA_default ]\n"
+                f"database = {index}\n"
+                f"new_certs_dir = {new_certs}\n"
+                f"certificate = {ca_cert}\n"
+                f"private_key = {ca_key}\n"
+                f"serial = {serial}\n"
+                f"crlnumber = {crlnumber}\n"
+                "default_md = sha256\n"
+                "default_days = 2\n"
+                "default_crl_days = 2\n"
+                "policy = policy_any\n"
+                "x509_extensions = v3_tsa\n"
+                "[ policy_any ]\n"
+                "commonName = supplied\n"
+                "[ v3_tsa ]\n"
+                "basicConstraints = critical,CA:FALSE\n"
+                "keyUsage = critical,digitalSignature,nonRepudiation\n"
+                "extendedKeyUsage = critical,timeStamping\n"
+                "subjectKeyIdentifier = hash\n"
+                "authorityKeyIdentifier = keyid,issuer\n",
+                encoding="utf-8",
+            )
+            run_openssl(
+                "req", "-new", "-newkey", "rsa:2048", "-nodes",
+                "-keyout", str(tsa_key), "-out", str(tsa_csr),
+                "-subj", "/CN=HOADF Ephemeral CRL Test TSA",
+            )
+            run_openssl(
+                "ca", "-batch", "-config", str(ca_config), "-in", str(tsa_csr),
+                "-out", str(tsa_cert), "-extensions", "v3_tsa",
+            )
+            run_openssl(
+                "ca", "-gencrl", "-config", str(ca_config),
+                "-out", str(historical_crl),
+            )
+            tsa_config.write_text(
+                "[ tsa ]\n"
+                "default_tsa = tsa_config1\n"
+                "[ tsa_config1 ]\n"
+                f"serial = {root / 'tsa-serial'}\n"
+                "crypto_device = builtin\n"
+                f"signer_cert = {tsa_cert}\n"
+                f"certs = {ca_cert}\n"
+                f"signer_key = {tsa_key}\n"
+                "signer_digest = sha256\n"
+                "default_policy = 1.2.3.4.1\n"
+                "digests = sha256, sha384, sha512\n"
+                "accuracy = secs:1\n"
+                "ordering = yes\n"
+                "tsa_name = yes\n"
+                "ess_cert_id_chain = no\n",
+                encoding="utf-8",
+            )
+            (root / "tsa-serial").write_text("01\n", encoding="ascii")
+            run_openssl(
+                "ts", "-query", "-data", str(data_path), "-sha256", "-cert",
+                "-out", str(request_path),
+            )
+            run_openssl(
+                "ts", "-reply", "-config", str(tsa_config), "-queryfile",
+                str(request_path), "-out", str(response_path),
+            )
+
+            # A real, CA-signed CRL with no revoked entries must allow verification.
+            run_openssl(
+                "ca", "-gencrl", "-config", str(ca_config),
+                "-out", str(current_crl),
+            )
+            now = datetime.now(timezone.utc)
+            accepted = verify_rfc3161_timestamp(
+                data, response_path, ca_cert, tsa_cert,
+                historical_tsa_crl_file=historical_crl,
+                current_tsa_crl_file=current_crl,
+                require_tsa_revocation=True,
+                now=now,
+            )
+            self.assertEqual(accepted["status"], "verified")
+            self.assertEqual(
+                accepted["tsa_revocation"],
+                "historical_and_current_crl_verified_for_tsa_and_intermediates",
+            )
+
+            # Revoke the actual TSA signer and publish a fresh current CRL.
+            run_openssl("ca", "-config", str(ca_config), "-revoke", str(tsa_cert))
+            run_openssl(
+                "ca", "-gencrl", "-config", str(ca_config),
+                "-out", str(current_crl),
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, ca_cert, tsa_cert,
+                    historical_tsa_crl_file=historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
     def test_rfc3161_timestamp_end_to_end_with_ephemeral_local_tsa(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
