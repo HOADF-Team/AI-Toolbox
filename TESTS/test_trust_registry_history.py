@@ -636,7 +636,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     require_tsa_revocation=True, now=now,
                 )
 
-            # Revoke only the intermediate CA at the root. The TSA leaf remains unrevoked. The TSA leaf remains unrevoked.
+            # Revoke only the intermediate CA at the root. The TSA leaf remains unrevoked.
             run_openssl("ca", "-config", str(root_config), "-revoke", str(int_cert))
             run_openssl("ca", "-gencrl", "-config", str(root_config), "-out", str(current_root))
             current_bundle.write_bytes(current_root.read_bytes() + current_int.read_bytes())
