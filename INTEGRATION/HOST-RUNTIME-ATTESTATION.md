@@ -44,6 +44,16 @@ The controller and signing key must be outside the control of the untrusted adap
 
 A failed, interrupted, or blocked execution must produce a correspondingly non-success status or no successful attestation. Missing attestation is not equivalent to a successful run.
 
+### 4.1 Offline replay boundary
+
+A signed controller statement that contains a fresh challenge proves that the controller signed that challenge-bound statement. It does **not**, by itself, prove that the verifier accepted the challenge only once.
+
+The authoritative single-use decision belongs to the verifier's durable challenge ledger. An online verifier must atomically consume the challenge ID and reject concurrent or subsequent submissions. An offline archive verifier cannot query that live ledger and must not claim global replay prevention merely because the nonce is present or the statement signature is valid.
+
+If offline proof of challenge consumption is required, the protocol must additionally define a verifier-authenticated acceptance receipt (or an independently verifiable append-only ledger inclusion/consistency proof) binding at least the challenge ID, statement digest, acceptance result, and acceptance time. The verifier's receipt key and ledger trust policy must be provisioned independently. Until that mechanism is implemented and verified, offline reports must state that signature and challenge binding were checked but global single-use consumption was not independently established.
+
+An archive-local list of used challenges is not sufficient: an attacker can omit an earlier archive or present the same valid archive to a verifier with no shared durable state. Offline verifiers that need duplicate-acceptance prevention must maintain their own durable accepted-run/challenge ledger and fail closed on duplicates.
+
 ## 5. Minimum signed statement fields
 
 The versioned canonical statement must include, at minimum:
@@ -91,7 +101,9 @@ Before claiming implementation, test at least:
 - controller crash, timeout, nonzero exit, partial output, and missing output;
 - archive metadata changed while the signed statement remains unchanged;
 - missing attestation under a policy that requires it;
-- ordinary software-key profile incorrectly claiming hardware/TEE assurance.
+- ordinary software-key profile incorrectly claiming hardware/TEE assurance;
+- missing, invalid, mismatched, or replayed verifier acceptance receipt when offline single-use proof is required;
+- duplicate archive submission to an offline verifier with and without a durable local acceptance ledger.
 
 Tests must use synthetic fixtures and ephemeral test keys. They must not contact a production host, public model provider, public TSA, or external service.
 
