@@ -114,6 +114,7 @@ and refusing duplicates).
 - This is retrospective offline audit only. A successful report never authorizes live runtime handoff, Skill execution, production changes, or external actions.
 - Stage signatures bind the recorded `actions_taken` claims, including approval IDs and scopes, but the host approval records used by live `handoff_runtime` are not archived or independently authenticated. Offline verification therefore cannot prove that a referenced approval existed, was unexpired, or matched the action scope at execution time. The live runtime still checks those host-supplied records before accepting the stage result.
 - If independent retrospective proof of authorization is required, a future archive format must include a host-authenticated approval attestation bound to the run, stage, action, exact scope and expiry. A Skill-signed action claim alone is not such an attestation.
+- `archive.json` records `ai_toolbox_revision`, but the current verifier does not bind that value to the signed stage execution context or compare it with a revision pinned by the verifier host. The manifest provides package integrity checks, not independent authenticity for this revision claim. Treat it as unverified metadata until a host-pinned expected revision or host-authenticated runtime attestation is added.
 - The verifier does not contact a public TSA, registry service, server, or external runtime.
 
 

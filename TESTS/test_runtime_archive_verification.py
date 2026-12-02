@@ -405,6 +405,39 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeArchiveVerificationError, "stage_content_size_mismatch:alpha|stage_content_digest_mismatch:alpha"):
                 self.verify_with_fixtures(archive, anchor_key, tsa_ca)
 
+    def test_unpinned_ai_toolbox_revision_can_be_rewritten_without_invalidating_stage_signatures(self) -> None:
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            metadata_path = archive / "archive.json"
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            metadata["ai_toolbox_revision"] = "d" * 40
+            metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+            manifest_path = archive / "MANIFEST.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            entry = next(item for item in manifest["entries"] if item["path"] == "archive.json")
+            metadata_bytes = metadata_path.read_bytes()
+            entry["size"] = len(metadata_bytes)
+            entry["sha256"] = hashlib.sha256(metadata_bytes).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+            report, _, _ = self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+
+        self.assertEqual(report["status"], "runtime_archive_cryptographically_verified")
+        self.assertEqual(metadata["ai_toolbox_revision"], "d" * 40)
+
+    def test_report_discloses_unpinned_ai_toolbox_revision_boundary(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
+            report, _, _ = self.verify_with_fixtures(archive, anchor_key, tsa_ca)
+        self.assertTrue(any(
+            "ai_toolbox_revision" in limitation
+            and "not bound to the signed stage execution context" in limitation
+            for limitation in report["limitations"]
+        ))
+
     def test_report_discloses_host_approval_evidence_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             archive, anchor_key, tsa_ca = self.make_archive(Path(temp))
