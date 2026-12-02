@@ -137,12 +137,12 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_required_extensions_reject_delta_crl(self) -> None:
         text = (
-            "        X509v3 Delta CRL Indicator: critical\\n"
-            "            Base CRL: 1\\n"
-            "        X509v3 Authority Key Identifier:\\n"
-            "            01:02\\n"
-            "        X509v3 CRL Number:\\n"
-            "            2\\n"
+            "        X509v3 Delta CRL Indicator: critical\n"
+            "            Base CRL: 1\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            01:02\n"
+            "        X509v3 CRL Number:\n"
+            "            2\n"
         )
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_delta_crl_unsupported"
