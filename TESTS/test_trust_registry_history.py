@@ -22,6 +22,7 @@ from trust_registry_history import (  # noqa: E402
     _read_bounded_file,
     _run_bounded_process,
     _enforce_pem_block_limit,
+    _validate_crl_required_extensions,
     RegistryHistoryError,
     _make_rfc3161_trust_snapshot_from_pinned_paths,
     build_history_checkpoint,
@@ -44,6 +45,124 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             "registry_sha256": "a" * 64,
             **extra,
         }
+
+    def test_crl_required_extensions_accept_valid_aki_and_number(self) -> None:
+        # OpenSSL prints CRL AKI as raw colon-separated octets.
+        text = (
+            "        X509v3 Authority Key Identifier: \n"
+            "            01:23:45:67:89:AB:CD:EF\n"
+            "        X509v3 CRL Number: \n"
+            "            4096\n"
+        )
+        _validate_crl_required_extensions(text, "test")
+
+        # Also accept the explicit keyid: prefix used by some OpenSSL outputs.
+        prefixed = text.replace(
+            "            01:23:45:67:89:AB:CD:EF\n",
+            "            keyid:01:23:45:67:89:AB:CD:EF\n",
+        )
+        _validate_crl_required_extensions(prefixed, "test")
+
+    def test_crl_required_extensions_reject_duplicate_extensions(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:01:02\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:03:04\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError,
+            "test_crl_authority_key_identifier_missing_or_duplicated",
+        ):
+            _validate_crl_required_extensions(text, "test")
+
+        text = (
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:01:02\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
+            "        X509v3 CRL Number:\n"
+            "            2\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_number_missing_or_duplicated"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_missing_aki(self) -> None:
+        text = "        X509v3 CRL Number:\n            1\n"
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_authority_key_identifier_missing_or_duplicated"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_missing_crl_number(self) -> None:
+        text = "        X509v3 Authority Key Identifier:\n            keyid:01:02\n"
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_number_missing_or_duplicated"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_critical_extensions(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier: critical\n"
+            "            keyid:01:02\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_required_extension_critical"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_malformed_aki(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:GG:02\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_authority_key_identifier_invalid"
+        ):
+            _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_negative_or_malformed_number(self) -> None:
+        for value in ("-1", "01", "not-a-number"):
+            with self.subTest(value=value):
+                text = (
+                    "        X509v3 Authority Key Identifier:\n"
+                    "            keyid:01:02\n"
+                    "        X509v3 CRL Number:\n"
+                    f"            {value}\n"
+                )
+                with self.assertRaisesRegex(
+                    RegistryHistoryError, "test_crl_number_invalid"
+                ):
+                    _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_accept_maximum_20_octet_number(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:01:02\n"
+            "        X509v3 CRL Number:\n"
+            f"            {2**159 - 1}\n"
+        )
+        _validate_crl_required_extensions(text, "test")
+
+    def test_crl_required_extensions_reject_number_over_20_octets(self) -> None:
+        text = (
+            "        X509v3 Authority Key Identifier:\n"
+            "            keyid:01:02\n"
+            "        X509v3 CRL Number:\n"
+            f"            {2**159}\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_number_invalid"
+        ):
+            _validate_crl_required_extensions(text, "test")
 
     def test_bounded_file_reader_rejects_oversized_temporary_output(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -293,8 +412,11 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "default_md = sha256\n"
                 "default_days = 2\n"
                 "default_crl_days = 2\n"
+                "crl_extensions = crl_ext\n"
                 "policy = policy_any\n"
                 "x509_extensions = v3_tsa\n"
+                "[ crl_ext ]\n"
+                "authorityKeyIdentifier = keyid:always\n"
                 "[ policy_any ]\n"
                 "commonName = supplied\n"
                 "[ v3_tsa ]\n"
@@ -474,8 +596,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 f"database = {root_db}\nnew_certs_dir = {root_new}\n"
                 f"certificate = {root_cert}\nprivate_key = {root_key}\n"
                 f"serial = {root_serial}\ncrlnumber = {root_crlnum}\n"
-                "default_md = sha256\ndefault_days = 4\ndefault_crl_days = 3\n"
-                "policy = policy_any\nx509_extensions = v3_intermediate\n"
+                "default_md = sha256\ndefault_days = 4\ndefault_crl_days = 3\ncrl_extensions = crl_ext\n"
+                "policy = policy_any\nx509_extensions = v3_intermediate\n[ crl_ext ]\nauthorityKeyIdentifier = keyid:always\n"
                 "[ policy_any ]\ncommonName = supplied\n"
                 "[ v3_intermediate ]\nbasicConstraints = critical,CA:TRUE,pathlen:0\n"
                 "keyUsage = critical,keyCertSign,cRLSign\n"
@@ -498,8 +620,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 f"database = {int_db}\nnew_certs_dir = {int_new}\n"
                 f"certificate = {int_cert}\nprivate_key = {int_key}\n"
                 f"serial = {int_serial}\ncrlnumber = {int_crlnum}\n"
-                "default_md = sha256\ndefault_days = 3\ndefault_crl_days = 3\n"
-                "policy = policy_any\nx509_extensions = v3_tsa\n"
+                "default_md = sha256\ndefault_days = 3\ndefault_crl_days = 3\ncrl_extensions = crl_ext\n"
+                "policy = policy_any\nx509_extensions = v3_tsa\n[ crl_ext ]\nauthorityKeyIdentifier = keyid:always\n"
                 "[ policy_any ]\ncommonName = supplied\n"
                 "[ v3_tsa ]\nbasicConstraints = critical,CA:FALSE\n"
                 "keyUsage = critical,digitalSignature,nonRepudiation\n"

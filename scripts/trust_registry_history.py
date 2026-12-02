@@ -77,6 +77,66 @@ def _run_bounded_process(
 
 
 
+def _validate_crl_required_extensions(text: str, label: str) -> None:
+    """Require RFC 5280 CRL Authority Key Identifier and CRL Number extensions."""
+    lines = text.splitlines()
+    aki_headers = [
+        index for index, line in enumerate(lines)
+        if line.strip().startswith("X509v3 Authority Key Identifier:")
+    ]
+    number_headers = [
+        index for index, line in enumerate(lines)
+        if line.strip().startswith("X509v3 CRL Number:")
+    ]
+    if len(aki_headers) != 1:
+        raise RegistryHistoryError(f"{label}_crl_authority_key_identifier_missing_or_duplicated")
+    if len(number_headers) != 1:
+        raise RegistryHistoryError(f"{label}_crl_number_missing_or_duplicated")
+
+    aki_header = lines[aki_headers[0]].strip()
+    number_header = lines[number_headers[0]].strip()
+    if aki_header.endswith(": critical") or number_header.endswith(": critical"):
+        raise RegistryHistoryError(f"{label}_crl_required_extension_critical")
+
+    aki_end = next(
+        (
+            index for index in range(aki_headers[0] + 1, len(lines))
+            if lines[index].strip().startswith("X509v3 ")
+        ),
+        len(lines),
+    )
+    aki_body = lines[aki_headers[0] + 1:aki_end]
+    # OpenSSL renders CRL AKI keyIdentifier as colon-separated octets (without
+    # the "keyid:" prefix used for certificate AKI in some text outputs).
+    key_ids = [
+        match.group(1)
+        for line in aki_body
+        if (
+            match := re.fullmatch(
+                r"\s*(?:keyid:)?([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2})*)\s*",
+                line,
+                re.IGNORECASE,
+            )
+        )
+    ]
+    if len(key_ids) != 1:
+        raise RegistryHistoryError(f"{label}_crl_authority_key_identifier_invalid")
+    key_id = key_ids[0].replace(":", "")
+    if not key_id or not re.fullmatch(r"[0-9A-Fa-f]+", key_id):
+        raise RegistryHistoryError(f"{label}_crl_authority_key_identifier_invalid")
+
+    number_values = [
+        lines[index + 1].strip()
+        for index in number_headers
+        if index + 1 < len(lines)
+    ]
+    if len(number_values) != 1 or not re.fullmatch(r"(?:0|[1-9][0-9]*)", number_values[0]):
+        raise RegistryHistoryError(f"{label}_crl_number_invalid")
+    number = int(number_values[0])
+    if number.bit_length() > 159:
+        raise RegistryHistoryError(f"{label}_crl_number_invalid")
+
+
 _TSA_TRUST_SNAPSHOT_TOKEN = object()
 
 
@@ -735,6 +795,18 @@ def verify_rfc3161_timestamp(
                         raise RegistryHistoryError(f"{label}_crl_parser_unavailable") from exc
                     if parsed_crl.returncode != 0:
                         raise RegistryHistoryError(f"{label}_crl_invalid")
+                    try:
+                        extensions_result = _run_bounded_process(
+                            ["openssl", "crl", "-in", str(crl_path), "-noout", "-text"],
+                            check=False, capture_output=True, text=True, timeout=20,
+                        )
+                    except (OSError, subprocess.TimeoutExpired) as exc:
+                        raise RegistryHistoryError(
+                            f"{label}_crl_extension_inspection_unavailable"
+                        ) from exc
+                    if extensions_result.returncode != 0:
+                        raise RegistryHistoryError(f"{label}_crl_extension_inspection_failed")
+                    _validate_crl_required_extensions(extensions_result.stdout, label)
                     try:
                         issuer_result = _run_bounded_process(
                             ["openssl", "crl", "-in", str(crl_path), "-noout",
