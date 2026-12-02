@@ -559,6 +559,24 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             )
             self.assertEqual(accepted["status"], "verified")
 
+            # Two overlapping CRLs from one issuer are ambiguous to OpenSSL:
+            # it may use the first (older) CRL and miss a later revocation.
+            duplicate_old = tsa.generate_crl(root / "duplicate-old.crl")
+            tsa.revoke_tsa_certificate()
+            duplicate_new = tsa.generate_crl(root / "duplicate-new.crl")
+            current_bundle.write_bytes(
+                duplicate_old.read_bytes() + duplicate_new.read_bytes()
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError, "current_tsa_duplicate_crl_issuer"
+            ):
+                verify_rfc3161_timestamp(
+                    data, response, tsa.ca_cert, tsa.tsa_cert,
+                    historical_tsa_crl_file=tsa.historical_crl,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True, now=datetime.now(timezone.utc),
+                )
+
             # A CRL bundle must contain a valid CRL for each issuing CA in the
             # non-root TSA path. A valid CRL from only one issuer is insufficient.
             current_bundle.write_bytes(current_root.read_bytes())
