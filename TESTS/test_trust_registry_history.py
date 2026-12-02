@@ -581,6 +581,61 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
             historical_bundle.write_bytes(historical_root.read_bytes() + historical_int.read_bytes())
 
+            # A syntactically valid CRL from the wrong issuer must not stand in
+            # for the intermediate CA's CRL. The root CRL cannot revoke the TSA leaf.
+            current_bundle.write_bytes(current_root.read_bytes() + current_root.read_bytes())
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, int_cert,
+                    historical_tsa_crl_file=historical_bundle,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True, now=now,
+                )
+
+            # Preserve a valid CRL structure while corrupting the intermediate
+            # CRL's signature bytes; OpenSSL must reject the issuer signature.
+            damaged_der = root / "damaged-intermediate.der"
+            damaged_pem = root / "damaged-intermediate.crl"
+            run_openssl(
+                "crl", "-in", str(current_int), "-outform", "DER",
+                "-out", str(damaged_der),
+            )
+            damaged_bytes = bytearray(damaged_der.read_bytes())
+            damaged_bytes[-1] ^= 0x01
+            damaged_der.write_bytes(damaged_bytes)
+            run_openssl(
+                "crl", "-inform", "DER", "-in", str(damaged_der),
+                "-out", str(damaged_pem),
+            )
+            current_bundle.write_bytes(current_root.read_bytes() + damaged_pem.read_bytes())
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, int_cert,
+                    historical_tsa_crl_file=historical_bundle,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True, now=now,
+                )
+
+            # A malformed PEM CRL must fail during parsing, never be ignored.
+            malformed_crl = b"-----BEGIN X509 CRL-----\nnot-a-valid-crl\n-----END X509 CRL-----\n"
+            current_bundle.write_bytes(current_root.read_bytes() + malformed_crl)
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_crl_invalid",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, int_cert,
+                    historical_tsa_crl_file=historical_bundle,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True, now=now,
+                )
+
             # Revoke only the intermediate CA at the root. The TSA leaf remains unrevoked.
             run_openssl("ca", "-config", str(root_config), "-revoke", str(int_cert))
             run_openssl("ca", "-gencrl", "-config", str(root_config), "-out", str(current_root))
