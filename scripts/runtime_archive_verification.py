@@ -45,6 +45,7 @@ class RuntimeArchiveVerificationError(ValueError):
 _STAGE_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}$")
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_GIT_REVISION = re.compile(r"^[0-9a-f]{40}$")
 _TRUST_PIN_FIELDS = (
     "registry_sha256",
     "timestamp_ca_sha256",
@@ -374,6 +375,17 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
         if isinstance(item, dict) and isinstance(item.get("path"), str)
     }
     metadata = _read_json(root, "archive.json")
+    expected_toolbox_revision = trust_policy.get("expected_ai_toolbox_revision")
+    if expected_toolbox_revision is not None:
+        if (
+            not isinstance(expected_toolbox_revision, str)
+            or not _GIT_REVISION.fullmatch(expected_toolbox_revision)
+        ):
+            raise RuntimeArchiveVerificationError(
+                "expected_ai_toolbox_revision_policy_invalid"
+            )
+        if metadata.get("ai_toolbox_revision") != expected_toolbox_revision:
+            raise RuntimeArchiveVerificationError("archive_ai_toolbox_revision_mismatch")
     expected_run_id = trust_policy.get("expected_run_id")
     if expected_run_id is not None:
         if not isinstance(expected_run_id, str) or not expected_run_id.strip():
@@ -741,6 +753,16 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             "global_replay_prevention": "not_provided",
         },
         "workflow_id": metadata["workflow_id"],
+        "ai_toolbox_revision_verification": {
+            "status": (
+                "host_expected_revision_matched"
+                if expected_toolbox_revision is not None
+                else "archive_metadata_only"
+            ),
+            "archive_revision": metadata.get("ai_toolbox_revision"),
+            "host_expected_revision": expected_toolbox_revision,
+            "execution_provenance": "not_independently_attested",
+        },
         "archive_integrity": package_report,
         "history_anchor": anchor_report,
         "stages": stage_reports,
@@ -755,6 +777,10 @@ def _verify_runtime_archive_cryptographically_with_snapshots(
             "Embedded registry keys are accepted only after historical registry and anchor verification.",
             "Verification is retrospective audit evidence; it never authorizes live runtime handoff or external actions.",
             "Stage signatures bind recorded actions_taken claims, including approval IDs and scopes, but host approval records are not archived or independently authenticated; offline verification cannot prove that a referenced approval was valid, unexpired, or scope-matched.",
-            "archive.json records ai_toolbox_revision, but that value is not bound to the signed stage execution context or checked against a host-pinned expected revision; the package manifest alone is not an independent authenticity proof for this revision claim.",
+            (
+                "archive.json ai_toolbox_revision matches the host-pinned expected revision, but this comparison does not independently attest which revision the runtime actually executed."
+                if expected_toolbox_revision is not None
+                else "archive.json records ai_toolbox_revision, but no host-pinned expected revision was supplied; the value remains unverified metadata and is not bound to the signed stage execution context."
+            ),
         ],
     }
