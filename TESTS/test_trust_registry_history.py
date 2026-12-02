@@ -295,6 +295,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "default_crl_days = 2\n"
                 "crl_extensions = crl_ext\n"
                 "policy = policy_any\n"
+                "[ crl_ext ]\n"
+                "authorityKeyIdentifier = keyid:always\n"
                 "x509_extensions = v3_tsa\n"
                 "[ policy_any ]\n"
                 "commonName = supplied\n"
