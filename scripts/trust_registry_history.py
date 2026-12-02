@@ -77,7 +77,7 @@ def _run_bounded_process(
 
 
 
-def _validate_crl_required_extensions(text: str, label: str) -> None:
+def _validate_crl_required_extensions(text: str, label: str) -> tuple[str, int]:
     """Require RFC 5280 CRL Authority Key Identifier and CRL Number extensions."""
     lines = text.splitlines()
     aki_headers = [
@@ -143,6 +143,7 @@ def _validate_crl_required_extensions(text: str, label: str) -> None:
         raise RegistryHistoryError(f"{label}_crl_number_invalid")
     if number.bit_length() > 159:
         raise RegistryHistoryError(f"{label}_crl_number_invalid")
+    return key_id.lower(), number
 
 
 _TSA_TRUST_SNAPSHOT_TOKEN = object()
@@ -775,7 +776,9 @@ def verify_rfc3161_timestamp(
             if not candidate_certificates:
                 raise RegistryHistoryError("rfc3161_non_root_chain_missing")
 
-            def crl_bundle_dates(path: Path, label: str) -> list[tuple[datetime, datetime]]:
+            def crl_bundle_dates(
+                path: Path, label: str
+            ) -> list[tuple[str, str, int, datetime, datetime]]:
                 blocks = _enforce_pem_block_limit(
                     re.findall(
                         rb"-----BEGIN X509 CRL-----.*?-----END X509 CRL-----",
@@ -789,7 +792,7 @@ def verify_rfc3161_timestamp(
                 )
                 if not blocks:
                     raise RegistryHistoryError(f"{label}_crl_invalid")
-                dates: list[tuple[datetime, datetime]] = []
+                dates: list[tuple[str, str, int, datetime, datetime]] = []
                 seen_issuers: set[str] = set()
                 for index, block in enumerate(blocks):
                     crl_path = work / f"{label}-{index}.crl"
@@ -814,7 +817,9 @@ def verify_rfc3161_timestamp(
                         ) from exc
                     if extensions_result.returncode != 0:
                         raise RegistryHistoryError(f"{label}_crl_extension_inspection_failed")
-                    _validate_crl_required_extensions(extensions_result.stdout, label)
+                    aki_key_id, crl_number = _validate_crl_required_extensions(
+                        extensions_result.stdout, label
+                    )
                     try:
                         issuer_result = _run_bounded_process(
                             ["openssl", "crl", "-in", str(crl_path), "-noout",
@@ -855,15 +860,40 @@ def verify_rfc3161_timestamp(
                             values[field] = parsed_date.astimezone(timezone.utc)
                     if set(values) != {"lastUpdate", "nextUpdate"}:
                         raise RegistryHistoryError(f"{label}_crl_validity_window_missing")
-                    dates.append((values["lastUpdate"], values["nextUpdate"]))
+                    dates.append((
+                        issuer, aki_key_id, crl_number,
+                        values["lastUpdate"], values["nextUpdate"],
+                    ))
                 return dates
 
             historical_dates = crl_bundle_dates(historical_tsa_crl_file, "historical_tsa")
-            if any(not start_time <= generation_time < end_time for start_time, end_time in historical_dates):
+            if any(
+                not start_time <= generation_time < end_time
+                for _, _, _, start_time, end_time in historical_dates
+            ):
                 raise RegistryHistoryError("historical_tsa_crl_stale_or_not_yet_valid")
             current_dates = crl_bundle_dates(current_tsa_crl_file, "current_tsa")
-            if any(not start_time <= audit_time < end_time for start_time, end_time in current_dates):
+            if any(
+                not start_time <= audit_time < end_time
+                for _, _, _, start_time, end_time in current_dates
+            ):
                 raise RegistryHistoryError("current_tsa_crl_stale_or_not_yet_valid")
+
+            historical_by_issuer_key = {
+                (issuer, aki): (number, last_update)
+                for issuer, aki, number, last_update, _ in historical_dates
+            }
+            for issuer, aki, number, last_update, _ in current_dates:
+                previous = historical_by_issuer_key.get((issuer, aki))
+                if previous is None:
+                    continue
+                previous_number, previous_update = previous
+                if (
+                    number < previous_number
+                    or last_update < previous_update
+                    or (number == previous_number and last_update != previous_update)
+                ):
+                    raise RegistryHistoryError("current_tsa_crl_number_rollback")
 
             for index, certificate in enumerate(candidate_certificates.values()):
                 target_path = work / f"tsa-chain-target-{index}.pem"
