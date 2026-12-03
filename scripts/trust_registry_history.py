@@ -109,18 +109,23 @@ def _read_der_tlv(data: bytes, offset: int) -> tuple[int, int, int]:
 
 
 def _decode_der_oid(data: bytes, start: int, end: int) -> str:
-    """Decode one DER OBJECT IDENTIFIER content value to dotted decimal."""
+    """Decode one minimally encoded DER OBJECT IDENTIFIER content value."""
     if start >= end:
         raise ValueError("empty OBJECT IDENTIFIER")
     values: list[int] = []
     value = 0
+    at_arc_start = True
     for octet in data[start:end]:
+        if at_arc_start and octet == 0x80:
+            raise ValueError("non-minimal OBJECT IDENTIFIER arc")
         value = (value << 7) | (octet & 0x7F)
         if octet & 0x80:
+            at_arc_start = False
             continue
         values.append(value)
         value = 0
-    if data[end - 1] & 0x80:
+        at_arc_start = True
+    if not at_arc_start:
         raise ValueError("truncated OBJECT IDENTIFIER arc")
     if not values:
         raise ValueError("empty OBJECT IDENTIFIER")
@@ -164,32 +169,45 @@ _WEAK_HASH_OIDS = {
 _RSASSA_PSS_OID = "1.2.840.113549.1.1.10"
 
 
-def _pss_hash_algorithm_oid(
+def _pss_hash_algorithm_oids(
     der: bytes, params_start: int, algorithm_end: int
-) -> str:
-    """Return the RSASSA-PSS hash OID, applying its SHA-1 default."""
+) -> tuple[str, str]:
+    """Return PSS message and MGF1 hash OIDs, applying RFC 4055 defaults."""
+    sha1_oid = "1.3.14.3.2.26"
+    mgf1_oid = "1.2.840.113549.1.1.8"
     if params_start >= algorithm_end:
-        return "1.3.14.3.2.26"
+        return sha1_oid, sha1_oid
     params_tag, params_content_start, params_content_end = _read_der_tlv(
         der, params_start
     )
     if params_tag != 0x30 or params_content_end != algorithm_end:
         raise ValueError("invalid RSASSA-PSS parameters")
+    message_hash_oid = sha1_oid
+    mgf_hash_oid = sha1_oid
+    seen: set[int] = set()
+    previous_tag = 0x9F
     offset = params_content_start
     while offset < params_content_end:
         tag, field_start, field_end = _read_der_tlv(der, offset)
+        if tag not in {0xA0, 0xA1, 0xA2, 0xA3} or tag in seen or tag <= previous_tag:
+            raise ValueError("invalid or duplicate RSASSA-PSS parameter")
+        seen.add(tag)
+        previous_tag = tag
         if tag == 0xA0:
-            hash_tag, _, hash_end = _read_der_tlv(
-                der, field_start
+            message_hash_oid, _ = _algorithm_identifier_parts(
+                der, field_start, field_end
             )
-            if hash_tag != 0x30 or hash_end != field_end:
-                raise ValueError("invalid RSASSA-PSS hashAlgorithm")
-            hash_oid, _ = _algorithm_identifier_parts(
-                der, offset + (field_start - offset), field_end
+        elif tag == 0xA1:
+            mgf_oid, mgf_params_start = _algorithm_identifier_parts(
+                der, field_start, field_end
             )
-            return hash_oid
+            if mgf_oid != mgf1_oid or mgf_params_start >= field_end:
+                raise ValueError("unsupported RSASSA-PSS mask generation algorithm")
+            mgf_hash_oid, _ = _algorithm_identifier_parts(
+                der, mgf_params_start, field_end
+            )
         offset = field_end
-    return "1.3.14.3.2.26"
+    return message_hash_oid, mgf_hash_oid
 
 
 def _validate_crl_signature_algorithm_identifiers(der: bytes, label: str) -> None:
@@ -220,8 +238,8 @@ def _validate_crl_signature_algorithm_identifiers(der: bytes, label: str) -> Non
         if algorithm_oid in _WEAK_CRL_SIGNATURE_OIDS:
             raise RegistryHistoryError(f"{label}_crl_signature_algorithm_weak")
         if algorithm_oid == _RSASSA_PSS_OID:
-            hash_oid = _pss_hash_algorithm_oid(der, params_start, inner_tlv_end)
-            if hash_oid in _WEAK_HASH_OIDS:
+            hash_oids = _pss_hash_algorithm_oids(der, params_start, inner_tlv_end)
+            if any(hash_oid in _WEAK_HASH_OIDS for hash_oid in hash_oids):
                 raise RegistryHistoryError(f"{label}_crl_signature_algorithm_weak")
     except RegistryHistoryError:
         raise

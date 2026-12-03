@@ -54,9 +54,13 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_accept_matching_der(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         algorithm = tlv(
             0x30,
@@ -68,9 +72,13 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_reject_mismatch(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         inner = tlv(
             0x30,
@@ -89,9 +97,13 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_rejects_sha1_and_md5(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         for algorithm_oid in (
             "06092a864886f70d010105",  # sha1WithRSAEncryption
@@ -102,7 +114,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             with self.subTest(algorithm_oid=algorithm_oid):
                 algorithm = tlv(0x30, bytes.fromhex(algorithm_oid) + bytes.fromhex("0500"))
                 tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
-                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
                 with self.assertRaisesRegex(
                     RegistryHistoryError, "test_crl_signature_algorithm_weak"
                 ):
@@ -110,13 +122,17 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_rejects_pss_sha1_default(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a"))
         tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
-        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_signature_algorithm_weak"
         ):
@@ -124,9 +140,13 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_rejects_pss_md5_and_sha1(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         for hash_oid in (
             "06082a864886f70d0205",  # id-md5
@@ -142,25 +162,105 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     0x30, bytes.fromhex("06092a864886f70d01010a") + params
                 )
                 tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
-                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
                 with self.assertRaisesRegex(
                     RegistryHistoryError, "test_crl_signature_algorithm_weak"
                 ):
                     _validate_crl_signature_algorithm_identifiers(der, "test")
 
+    def test_crl_signature_algorithm_identifiers_rejects_pss_mgf1_sha1_default(self) -> None:
+        def tlv(tag: int, content: bytes) -> bytes:
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
+
+        sha256 = tlv(
+            0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
+        )
+        params = tlv(0x30, tlv(0xA0, sha256))
+        algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a") + params)
+        tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
+        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_signature_algorithm_weak"
+        ):
+            _validate_crl_signature_algorithm_identifiers(der, "test")
+
+    def test_crl_signature_algorithm_identifiers_rejects_pss_weak_mgf1_digest(self) -> None:
+        def tlv(tag: int, content: bytes) -> bytes:
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
+
+        sha256 = tlv(
+            0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
+        )
+        for weak_hash_oid in (
+            "06082a864886f70d0205",  # MD5
+            "06052b0e03021a",        # SHA-1
+        ):
+            with self.subTest(weak_hash_oid=weak_hash_oid):
+                weak_hash = tlv(
+                    0x30, bytes.fromhex(weak_hash_oid) + bytes.fromhex("0500")
+                )
+                mgf1 = tlv(
+                    0x30,
+                    bytes.fromhex("06092a864886f70d010108") + weak_hash,
+                )
+                params = tlv(0x30, tlv(0xA0, sha256) + tlv(0xA1, mgf1))
+                algorithm = tlv(
+                    0x30, bytes.fromhex("06092a864886f70d01010a") + params
+                )
+                tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
+                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
+                with self.assertRaisesRegex(
+                    RegistryHistoryError, "test_crl_signature_algorithm_weak"
+                ):
+                    _validate_crl_signature_algorithm_identifiers(der, "test")
+
+    def test_crl_signature_algorithm_identifiers_rejects_nonminimal_oid(self) -> None:
+        # Valid enclosing lengths, but the OID contains a non-minimal arc.
+        oid = bytes.fromhex("060a802b06010401d679020402")
+        algorithm = bytes((0x30, len(oid) + 2)) + oid + bytes.fromhex("0500")
+        tbs = bytes((0x30, 3 + len(algorithm))) + bytes.fromhex("020101") + algorithm
+        content = tbs + algorithm + bytes.fromhex("03020000")
+        der = bytes((0x30, len(content))) + content
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_signature_algorithm_invalid"
+        ):
+            _validate_crl_signature_algorithm_identifiers(der, "test")
+
     def test_crl_signature_algorithm_identifiers_accepts_pss_sha256(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         hash_algorithm = tlv(
             0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
         )
-        params = tlv(0x30, tlv(0xA0, hash_algorithm))
+        mgf1_hash = tlv(
+            0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
+        )
+        mgf1 = tlv(
+            0x30, bytes.fromhex("06092a864886f70d010108") + mgf1_hash
+        )
+        params = tlv(0x30, tlv(0xA0, hash_algorithm) + tlv(0xA1, mgf1))
         algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a") + params)
         tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
-        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
         _validate_crl_signature_algorithm_identifiers(der, "test")
 
     def test_crl_signature_algorithm_identifiers_reject_malformed_der(self) -> None:
