@@ -197,10 +197,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
     def test_crl_signature_algorithm_identifiers_rejects_nonminimal_oid(self) -> None:
         # The SHA-256 OID's first arc is deliberately encoded with a leading
         # zero base-128 group, which is not valid DER.
-        algorithm = bytes.fromhex("300d060a802b06010401d6790204020500")
-        tbs = bytes.fromhex("300f020101") + algorithm
-        der = bytes.fromhex("30") + bytes((len(tbs + algorithm + bytes.fromhex("03020000")),))
-        der += tbs + algorithm + bytes.fromhex("03020000")
+        algorithm = bytes.fromhex("300e060a802b06010401d6790204020500")
+        tbs = bytes.fromhex("3013") + bytes.fromhex("020101") + algorithm
+        der_content = tbs + algorithm + bytes.fromhex("03020000")
+        der = bytes.fromhex("3029") + der_content
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_signature_algorithm_invalid"
         ):
@@ -215,7 +215,13 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         hash_algorithm = tlv(
             0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
         )
-        params = tlv(0x30, tlv(0xA0, hash_algorithm))
+        mgf1_hash = tlv(
+            0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
+        )
+        mgf1 = tlv(
+            0x30, bytes.fromhex("06092a864886f70d010108") + mgf1_hash
+        )
+        params = tlv(0x30, tlv(0xA0, hash_algorithm) + tlv(0xA1, mgf1))
         algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a") + params)
         tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
         der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
