@@ -234,8 +234,9 @@ def _pss_hash_algorithm_oids(
                 raise ValueError("explicit DER default saltLength")
         elif tag == 0x83:
             trailer_field = _decode_der_nonnegative_integer(der, field_start, field_end)
-            if trailer_field != 1:
-                raise ValueError("unsupported RSASSA-PSS trailerField")
+            if trailer_field == 1:
+                raise ValueError("explicit DER default trailerField")
+            raise ValueError("unsupported RSASSA-PSS trailerField")
         offset = field_end
     return message_hash_oid, mgf_hash_oid
 
