@@ -108,8 +108,92 @@ def _read_der_tlv(data: bytes, offset: int) -> tuple[int, int, int]:
     return tag, content_start, content_end
 
 
+def _decode_der_oid(data: bytes, start: int, end: int) -> str:
+    """Decode one DER OBJECT IDENTIFIER content value to dotted decimal."""
+    if start >= end:
+        raise ValueError("empty OBJECT IDENTIFIER")
+    values: list[int] = []
+    value = 0
+    for octet in data[start:end]:
+        value = (value << 7) | (octet & 0x7F)
+        if octet & 0x80:
+            continue
+        values.append(value)
+        value = 0
+    if data[end - 1] & 0x80:
+        raise ValueError("truncated OBJECT IDENTIFIER arc")
+    if not values:
+        raise ValueError("empty OBJECT IDENTIFIER")
+    first = values.pop(0)
+    if first < 40:
+        arcs = [0, first]
+    elif first < 80:
+        arcs = [1, first - 40]
+    else:
+        arcs = [2, first - 80]
+    arcs.extend(values)
+    return ".".join(str(arc) for arc in arcs)
+
+
+def _algorithm_identifier_parts(
+    der: bytes, start: int, end: int
+) -> tuple[str, int]:
+    """Return an AlgorithmIdentifier OID and the first byte after its OID."""
+    tag, content_start, content_end = _read_der_tlv(der, start)
+    if tag != 0x30 or content_end != end:
+        raise ValueError("invalid AlgorithmIdentifier")
+    oid_tag, oid_start, oid_end = _read_der_tlv(der, content_start)
+    if oid_tag != 0x06 or oid_end > content_end:
+        raise ValueError("missing AlgorithmIdentifier OID")
+    return _decode_der_oid(der, oid_start, oid_end), oid_end
+
+
+_WEAK_CRL_SIGNATURE_OIDS = {
+    "1.2.840.113549.1.1.2",  # md2WithRSAEncryption
+    "1.2.840.113549.1.1.4",  # md5WithRSAEncryption
+    "1.2.840.113549.1.1.5",  # sha1WithRSAEncryption
+    "1.3.14.3.2.29",         # sha1WithRSA (OIW)
+    "1.2.840.10040.4.3",     # dsa-with-sha1
+    "1.2.840.10045.4.1",     # ecdsa-with-SHA1
+}
+_WEAK_HASH_OIDS = {
+    "1.2.840.113549.2.2",    # MD2
+    "1.2.840.113549.2.5",    # MD5
+    "1.3.14.3.2.26",         # SHA-1
+}
+_RSASSA_PSS_OID = "1.2.840.113549.1.1.10"
+
+
+def _pss_hash_algorithm_oid(
+    der: bytes, params_start: int, algorithm_end: int
+) -> str:
+    """Return the RSASSA-PSS hash OID, applying its SHA-1 default."""
+    if params_start >= algorithm_end:
+        return "1.3.14.3.2.26"
+    params_tag, params_content_start, params_content_end = _read_der_tlv(
+        der, params_start
+    )
+    if params_tag != 0x30 or params_content_end != algorithm_end:
+        raise ValueError("invalid RSASSA-PSS parameters")
+    offset = params_content_start
+    while offset < params_content_end:
+        tag, field_start, field_end = _read_der_tlv(der, offset)
+        if tag == 0xA0:
+            hash_tag, hash_start, hash_end = _read_der_tlv(
+                der, field_start
+            )
+            if hash_tag != 0x30 or hash_end != field_end:
+                raise ValueError("invalid RSASSA-PSS hashAlgorithm")
+            hash_oid, _ = _algorithm_identifier_parts(
+                der, offset + (field_start - offset), field_end
+            )
+            return hash_oid
+        offset = field_end
+    return "1.3.14.3.2.26"
+
+
 def _validate_crl_signature_algorithm_identifiers(der: bytes, label: str) -> None:
-    """Require identical inner and outer CRL signature AlgorithmIdentifiers."""
+    """Require matching CRL signature identifiers and reject MD2/MD5/SHA-1."""
     try:
         tag, outer_content_start, outer_content_end = _read_der_tlv(der, 0)
         if tag != 0x30 or outer_content_end != len(der):
@@ -129,6 +213,16 @@ def _validate_crl_signature_algorithm_identifiers(der: bytes, label: str) -> Non
             raise ValueError("missing outer signature AlgorithmIdentifier")
         if der[inner_tlv_start:inner_tlv_end] != der[tbs_content_end:outer_alg_end]:
             raise RegistryHistoryError(f"{label}_crl_signature_algorithm_mismatch")
+
+        algorithm_oid, params_start = _algorithm_identifier_parts(
+            der, inner_tlv_start, inner_tlv_end
+        )
+        if algorithm_oid in _WEAK_CRL_SIGNATURE_OIDS:
+            raise RegistryHistoryError(f"{label}_crl_signature_algorithm_weak")
+        if algorithm_oid == _RSASSA_PSS_OID:
+            hash_oid = _pss_hash_algorithm_oid(der, params_start, inner_tlv_end)
+            if hash_oid in _WEAK_HASH_OIDS:
+                raise RegistryHistoryError(f"{label}_crl_signature_algorithm_weak")
     except RegistryHistoryError:
         raise
     except (IndexError, TypeError, ValueError) as exc:
