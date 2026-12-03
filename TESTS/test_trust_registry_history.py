@@ -96,7 +96,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         for algorithm_oid in (
             "06092a864886f70d010105",  # sha1WithRSAEncryption
             "06092a864886f70d010104",  # md5WithRSAEncryption
-            "06082a8648ce3d0401",      # ecdsa-with-SHA1
+            "06072a8648ce3d0401",      # ecdsa-with-SHA1
             "06072a8648ce380403",      # dsa-with-sha1
         ):
             with self.subTest(algorithm_oid=algorithm_oid):
