@@ -197,14 +197,16 @@ def _pss_hash_algorithm_oids(
     message_hash_oid = sha1_oid
     mgf_hash_oid = sha1_oid
     seen: set[int] = set()
-    previous_tag = 0x9F
+    tag_order = {0xA0: 0, 0xA1: 1, 0x82: 2, 0x83: 3}
+    previous_tag_number = -1
     offset = params_content_start
     while offset < params_content_end:
         tag, field_start, field_end = _read_der_tlv(der, offset)
-        if tag not in {0xA0, 0xA1, 0x82, 0x83} or tag in seen or tag <= previous_tag:
+        tag_number = tag_order.get(tag)
+        if tag_number is None or tag in seen or tag_number <= previous_tag_number:
             raise ValueError("invalid or duplicate RSASSA-PSS parameter")
         seen.add(tag)
-        previous_tag = tag
+        previous_tag_number = tag_number
         if tag == 0xA0:
             message_hash_oid, hash_params_start = _algorithm_identifier_parts(
                 der, field_start, field_end
