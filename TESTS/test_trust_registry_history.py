@@ -148,6 +148,64 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 ):
                     _validate_crl_signature_algorithm_identifiers(der, "test")
 
+    def test_crl_signature_algorithm_identifiers_rejects_pss_mgf1_sha1_default(self) -> None:
+        def tlv(tag: int, content: bytes) -> bytes:
+            return bytes((tag, len(content))) + content
+
+        sha256 = tlv(
+            0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
+        )
+        params = tlv(0x30, tlv(0xA0, sha256))
+        algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a") + params)
+        tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
+        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_signature_algorithm_weak"
+        ):
+            _validate_crl_signature_algorithm_identifiers(der, "test")
+
+    def test_crl_signature_algorithm_identifiers_rejects_pss_weak_mgf1_digest(self) -> None:
+        def tlv(tag: int, content: bytes) -> bytes:
+            return bytes((tag, len(content))) + content
+
+        sha256 = tlv(
+            0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
+        )
+        for weak_hash_oid in (
+            "06082a864886f70d0205",  # MD5
+            "06052b0e03021a",        # SHA-1
+        ):
+            with self.subTest(weak_hash_oid=weak_hash_oid):
+                weak_hash = tlv(
+                    0x30, bytes.fromhex(weak_hash_oid) + bytes.fromhex("0500")
+                )
+                mgf1 = tlv(
+                    0x30,
+                    bytes.fromhex("06092a864886f70d010108") + weak_hash,
+                )
+                params = tlv(0x30, tlv(0xA0, sha256) + tlv(0xA1, mgf1))
+                algorithm = tlv(
+                    0x30, bytes.fromhex("06092a864886f70d01010a") + params
+                )
+                tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
+                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+                with self.assertRaisesRegex(
+                    RegistryHistoryError, "test_crl_signature_algorithm_weak"
+                ):
+                    _validate_crl_signature_algorithm_identifiers(der, "test")
+
+    def test_crl_signature_algorithm_identifiers_rejects_nonminimal_oid(self) -> None:
+        # The SHA-256 OID's first arc is deliberately encoded with a leading
+        # zero base-128 group, which is not valid DER.
+        algorithm = bytes.fromhex("300d060a802b06010401d6790204020500")
+        tbs = bytes.fromhex("300f020101") + algorithm
+        der = bytes.fromhex("30") + bytes((len(tbs + algorithm + bytes.fromhex("03020000")),))
+        der += tbs + algorithm + bytes.fromhex("03020000")
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_signature_algorithm_invalid"
+        ):
+            _validate_crl_signature_algorithm_identifiers(der, "test")
+
     def test_crl_signature_algorithm_identifiers_accepts_pss_sha256(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
             if len(content) >= 128:
