@@ -23,6 +23,7 @@ from trust_registry_history import (  # noqa: E402
     _run_bounded_process,
     _enforce_pem_block_limit,
     _validate_crl_required_extensions,
+    _validate_crl_signature_algorithm_identifiers,
     RegistryHistoryError,
     _make_rfc3161_trust_snapshot_from_pinned_paths,
     build_history_checkpoint,
@@ -50,6 +51,47 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             "registry_sha256": "a" * 64,
             **extra,
         }
+
+    def test_crl_signature_algorithm_identifiers_accept_matching_der(self) -> None:
+        def tlv(tag: int, content: bytes) -> bytes:
+            if len(content) >= 128:
+                raise AssertionError("test TLV content too large")
+            return bytes((tag, len(content))) + content
+
+        algorithm = tlv(
+            0x30,
+            bytes.fromhex("06092a864886f70d01010b") + bytes.fromhex("0500"),
+        )
+        tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
+        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
+        _validate_crl_signature_algorithm_identifiers(der, "test")
+
+    def test_crl_signature_algorithm_identifiers_reject_mismatch(self) -> None:
+        def tlv(tag: int, content: bytes) -> bytes:
+            if len(content) >= 128:
+                raise AssertionError("test TLV content too large")
+            return bytes((tag, len(content))) + content
+
+        inner = tlv(
+            0x30,
+            bytes.fromhex("06092a864886f70d010104") + bytes.fromhex("0500"),
+        )
+        outer = tlv(
+            0x30,
+            bytes.fromhex("06092a864886f70d01010b") + bytes.fromhex("0500"),
+        )
+        tbs = tlv(0x30, bytes.fromhex("020101") + inner)
+        der = tlv(0x30, tbs + outer + tlv(0x03, b"\x00\x00"))
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_signature_algorithm_mismatch"
+        ):
+            _validate_crl_signature_algorithm_identifiers(der, "test")
+
+    def test_crl_signature_algorithm_identifiers_reject_malformed_der(self) -> None:
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_signature_algorithm_invalid"
+        ):
+            _validate_crl_signature_algorithm_identifiers(b"\x30\x80", "test")
 
     def test_crl_required_extensions_reject_v1_crl_with_extensions(self) -> None:
         text = (
