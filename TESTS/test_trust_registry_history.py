@@ -150,6 +150,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_rejects_pss_mgf1_sha1_default(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
+            if len(content) >= 128:
+                raise AssertionError("test TLV content too large")
             return bytes((tag, len(content))) + content
 
         sha256 = tlv(
@@ -166,6 +168,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_rejects_pss_weak_mgf1_digest(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
+            if len(content) >= 128:
+                raise AssertionError("test TLV content too large")
             return bytes((tag, len(content))) + content
 
         sha256 = tlv(
@@ -195,12 +199,12 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     _validate_crl_signature_algorithm_identifiers(der, "test")
 
     def test_crl_signature_algorithm_identifiers_rejects_nonminimal_oid(self) -> None:
-        # The SHA-256 OID's first arc is deliberately encoded with a leading
-        # zero base-128 group, which is not valid DER.
-        algorithm = bytes.fromhex("300f060b802b06010401d6790204020500")
-        tbs = bytes.fromhex("3014") + bytes.fromhex("020101") + algorithm
-        der_content = tbs + algorithm + bytes.fromhex("03020000")
-        der = bytes.fromhex("302b") + der_content
+        # Valid enclosing lengths, but the OID contains a non-minimal arc.
+        oid = bytes.fromhex("060a802b06010401d679020402")
+        algorithm = bytes((0x30, len(oid) + 2)) + oid + bytes.fromhex("0500")
+        tbs = bytes((0x30, 3 + len(algorithm))) + bytes.fromhex("020101") + algorithm
+        content = tbs + algorithm + bytes.fromhex("03020000")
+        der = bytes((0x30, len(content))) + content
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_signature_algorithm_invalid"
         ):
