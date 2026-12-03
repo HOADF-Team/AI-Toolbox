@@ -87,6 +87,82 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         ):
             _validate_crl_signature_algorithm_identifiers(der, "test")
 
+    def test_crl_signature_algorithm_identifiers_rejects_sha1_and_md5(self) -> None:
+        def tlv(tag: int, content: bytes) -> bytes:
+            if len(content) >= 128:
+                raise AssertionError("test TLV content too large")
+            return bytes((tag, len(content))) + content
+
+        for algorithm_oid in (
+            "06092a864886f70d010105",  # sha1WithRSAEncryption
+            "06092a864886f70d010104",  # md5WithRSAEncryption
+            "06082a8648ce3d0401",      # ecdsa-with-SHA1
+            "06072a8648ce380403",      # dsa-with-sha1
+        ):
+            with self.subTest(algorithm_oid=algorithm_oid):
+                algorithm = tlv(0x30, bytes.fromhex(algorithm_oid) + bytes.fromhex("0500"))
+                tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
+                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+                with self.assertRaisesRegex(
+                    RegistryHistoryError, "test_crl_signature_algorithm_weak"
+                ):
+                    _validate_crl_signature_algorithm_identifiers(der, "test")
+
+    def test_crl_signature_algorithm_identifiers_rejects_pss_sha1_default(self) -> None:
+        def tlv(tag: int, content: bytes) -> bytes:
+            if len(content) >= 128:
+                raise AssertionError("test TLV content too large")
+            return bytes((tag, len(content)))
+
+        algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a"))
+        tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
+        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_signature_algorithm_weak"
+        ):
+            _validate_crl_signature_algorithm_identifiers(der, "test")
+
+    def test_crl_signature_algorithm_identifiers_rejects_pss_md5_and_sha1(self) -> None:
+        def tlv(tag: int, content: bytes) -> bytes:
+            if len(content) >= 128:
+                raise AssertionError("test TLV content too large")
+            return bytes((tag, len(content))) + content
+
+        for hash_oid in (
+            "06092a864886f70d0205",  # id-md5
+            "06052b0e03021a",        # id-sha1
+        ):
+            with self.subTest(hash_oid=hash_oid):
+                hash_algorithm = tlv(
+                    0x30, bytes.fromhex(hash_oid) + bytes.fromhex("0500")
+                )
+                hash_field = tlv(0xA0, hash_algorithm)
+                params = tlv(0x30, hash_field)
+                algorithm = tlv(
+                    0x30, bytes.fromhex("06092a864886f70d01010a") + params
+                )
+                tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
+                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+                with self.assertRaisesRegex(
+                    RegistryHistoryError, "test_crl_signature_algorithm_weak"
+                ):
+                    _validate_crl_signature_algorithm_identifiers(der, "test")
+
+    def test_crl_signature_algorithm_identifiers_accepts_pss_sha256(self) -> None:
+        def tlv(tag: int, content: bytes) -> bytes:
+            if len(content) >= 128:
+                raise AssertionError("test TLV content too large")
+            return bytes((tag, len(content))) + content
+
+        hash_algorithm = tlv(
+            0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
+        )
+        params = tlv(0x30, tlv(0xA0, hash_algorithm))
+        algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a") + params)
+        tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
+        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+        _validate_crl_signature_algorithm_identifiers(der, "test")
+
     def test_crl_signature_algorithm_identifiers_reject_malformed_der(self) -> None:
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_signature_algorithm_invalid"
