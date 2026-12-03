@@ -263,6 +263,54 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
         _validate_crl_signature_algorithm_identifiers(der, "test")
 
+    def test_crl_signature_algorithm_identifiers_rejects_invalid_pss_salt_and_trailer(self) -> None:
+        def tlv(tag: int, content: bytes) -> bytes:
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
+
+        sha256 = tlv(
+            0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
+        )
+        mgf1 = tlv(
+            0x30,
+            bytes.fromhex("06092a864886f70d010108") + sha256,
+        )
+        for field in (tlv(0x82, b"\x80"), tlv(0x82, b"\x00\x14"), tlv(0x83, b"\x02")):
+            with self.subTest(field=field.hex()):
+                params = tlv(0x30, tlv(0xA0, sha256) + tlv(0xA1, mgf1) + field)
+                algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a") + params)
+                tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
+                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
+                with self.assertRaisesRegex(
+                    RegistryHistoryError, "test_crl_signature_algorithm_invalid"
+                ):
+                    _validate_crl_signature_algorithm_identifiers(der, "test")
+
+    def test_crl_signature_algorithm_identifiers_accepts_pss_nondefault_salt(self) -> None:
+        def tlv(tag: int, content: bytes) -> bytes:
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
+
+        sha256 = tlv(
+            0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
+        )
+        mgf1 = tlv(0x30, bytes.fromhex("06092a864886f70d010108") + sha256)
+        params = tlv(0x30, tlv(0xA0, sha256) + tlv(0xA1, mgf1) + tlv(0x82, b"\x1e"))
+        algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a") + params)
+        tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
+        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
+        _validate_crl_signature_algorithm_identifiers(der, "test")
+
     def test_crl_signature_algorithm_identifiers_reject_malformed_der(self) -> None:
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_signature_algorithm_invalid"
