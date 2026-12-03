@@ -179,7 +179,7 @@ def _pss_hash_algorithm_oid(
     while offset < params_content_end:
         tag, field_start, field_end = _read_der_tlv(der, offset)
         if tag == 0xA0:
-            hash_tag, hash_start, hash_end = _read_der_tlv(
+            hash_tag, _, hash_end = _read_der_tlv(
                 der, field_start
             )
             if hash_tag != 0x30 or hash_end != field_end:
