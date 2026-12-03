@@ -102,7 +102,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             with self.subTest(algorithm_oid=algorithm_oid):
                 algorithm = tlv(0x30, bytes.fromhex(algorithm_oid) + bytes.fromhex("0500"))
                 tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
-                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
                 with self.assertRaisesRegex(
                     RegistryHistoryError, "test_crl_signature_algorithm_weak"
                 ):
@@ -116,7 +116,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
         algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a"))
         tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
-        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_signature_algorithm_weak"
         ):
@@ -142,7 +142,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     0x30, bytes.fromhex("06092a864886f70d01010a") + params
                 )
                 tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
-                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
                 with self.assertRaisesRegex(
                     RegistryHistoryError, "test_crl_signature_algorithm_weak"
                 ):
@@ -160,7 +160,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         params = tlv(0x30, tlv(0xA0, sha256))
         algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a") + params)
         tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
-        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
         with self.assertRaisesRegex(
             RegistryHistoryError, "test_crl_signature_algorithm_weak"
         ):
@@ -192,7 +192,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     0x30, bytes.fromhex("06092a864886f70d01010a") + params
                 )
                 tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
-                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
                 with self.assertRaisesRegex(
                     RegistryHistoryError, "test_crl_signature_algorithm_weak"
                 ):
@@ -228,7 +228,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         params = tlv(0x30, tlv(0xA0, hash_algorithm) + tlv(0xA1, mgf1))
         algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a") + params)
         tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
-        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\\x00\\x00"))
+        der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
         _validate_crl_signature_algorithm_identifiers(der, "test")
 
     def test_crl_signature_algorithm_identifiers_reject_malformed_der(self) -> None:
