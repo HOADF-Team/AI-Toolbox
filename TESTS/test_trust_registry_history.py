@@ -280,7 +280,12 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             0x30,
             bytes.fromhex("06092a864886f70d010108") + sha256,
         )
-        for field in (tlv(0x82, b"\x80"), tlv(0x82, b"\x00\x14"), tlv(0x83, b"\x02")):
+        for field in (
+            tlv(0x82, b"\x80"),
+            tlv(0x82, b"\x00\x14"),
+            tlv(0x83, b"\x01"),
+            tlv(0x83, b"\x02"),
+        ):
             with self.subTest(field=field.hex()):
                 params = tlv(0x30, tlv(0xA0, sha256) + tlv(0xA1, mgf1) + field)
                 algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a") + params)
