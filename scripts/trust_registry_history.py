@@ -6,6 +6,7 @@ immutable storage and cannot authenticate a checkpoint kept beside the editable 
 from __future__ import annotations
 
 import base64
+import binascii
 import re
 from email.utils import parsedate_to_datetime
 import subprocess
@@ -75,6 +76,63 @@ def _run_bounded_process(
     except ProcessOutputLimitError as exc:
         raise RegistryHistoryError("openssl_output_limit_exceeded") from exc
 
+
+
+def _read_der_tlv(data: bytes, offset: int) -> tuple[int, int, int]:
+    """Read one bounded, definite-length DER TLV and return tag/content bounds."""
+    if offset < 0 or offset + 2 > len(data):
+        raise ValueError("truncated DER tag or length")
+    tag = data[offset]
+    if tag & 0x1F == 0x1F:
+        raise ValueError("high-tag-number DER form is unsupported")
+    first_length = data[offset + 1]
+    content_start = offset + 2
+    if first_length < 0x80:
+        length = first_length
+    else:
+        length_octets = first_length & 0x7F
+        if (
+            length_octets == 0
+            or length_octets > 4
+            or content_start + length_octets > len(data)
+            or data[content_start] == 0
+        ):
+            raise ValueError("invalid DER length")
+        length = int.from_bytes(data[content_start:content_start + length_octets], "big")
+        if length < 0x80:
+            raise ValueError("non-minimal DER length")
+        content_start += length_octets
+    content_end = content_start + length
+    if content_end > len(data):
+        raise ValueError("truncated DER value")
+    return tag, content_start, content_end
+
+
+def _validate_crl_signature_algorithm_identifiers(der: bytes, label: str) -> None:
+    """Require identical inner and outer CRL signature AlgorithmIdentifiers."""
+    try:
+        tag, outer_content_start, outer_content_end = _read_der_tlv(der, 0)
+        if tag != 0x30 or outer_content_end != len(der):
+            raise ValueError("invalid CertificateList sequence")
+        tbs_tag, tbs_content_start, tbs_content_end = _read_der_tlv(
+            der, outer_content_start
+        )
+        if tbs_tag != 0x30 or tbs_content_end > outer_content_end:
+            raise ValueError("missing TBSCertList sequence")
+        first_tag, _, first_end = _read_der_tlv(der, tbs_content_start)
+        inner_tlv_start = first_end if first_tag == 0x02 else tbs_content_start
+        inner_tag, _, inner_tlv_end = _read_der_tlv(der, inner_tlv_start)
+        if inner_tag != 0x30 or inner_tlv_end > tbs_content_end:
+            raise ValueError("missing inner signature AlgorithmIdentifier")
+        outer_alg_tag, _, outer_alg_end = _read_der_tlv(der, tbs_content_end)
+        if outer_alg_tag != 0x30 or outer_alg_end > outer_content_end:
+            raise ValueError("missing outer signature AlgorithmIdentifier")
+        if der[inner_tlv_start:inner_tlv_end] != der[tbs_content_end:outer_alg_end]:
+            raise RegistryHistoryError(f"{label}_crl_signature_algorithm_mismatch")
+    except RegistryHistoryError:
+        raise
+    except (IndexError, TypeError, ValueError) as exc:
+        raise RegistryHistoryError(f"{label}_crl_signature_algorithm_invalid") from exc
 
 
 def _validate_crl_required_extensions(text: str, label: str) -> tuple[str, int]:
@@ -810,6 +868,13 @@ def verify_rfc3161_timestamp(
                 seen_issuers: set[str] = set()
                 for index, block in enumerate(blocks):
                     crl_path = work / f"{label}-{index}.crl"
+                    try:
+                        crl_der = base64.b64decode(
+                            b"".join(block.splitlines()[1:-1]), validate=True
+                        )
+                    except (binascii.Error, ValueError) as exc:
+                        raise RegistryHistoryError(f"{label}_crl_der_invalid") from exc
+                    _validate_crl_signature_algorithm_identifiers(crl_der, label)
                     crl_path.write_bytes(block + b"\n")
                     try:
                         parsed_crl = _run_bounded_process(
