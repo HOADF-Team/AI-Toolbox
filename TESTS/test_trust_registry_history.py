@@ -54,9 +54,13 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_accept_matching_der(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         algorithm = tlv(
             0x30,
@@ -68,9 +72,13 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_reject_mismatch(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         inner = tlv(
             0x30,
@@ -89,9 +97,13 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_rejects_sha1_and_md5(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         for algorithm_oid in (
             "06092a864886f70d010105",  # sha1WithRSAEncryption
@@ -110,9 +122,13 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_rejects_pss_sha1_default(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a"))
         tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
@@ -124,9 +140,13 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_rejects_pss_md5_and_sha1(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         for hash_oid in (
             "06082a864886f70d0205",  # id-md5
@@ -150,9 +170,13 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_rejects_pss_mgf1_sha1_default(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         sha256 = tlv(
             0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
@@ -168,9 +192,13 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_rejects_pss_weak_mgf1_digest(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         sha256 = tlv(
             0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
@@ -212,9 +240,13 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_signature_algorithm_identifiers_accepts_pss_sha256(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
-            if len(content) >= 128:
-                raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content))) + content
+            length = len(content)
+            if length < 128:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
 
         hash_algorithm = tlv(
             0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
