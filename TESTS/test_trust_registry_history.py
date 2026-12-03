@@ -129,7 +129,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             return bytes((tag, len(content))) + content
 
         for hash_oid in (
-            "06092a864886f70d0205",  # id-md5
+            "06082a864886f70d0205",  # id-md5
             "06052b0e03021a",        # id-sha1
         ):
             with self.subTest(hash_oid=hash_oid):
