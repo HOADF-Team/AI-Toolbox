@@ -112,7 +112,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         def tlv(tag: int, content: bytes) -> bytes:
             if len(content) >= 128:
                 raise AssertionError("test TLV content too large")
-            return bytes((tag, len(content)))
+            return bytes((tag, len(content))) + content
 
         algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a"))
         tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
