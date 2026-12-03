@@ -873,7 +873,7 @@ def verify_rfc3161_timestamp(
                             b"".join(block.splitlines()[1:-1]), validate=True
                         )
                     except (binascii.Error, ValueError) as exc:
-                        raise RegistryHistoryError(f"{label}_crl_der_invalid") from exc
+                        raise RegistryHistoryError(f"{label}_crl_invalid") from exc
                     _validate_crl_signature_algorithm_identifiers(crl_der, label)
                     crl_path.write_bytes(block + b"\n")
                     try:
