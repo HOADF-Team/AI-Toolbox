@@ -169,10 +169,22 @@ _WEAK_HASH_OIDS = {
 _RSASSA_PSS_OID = "1.2.840.113549.1.1.10"
 
 
+def _decode_der_nonnegative_integer(data: bytes, start: int, end: int) -> int:
+    """Decode a minimally encoded, non-negative DER INTEGER."""
+    if start >= end:
+        raise ValueError("empty RSASSA-PSS INTEGER")
+    content = data[start:end]
+    if content[0] & 0x80:
+        raise ValueError("negative RSASSA-PSS INTEGER")
+    if len(content) > 1 and content[0] == 0 and not content[1] & 0x80:
+        raise ValueError("non-minimal RSASSA-PSS INTEGER")
+    return int.from_bytes(content, "big")
+
+
 def _pss_hash_algorithm_oids(
     der: bytes, params_start: int, algorithm_end: int
 ) -> tuple[str, str]:
-    """Return PSS message and MGF1 hash OIDs, applying RFC 4055 defaults."""
+    """Validate RFC 4055 PSS parameters and return message/MGF1 hash OIDs."""
     sha1_oid = "1.3.14.3.2.26"
     mgf1_oid = "1.2.840.113549.1.1.8"
     if params_start >= algorithm_end:
@@ -189,23 +201,39 @@ def _pss_hash_algorithm_oids(
     offset = params_content_start
     while offset < params_content_end:
         tag, field_start, field_end = _read_der_tlv(der, offset)
-        if tag not in {0xA0, 0xA1, 0xA2, 0xA3} or tag in seen or tag <= previous_tag:
+        if tag not in {0xA0, 0xA1, 0x82, 0x83} or tag in seen or tag <= previous_tag:
             raise ValueError("invalid or duplicate RSASSA-PSS parameter")
         seen.add(tag)
         previous_tag = tag
         if tag == 0xA0:
-            message_hash_oid, _ = _algorithm_identifier_parts(
+            message_hash_oid, hash_params_start = _algorithm_identifier_parts(
                 der, field_start, field_end
             )
+            if hash_params_start < field_end:
+                null_tag, null_start, null_end = _read_der_tlv(der, hash_params_start)
+                if null_tag != 0x05 or null_start != null_end or null_end != field_end:
+                    raise ValueError("invalid RSASSA-PSS hash parameters")
         elif tag == 0xA1:
             mgf_oid, mgf_params_start = _algorithm_identifier_parts(
                 der, field_start, field_end
             )
             if mgf_oid != mgf1_oid or mgf_params_start >= field_end:
                 raise ValueError("unsupported RSASSA-PSS mask generation algorithm")
-            mgf_hash_oid, _ = _algorithm_identifier_parts(
+            mgf_hash_oid, hash_params_start = _algorithm_identifier_parts(
                 der, mgf_params_start, field_end
             )
+            if hash_params_start < field_end:
+                null_tag, null_start, null_end = _read_der_tlv(der, hash_params_start)
+                if null_tag != 0x05 or null_start != null_end or null_end != field_end:
+                    raise ValueError("invalid RSASSA-PSS MGF1 hash parameters")
+        elif tag == 0x82:
+            salt_length = _decode_der_nonnegative_integer(der, field_start, field_end)
+            if salt_length == 20:
+                raise ValueError("explicit DER default saltLength")
+        elif tag == 0x83:
+            trailer_field = _decode_der_nonnegative_integer(der, field_start, field_end)
+            if trailer_field != 1:
+                raise ValueError("unsupported RSASSA-PSS trailerField")
         offset = field_end
     return message_hash_oid, mgf_hash_oid
 
