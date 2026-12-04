@@ -1481,6 +1481,53 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 ):
                     verify_rfc3161_timestamp(data, response, tsa.ca_cert)
 
+    def test_rfc3161_revocation_ignores_unrelated_embedded_cms_certificate(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            unrelated_key = root / "unrelated.key"
+            unrelated_certificate = root / "unrelated.pem"
+            subprocess.run(
+                [
+                    "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                    "-keyout", str(unrelated_key), "-out", str(unrelated_certificate),
+                    "-subj", "/CN=Unrelated CMS Certificate", "-days", "2",
+                ],
+                check=True, capture_output=True, text=True, timeout=30,
+            )
+            # OpenSSL's TSA config includes this certificate in CMS SignedData.
+            # It is deliberately not an issuer or member of the TSA path.
+            tsa.config.write_text(
+                tsa.config.read_text(encoding="utf-8").replace(
+                    f"certs = {tsa.ca_cert}", f"certs = {unrelated_certificate}"
+                ),
+                encoding="utf-8",
+            )
+            data = b"unrelated CMS certificate must not affect TSA revocation"
+            response = tsa.issue(data)
+            token = root / "token.der"
+            embedded = root / "embedded.pem"
+            subprocess.run(
+                ["openssl", "ts", "-reply", "-in", str(response), "-token_out", "-out", str(token)],
+                check=True, capture_output=True, text=True, timeout=20,
+            )
+            subprocess.run(
+                ["openssl", "pkcs7", "-inform", "DER", "-in", str(token),
+                 "-print_certs", "-out", str(embedded)],
+                check=True, capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(embedded.read_bytes().count(b"-----BEGIN CERTIFICATE-----"), 2)
+
+            current_crl = tsa.generate_crl(root / "current.crl")
+            report = verify_rfc3161_timestamp(
+                data, response, tsa.ca_cert,
+                historical_tsa_crl_file=tsa.historical_crl,
+                current_tsa_crl_file=current_crl,
+                require_tsa_revocation=True,
+                now=datetime.now(timezone.utc),
+            )
+            self.assertEqual(report["status"], "verified")
+
     def test_rfc3161_timestamp_requires_valid_response_and_trusted_ca(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
