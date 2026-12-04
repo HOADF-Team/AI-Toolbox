@@ -289,12 +289,12 @@ class LocalRfc3161TSA:
             config_path = self.root / f"{name}-root-ca.cnf"
             config_path.write_text(
                 self.ca_config.read_text(encoding="utf-8")
-                + "\\n[v3_intermediate_ca_constrained]\\n"
-                + "basicConstraints = critical,CA:TRUE,pathlen:0\\n"
-                + "keyUsage = critical,keyCertSign,cRLSign\\n"
-                + "subjectKeyIdentifier = hash\\n"
-                + "authorityKeyIdentifier = keyid,issuer\\n"
-                + f"nameConstraints = critical,{name_constraints}\\n",
+                + "\n[v3_intermediate_ca_constrained]\n"
+                + "basicConstraints = critical,CA:TRUE,pathlen:0\n"
+                + "keyUsage = critical,keyCertSign,cRLSign\n"
+                + "subjectKeyIdentifier = hash\n"
+                + "authorityKeyIdentifier = keyid,issuer\n"
+                + f"nameConstraints = critical,{name_constraints}\n",
                 encoding="utf-8",
             )
             extension_name = "v3_intermediate_ca_constrained"
@@ -329,37 +329,37 @@ class LocalRfc3161TSA:
         ca_crlnumber = self.root / "intermediate-crlnumber"
         ca_new_certs.mkdir()
         ca_database.write_text("", encoding="ascii")
-        ca_serial.write_text("2000\\n", encoding="ascii")
-        ca_crlnumber.write_text("2000\\n", encoding="ascii")
+        ca_serial.write_text("2000\n", encoding="ascii")
+        ca_crlnumber.write_text("2000\n", encoding="ascii")
         self.ca_config = self.root / "intermediate-ca.cnf"
         self.ca_config.write_text(
-            "[ ca ]\\ndefault_ca = CA_default\\n"
-            "[ CA_default ]\\n"
-            f"dir = {self.root}\\n"
-            f"database = {ca_database}\\n"
-            f"new_certs_dir = {ca_new_certs}\\n"
-            f"certificate = {intermediate_cert}\\n"
-            f"private_key = {intermediate_key}\\n"
-            f"serial = {ca_serial}\\n"
-            f"crlnumber = {ca_crlnumber}\\n"
-            "default_md = sha256\\n"
-            "default_days = 2\\n"
-            "default_crl_days = 2\\n"
-            "crl_extensions = crl_ext\\n"
-            "policy = policy_any\\n"
-            "x509_extensions = v3_tsa\\n"
-            "unique_subject = no\\n"
-            "[ crl_ext ]\\n"
-            "authorityKeyIdentifier = keyid:always\\n"
-            "[ policy_any ]\\n"
-            "commonName = supplied\\n"
-            "[ v3_tsa ]\\n"
-            "basicConstraints = critical,CA:FALSE\\n"
-            "keyUsage = critical,digitalSignature,nonRepudiation\\n"
-            "extendedKeyUsage = critical,timeStamping\\n"
-            "subjectKeyIdentifier = hash\\n"
-            "authorityKeyIdentifier = keyid,issuer\\n"
-            f"subjectAltName = {san}\\n",
+            "[ ca ]\ndefault_ca = CA_default\n"
+            "[ CA_default ]\n"
+            f"dir = {self.root}\n"
+            f"database = {ca_database}\n"
+            f"new_certs_dir = {ca_new_certs}\n"
+            f"certificate = {intermediate_cert}\n"
+            f"private_key = {intermediate_key}\n"
+            f"serial = {ca_serial}\n"
+            f"crlnumber = {ca_crlnumber}\n"
+            "default_md = sha256\n"
+            "default_days = 2\n"
+            "default_crl_days = 2\n"
+            "crl_extensions = crl_ext\n"
+            "policy = policy_any\n"
+            "x509_extensions = v3_tsa\n"
+            "unique_subject = no\n"
+            "[ crl_ext ]\n"
+            "authorityKeyIdentifier = keyid:always\n"
+            "[ policy_any ]\n"
+            "commonName = supplied\n"
+            "[ v3_tsa ]\n"
+            "basicConstraints = critical,CA:FALSE\n"
+            "keyUsage = critical,digitalSignature,nonRepudiation\n"
+            "extendedKeyUsage = critical,timeStamping\n"
+            "subjectKeyIdentifier = hash\n"
+            "authorityKeyIdentifier = keyid,issuer\n"
+            f"subjectAltName = {san}\n",
             encoding="utf-8",
         )
         self._run_openssl(
@@ -368,20 +368,20 @@ class LocalRfc3161TSA:
             "-out", str(self.tsa_cert),
         )
         self.config.write_text(
-            "[ tsa ]\\ndefault_tsa = tsa_config1\\n"
-            "[ tsa_config1 ]\\n"
-            f"serial = {self.serial}\\n"
-            "crypto_device = builtin\\n"
-            f"signer_cert = {self.tsa_cert}\\n"
-            f"certs = {intermediate_cert}\\n"
-            f"signer_key = {self.tsa_key}\\n"
-            "signer_digest = sha256\\n"
-            "default_policy = 1.2.3.4.1\\n"
-            "digests = sha256, sha384, sha512\\n"
-            "accuracy = secs:1\\n"
-            "ordering = yes\\n"
-            "tsa_name = yes\\n"
-            "ess_cert_id_chain = no\\n",
+            "[ tsa ]\ndefault_tsa = tsa_config1\n"
+            "[ tsa_config1 ]\n"
+            f"serial = {self.serial}\n"
+            "crypto_device = builtin\n"
+            f"signer_cert = {self.tsa_cert}\n"
+            f"certs = {intermediate_cert}\n"
+            f"signer_key = {self.tsa_key}\n"
+            "signer_digest = sha256\n"
+            "default_policy = 1.2.3.4.1\n"
+            "digests = sha256, sha384, sha512\n"
+            "accuracy = secs:1\n"
+            "ordering = yes\n"
+            "tsa_name = yes\n"
+            "ess_cert_id_chain = no\n",
             encoding="utf-8",
         )
 
