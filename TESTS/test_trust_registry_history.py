@@ -1377,10 +1377,23 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 )
 
             # A CRL signer certificate must also be a CA. cRLSign alone
-            # must not make a non-CA certificate a valid CRL issuer.
+            # must not make a non-CA certificate a valid CRL issuer. Use a
+            # separate CA database so the same subject can be re-issued.
+            no_ca_db = root / "no-ca-index.txt"
+            no_ca_new = root / "no-ca-newcerts"
+            no_ca_serial = root / "no-ca-serial"
+            no_ca_crlnum = root / "no-ca-crlnum"
+            no_ca_new.mkdir()
+            no_ca_db.write_text("", encoding="ascii")
+            no_ca_serial.write_text("1000\\n", encoding="ascii")
+            no_ca_crlnum.write_text("5000\\n", encoding="ascii")
             no_ca_config = root / "no-ca-intermediate.cnf"
             no_ca_config.write_text(
                 no_crlsign_config.read_text(encoding="utf-8")
+                .replace(f"database = {no_crlsign_db}", f"database = {no_ca_db}")
+                .replace(f"new_certs_dir = {no_crlsign_new}", f"new_certs_dir = {no_ca_new}")
+                .replace(f"serial = {no_crlsign_serial}", f"serial = {no_ca_serial}")
+                .replace(f"crlnumber = {no_crlsign_crlnum}", f"crlnumber = {no_ca_crlnum}")
                 .replace(
                     "basicConstraints = critical,CA:TRUE,pathlen:0",
                     "basicConstraints = critical,CA:FALSE",
