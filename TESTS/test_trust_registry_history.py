@@ -1064,7 +1064,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             tsa_config.write_text(
                 "[ tsa ]\ndefault_tsa = tsa_config1\n[ tsa_config1 ]\n"
                 f"serial = {tsa_serial}\ncrypto_device = builtin\n"
-                f"signer_cert = {tsa_cert}\ncerts = {int_cert}\n"
+                f"signer_cert = {tsa_cert}\n"
                 f"signer_key = {tsa_key}\nsigner_digest = sha256\n"
                 "default_policy = 1.2.3.4.1\ndigests = sha256, sha384, sha512\n"
                 "accuracy = secs:1\nordering = yes\ntsa_name = yes\ness_cert_id_chain = no\n",
