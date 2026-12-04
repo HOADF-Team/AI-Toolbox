@@ -20,6 +20,7 @@ import trust_registry_history  # noqa: E402
 from trust_registry_history import (  # noqa: E402
     GENESIS_HASH,
     _read_bounded_file,
+    _read_der_tlv,
     _run_bounded_process,
     _enforce_pem_block_limit,
     _validate_crl_required_extensions,
@@ -321,6 +322,22 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             RegistryHistoryError, "test_crl_signature_algorithm_invalid"
         ):
             _validate_crl_signature_algorithm_identifiers(b"\x30\x80", "test")
+
+    def test_der_tlv_rejects_malformed_length_and_tag_boundaries(self) -> None:
+        cases = (
+            (b"\x1f\x01\x00", "high-tag-number DER form is unsupported"),
+            (b"\x04\x80", "invalid DER length"),
+            (b"\x04\x85\x01\x00\x00\x00\x00", "invalid DER length"),
+            (b"\x04\x82\x01", "invalid DER length"),
+            (b"\x04\x82\x00\x80" + b"\x00" * 128, "invalid DER length"),
+            (b"\x04\x81\x7f" + b"\x00" * 127, "non-minimal DER length"),
+            (b"\x04\x03ab", "truncated DER value"),
+            (b"", "truncated DER tag or length"),
+        )
+        for encoded, expected_error in cases:
+            with self.subTest(encoded=encoded[:8]):
+                with self.assertRaisesRegex(ValueError, expected_error):
+                    _read_der_tlv(encoded, 0)
 
     def test_crl_required_extensions_reject_v1_crl_with_extensions(self) -> None:
         text = (
