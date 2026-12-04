@@ -1423,6 +1423,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         invalid_eku_cases = (
             ("wrong EKU", "critical,codeSigning"),
             ("missing EKU", None),
+            ("non-critical timestamping EKU", "timeStamping"),
+            ("timestamping plus unrelated EKU", "critical,timeStamping,codeSigning"),
         )
         for label, tsa_eku in invalid_eku_cases:
             with self.subTest(case=label), tempfile.TemporaryDirectory() as temp_dir:
