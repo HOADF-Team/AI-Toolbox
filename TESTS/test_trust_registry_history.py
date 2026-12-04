@@ -1376,6 +1376,142 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     require_tsa_revocation=True, now=datetime.now(timezone.utc),
                 )
 
+            # A CRL signer certificate must also be a CA. cRLSign alone
+            # must not make a non-CA certificate a valid CRL issuer. Use a
+            # separate CA database so the same subject can be re-issued.
+            no_ca_db = root / "no-ca-index.txt"
+            no_ca_new = root / "no-ca-newcerts"
+            no_ca_serial = root / "no-ca-serial"
+            no_ca_crlnum = root / "no-ca-crlnum"
+            no_ca_new.mkdir()
+            no_ca_db.write_text("", encoding="ascii")
+            no_ca_serial.write_text("1000\\n", encoding="ascii")
+            no_ca_crlnum.write_text("5000\\n", encoding="ascii")
+            no_ca_config = root / "no-ca-intermediate.cnf"
+            no_ca_config.write_text(
+                no_crlsign_config.read_text(encoding="utf-8")
+                .replace(f"database = {no_crlsign_db}", f"database = {no_ca_db}")
+                .replace(f"new_certs_dir = {no_crlsign_new}", f"new_certs_dir = {no_ca_new}")
+                .replace(f"serial = {no_crlsign_serial}", f"serial = {no_ca_serial}")
+                .replace(f"crlnumber = {no_crlsign_crlnum}", f"crlnumber = {no_ca_crlnum}")
+                .replace(
+                    "basicConstraints = critical,CA:TRUE,pathlen:0",
+                    "basicConstraints = critical,CA:FALSE",
+                )
+                .replace(
+                    "keyUsage = critical,keyCertSign",
+                    "keyUsage = critical,digitalSignature,cRLSign",
+                ),
+                encoding="utf-8",
+            )
+            no_ca_cert = root / "no-ca-intermediate.pem"
+            run_openssl(
+                "ca", "-batch", "-config", str(no_ca_config),
+                "-in", str(int_csr), "-out", str(no_ca_cert),
+                "-extensions", "v3_intermediate",
+                "-startdate",
+                (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%y%m%d%H%M%SZ"),
+            )
+            no_ca_crl_config = root / "no-ca-crl.cnf"
+            no_ca_crl_config.write_text(
+                no_ca_config.read_text(encoding="utf-8")
+                .replace(f"certificate = {root_cert}", f"certificate = {no_ca_cert}")
+                .replace(f"private_key = {root_key}", f"private_key = {int_key}"),
+                encoding="utf-8",
+            )
+            no_ca_crl = root / "no-ca-intermediate.crl"
+            run_openssl(
+                "ca", "-gencrl", "-config", str(no_ca_crl_config),
+                "-out", str(no_ca_crl),
+            )
+            no_ca_historical_bundle = root / "no-ca-historical-bundle.pem"
+            no_ca_historical_bundle.write_bytes(
+                historical_root.read_bytes() + no_ca_crl.read_bytes()
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "rfc3161_signature_or_trust_verification_failed",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, no_ca_cert,
+                    historical_tsa_crl_file=no_ca_historical_bundle,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True, now=datetime.now(timezone.utc),
+                )
+
+            # A subordinate CA beneath a pathLenConstraint=0
+            # intermediate is invalid, even if it signs a valid CRL.
+            child_key = root / "pathlen-child.key"
+            child_csr = root / "pathlen-child.csr"
+            child_cert = root / "pathlen-child.pem"
+            run_openssl(
+                "req", "-new", "-newkey", "rsa:2048", "-nodes",
+                "-keyout", str(child_key), "-out", str(child_csr),
+                "-subj", "/CN=Path Length Child CA",
+            )
+            child_db = root / "pathlen-child-index.txt"
+            child_new = root / "pathlen-child-newcerts"
+            child_serial = root / "pathlen-child-serial"
+            child_crlnum = root / "pathlen-child-crlnum"
+            child_new.mkdir()
+            child_db.write_text("", encoding="ascii")
+            child_serial.write_text("5000\n", encoding="ascii")
+            child_crlnum.write_text("5000\n", encoding="ascii")
+            child_ca_config = root / "pathlen-child-ca.cnf"
+            child_ca_config.write_text(
+                "[ ca ]\ndefault_ca = CA_default\n[ CA_default ]\n"
+                f"database = {child_db}\nnew_certs_dir = {child_new}\n"
+                f"certificate = {int_cert}\nprivate_key = {int_key}\n"
+                f"serial = {child_serial}\ncrlnumber = {child_crlnum}\n"
+                "default_md = sha256\ndefault_days = 2\ndefault_crl_days = 2\n"
+                "crl_extensions = crl_ext\npolicy = policy_any\n"
+                "x509_extensions = v3_child\n"
+                "[ crl_ext ]\nauthorityKeyIdentifier = keyid:always\n"
+                "[ policy_any ]\ncommonName = supplied\n"
+                "[ v3_child ]\nbasicConstraints = critical,CA:TRUE,pathlen:0\n"
+                "keyUsage = critical,keyCertSign,cRLSign\n"
+                "subjectKeyIdentifier = hash\nauthorityKeyIdentifier = keyid,issuer\n",
+                encoding="utf-8",
+            )
+            run_openssl(
+                "ca", "-batch", "-config", str(child_ca_config),
+                "-in", str(child_csr), "-out", str(child_cert),
+                "-extensions", "v3_child", "-startdate",
+                (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%y%m%d%H%M%SZ"),
+            )
+            # Generate the CRL with the child CA itself as issuer. The
+            # parent CA config above is only used to issue child_cert.
+            child_crl_config = root / "pathlen-child-crl.cnf"
+            child_crl_config.write_text(
+                child_ca_config.read_text(encoding="utf-8")
+                .replace(f"certificate = {int_cert}", f"certificate = {child_cert}")
+                .replace(f"private_key = {int_key}", f"private_key = {child_key}"),
+                encoding="utf-8",
+            )
+            child_crl = root / "pathlen-child.crl"
+            run_openssl(
+                "ca", "-gencrl", "-config", str(child_crl_config),
+                "-out", str(child_crl),
+            )
+            pathlen_chain = root / "pathlen-chain.pem"
+            pathlen_chain.write_bytes(mismatch_cert.read_bytes() + child_cert.read_bytes())
+            pathlen_current_bundle = root / "pathlen-current-bundle.pem"
+            pathlen_current_bundle.write_bytes(
+                current_root.read_bytes()
+                + mismatch_crl.read_bytes()
+                + child_crl.read_bytes()
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "rfc3161_signature_or_trust_verification_failed",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, pathlen_chain,
+                    historical_tsa_crl_file=historical_bundle,
+                    current_tsa_crl_file=pathlen_current_bundle,
+                    require_tsa_revocation=True, now=datetime.now(timezone.utc),
+                )
+
             # Reproduce the stale-first-CRL bypass: two currently valid CRLs
             # from the same issuer, where the later CRL revokes the intermediate.
             # Keep the pre-revocation CRL for the duplicate-issuer regression
