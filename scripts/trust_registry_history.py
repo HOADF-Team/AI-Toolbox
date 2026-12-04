@@ -1001,32 +1001,46 @@ def verify_rfc3161_timestamp(
                 raise RegistryHistoryError("rfc3161_chain_resolution_unavailable") from exc
             if resolved_chain.returncode != 0:
                 raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
-            chain_subjects = {
-                match.group(1).strip()
-                for line in resolved_chain.stdout.splitlines()
-                if (match := re.match(
-                    r"^\s*depth=\d+:\s*(.*?)\s+\((?:untrusted|trusted)\)\s*$",
+            chain_subjects: list[str] = []
+            for line in resolved_chain.stdout.splitlines():
+                match = re.match(
+                    r"^\\s*depth=(\\d+):\\s*(.*?)\\s+\\((?:untrusted|trusted)\\)\\s*$",
                     line,
-                ))
-            }
+                )
+                if match:
+                    depth = int(match.group(1))
+                    if depth != len(chain_subjects):
+                        raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
+                    chain_subjects.append(match.group(2).strip())
             if not chain_subjects:
                 raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
+            # A subject alone is not a certificate identity. Pair each chain
+            # subject with the issuer at the next depth so a same-subject,
+            # self-signed CMS extra cannot masquerade as the TSA signer.
+            chain_links = {
+                (subject, chain_subjects[index + 1] if index + 1 < len(chain_subjects) else None)
+                for index, subject in enumerate(chain_subjects)
+            }
 
-            def certificate_subject(block: bytes, label: str) -> str:
-                cert_file = work / f"{label}-subject.pem"
-                cert_file.write_bytes(block + b"\n")
+            def certificate_identity(block: bytes, label: str) -> tuple[str, str]:
+                cert_file = work / f"{label}-identity.pem"
+                cert_file.write_bytes(block + b"\\n")
                 try:
                     result = _run_bounded_process(
                         ["openssl", "x509", "-in", str(cert_file), "-noout",
-                         "-subject", "-nameopt", "RFC2253"],
+                         "-subject", "-issuer", "-nameopt", "RFC2253"],
                         check=False, capture_output=True, text=True, timeout=20,
                     )
                 except (OSError, subprocess.TimeoutExpired) as exc:
                     raise RegistryHistoryError("tsa_certificate_inspection_unavailable") from exc
                 lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-                if result.returncode != 0 or len(lines) != 1 or not lines[0].startswith("subject="):
+                if (
+                    result.returncode != 0 or len(lines) != 2
+                    or not lines[0].startswith("subject=")
+                    or not lines[1].startswith("issuer=")
+                ):
                     raise RegistryHistoryError("tsa_certificate_inspection_failed")
-                return lines[0].split("=", 1)[1]
+                return lines[0].split("=", 1)[1], lines[1].split("=", 1)[1]
 
             # CMS certificates are untrusted hints and must be restricted to
             # the path OpenSSL resolved. The separately supplied untrusted-chain
@@ -1036,7 +1050,7 @@ def verify_rfc3161_timestamp(
             # differently from the x509 inspection output.
             resolved_cms_certificates = [
                 block for index, block in enumerate(pem_blocks)
-                if certificate_subject(block, f"tsa-cms-cert-{index}") in chain_subjects
+                if certificate_identity(block, f"tsa-cms-cert-{index}") in chain_links
             ]
             external_chain_certificates: list[bytes] = []
             if untrusted_chain_file is not None:
