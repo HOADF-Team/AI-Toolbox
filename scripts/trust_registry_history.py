@@ -929,7 +929,7 @@ def verify_rfc3161_timestamp(
             # Treat CRL inputs as PEM bundles. Validate every non-root
             # certificate supplied for the TSA path independently. This avoids
             # -crl_check_all, which would also require a CRL for the trust anchor.
-            certificate_blocks = _enforce_pem_block_limit(
+            _enforce_pem_block_limit(
                 re.findall(
                     rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
                     _read_bounded_file(
