@@ -1481,8 +1481,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             no_ca_crlnum = root / "no-ca-crlnum"
             no_ca_new.mkdir()
             no_ca_db.write_text("", encoding="ascii")
-            no_ca_serial.write_text("1000\n", encoding="ascii")
-            no_ca_crlnum.write_text("5000\n", encoding="ascii")
+            no_ca_serial.write_text("1000\\n", encoding="ascii")
+            no_ca_crlnum.write_text("5000\\n", encoding="ascii")
             no_ca_config = root / "no-ca-intermediate.cnf"
             no_ca_config.write_text(
                 no_crlsign_config.read_text(encoding="utf-8")
