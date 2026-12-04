@@ -1,10 +1,10 @@
 # Security audit coverage matrix
 
-Last verified: 2026-12-04
+Last verified: 2026-12-05
 Repository: `HOADF-Team/AI-Toolbox`
-Baseline `main`: `6fcbd2a2b0c3ad3ed642f9ef48c36c088bb4f4c0`
+Baseline `main`: `c57eed33c62d0834dfdff7a571b1143e9858a63b`
 
-> Scope: evidence-backed register for the TSA / RFC 3161 certificate-path validation and revocation scenarios reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
+> Scope: evidence-backed register for the TSA / RFC 3161 certificate-path validation and revocation scenarios, plus shared security-critical file-handling primitives reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
 
 | ID | Component / condition | Type | Test | Expected result | Actual result / evidence | Commit / PR | Date | Status |
 |---|---|---|---|---|---|---|---|---|
@@ -28,7 +28,7 @@ Baseline `main`: `6fcbd2a2b0c3ad3ed642f9ef48c36c088bb4f4c0`
 | DER-TLV-BOUNDARIES-001 | DER TLV decoder rejects malformed length encodings, truncated values, and unsupported high-tag-number form | Negative / boundary | `TESTS/test_trust_registry_history.py` | Reject non-canonical, truncated, indefinite, oversized-length, and unsupported-tag TLVs | PR #306 full unit test suite passed; post-merge Python quality (run `47364563321`), Security tools smoke tests (`47364563140`), and SBOM/build provenance (`47364563314`) all succeeded on merge commit `71aadaf0` | `71aadaf0` / #306 | 2026-12-04 | PASSED |
 | DER-OID-BOUNDARIES-001 | DER OBJECT IDENTIFIER decoder handles valid first-arc forms and rejects empty, non-minimal, and truncated base-128 arcs | Negative / boundary / regression | `TESTS/test_trust_registry_history.py` | Decode first arcs 0, 1, and 2 including a multi-octet combined first subidentifier; reject empty content, non-minimal arc encoding, and truncated continuation | PR #308 Python quality and Security tools smoke tests succeeded; post-merge Python quality (run `47371912204`), Security tools smoke tests (`47371912013`), and SBOM/build provenance (`47371912029`) all completed successfully on merge commit `67f048fd` | `67f048fd` / #308 | 2026-12-04 | PASSED |
 
-| PEM-CERTIFICATE-BLOCK-STRICT-001 | Certificate PEM inputs reject incomplete boundaries and invalid Base64 instead of silently ignoring malformed blocks | Negative / boundary / regression | `TESTS/test_trust_registry_history.py` | Reject unmatched BEGIN/END markers, empty certificate blocks, and invalid Base64 in embedded, external-chain, and trust-bundle certificate inputs | PR #310 full unit suite passed; post-merge Python quality (run `47378885840`), Security tools smoke tests (`47378885910`), Validate catalog (`47378886078`), and SBOM/build provenance (`47378885955`) all completed successfully on merge commit `6fcbd2a2` | `6fcbd2a2` / #310 | 2026-12-04 | PASSED |
+| PEM-CERTIFICATE-BLOCK-STRICT-001 | Certificate PEM inputs reject incomplete boundaries and invalid Base64 instead of silently ignoring malformed blocks | Negative / boundary / regression | `TESTS/test_trust_registry_history.py` | Reject unmatched BEGIN/END markers, empty certificate blocks, and invalid Base64 in embedded, external-chain, and trust-bundle certificate inputs | PR #310 full unit suite passed; post-merge Python quality (run `47378885840`), Security tools smoke tests (`47378885910`), Validate catalog (`47378886078`), and SBOM/build provenance (`47378885955`) all completed successfully on merge commit `6fcbd2a2` | `6fcbd2a2` / #310 | 2026-12-04 | PASSED |\n| FILE-READ-FIFO-001 | Descriptor-relative reader must reject named pipes without blocking before regular-file validation | Negative / boundary / regression | `TESTS/test_runtime_run_archive.py`, `scripts/safe_archive_io.py` | Open FIFO nonblocking, then reject it with `not_a_regular_file`; never wait for a FIFO peer | Regression test added; PR CI pending | Pending | 2026-12-05 | IN_PROGRESS |
 
 ## Open findings and uncovered work
 
