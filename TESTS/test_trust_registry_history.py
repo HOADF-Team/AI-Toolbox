@@ -1884,6 +1884,51 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 ):
                     verify_rfc3161_timestamp(data, response, tsa.ca_cert)
 
+    def test_rfc3161_revocation_ignores_same_name_different_key_cms_certificate(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            unrelated = tsa.create_unrelated_tsa_certificate()
+            tsa.revoke_certificate(unrelated)
+            tsa.config.write_text(
+                tsa.config.read_text(encoding="utf-8").replace(
+                    f"certs = {tsa.ca_cert}", f"certs = {unrelated}"
+                ),
+                encoding="utf-8",
+            )
+            data = b"same subject and issuer do not identify a certificate"
+            response = tsa.issue(data)
+            current_crl = tsa.generate_crl(root / "current.crl")
+            report = verify_rfc3161_timestamp(
+                data, response, tsa.ca_cert,
+                historical_tsa_crl_file=tsa.historical_crl,
+                current_tsa_crl_file=current_crl,
+                require_tsa_revocation=True,
+                now=datetime.now(timezone.utc),
+            )
+            self.assertEqual(report["status"], "verified")
+
+    def test_rfc3161_revocation_ignores_unused_external_chain_certificate(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            unrelated = tsa.create_unrelated_tsa_certificate()
+            tsa.revoke_certificate(unrelated)
+            external_chain = root / "external-chain.pem"
+            external_chain.write_bytes(unrelated.read_bytes())
+            data = b"unused external certificate must not become a CRL target"
+            response = tsa.issue(data)
+            current_crl = tsa.generate_crl(root / "current.crl")
+            report = verify_rfc3161_timestamp(
+                data, response, tsa.ca_cert,
+                untrusted_chain_file=external_chain,
+                historical_tsa_crl_file=tsa.historical_crl,
+                current_tsa_crl_file=current_crl,
+                require_tsa_revocation=True,
+                now=datetime.now(timezone.utc),
+            )
+            self.assertEqual(report["status"], "verified")
+
     def test_rfc3161_timestamp_requires_valid_response_and_trusted_ca(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
