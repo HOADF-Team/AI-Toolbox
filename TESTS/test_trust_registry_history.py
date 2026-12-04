@@ -1327,6 +1327,55 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 )
             current_bundle.write_bytes(current_root.read_bytes() + current_int.read_bytes())
 
+            # The CRL signature may be cryptographically valid while the
+            # issuer certificate does not authorize CRL signing. OpenSSL must
+            # reject that issuer through its cRLSign keyUsage requirement.
+            no_crlsign_db = root / "no-crlsign-index.txt"
+            no_crlsign_new = root / "no-crlsign-newcerts"
+            no_crlsign_serial = root / "no-crlsign-serial"
+            no_crlsign_crlnum = root / "no-crlsign-crlnum"
+            no_crlsign_new.mkdir()
+            no_crlsign_db.write_text("", encoding="ascii")
+            no_crlsign_serial.write_text("1000\n", encoding="ascii")
+            no_crlsign_crlnum.write_text("4000\n", encoding="ascii")
+            no_crlsign_config = root / "no-crlsign-intermediate.cnf"
+            no_crlsign_config.write_text(
+                mismatch_config.read_text(encoding="utf-8")
+                .replace(f"database = {mismatch_db}", f"database = {no_crlsign_db}")
+                .replace(f"new_certs_dir = {mismatch_new}", f"new_certs_dir = {no_crlsign_new}")
+                .replace(f"certificate = {mismatch_cert}", f"certificate = {root_cert}")
+                .replace(f"private_key = {int_key}", f"private_key = {root_key}")
+                .replace(f"serial = {mismatch_serial}", f"serial = {no_crlsign_serial}")
+                .replace(f"crlnumber = {mismatch_crlnum}", f"crlnumber = {no_crlsign_crlnum}")
+                .replace(
+                    "keyUsage = critical,keyCertSign,cRLSign",
+                    "keyUsage = critical,keyCertSign",
+                )
+                .replace(
+                    "subjectKeyIdentifier = 01:02:03:04:05:06:07:08",
+                    "subjectKeyIdentifier = hash",
+                ),
+                encoding="utf-8",
+            )
+            no_crlsign_cert = root / "no-crlsign-intermediate.pem"
+            run_openssl(
+                "ca", "-batch", "-config", str(no_crlsign_config),
+                "-in", str(int_csr), "-out", str(no_crlsign_cert),
+                "-extensions", "v3_intermediate",
+                "-startdate",
+                (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%y%m%d%H%M%SZ"),
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "historical_tsa_revocation_or_crl_verification_failed",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, no_crlsign_cert,
+                    historical_tsa_crl_file=historical_bundle,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True, now=datetime.now(timezone.utc),
+                )
+
             # Reproduce the stale-first-CRL bypass: two currently valid CRLs
             # from the same issuer, where the later CRL revokes the intermediate.
             # Keep the pre-revocation CRL for the duplicate-issuer regression
