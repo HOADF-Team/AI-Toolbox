@@ -28,6 +28,26 @@ MAX_TSA_CERTIFICATE_BLOCKS = 64
 MAX_TSA_CRL_BLOCKS = 32
 
 
+def _extract_pem_blocks(data: bytes, label: str, error_code: str) -> list[bytes]:
+    """Extract complete PEM blocks and reject malformed matching boundaries or Base64."""
+    begin = f"-----BEGIN {label}-----".encode("ascii")
+    end = f"-----END {label}-----".encode("ascii")
+    pattern = re.escape(begin) + rb"(.*?)" + re.escape(end)
+    matches = list(re.finditer(pattern, data, re.DOTALL))
+    if data.count(begin) != len(matches) or data.count(end) != len(matches):
+        raise RegistryHistoryError(error_code)
+    blocks = [match.group(0) for match in matches]
+    for block in blocks:
+        body = b"".join(block.splitlines()[1:-1])
+        try:
+            if not body:
+                raise ValueError("empty PEM body")
+            base64.b64decode(body, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise RegistryHistoryError(error_code) from exc
+    return blocks
+
+
 def _enforce_pem_block_limit(
     blocks: list[bytes], max_blocks: int, error_code: str
 ) -> list[bytes]:
@@ -395,6 +415,8 @@ class RFC3161TrustSnapshot:
     untrusted_chain_file: Path | None
     historical_tsa_crl_file: Path | None
     current_tsa_crl_file: Path | None
+    trusted_ca_certificates: tuple[bytes, ...]
+    untrusted_chain_certificates: tuple[bytes, ...]
 
     def __init__(
         self,
@@ -403,6 +425,8 @@ class RFC3161TrustSnapshot:
         historical_tsa_crl_file: Path | None = None,
         current_tsa_crl_file: Path | None = None,
         *,
+        trusted_ca_certificates: tuple[bytes, ...],
+        untrusted_chain_certificates: tuple[bytes, ...],
         _token: object,
     ) -> None:
         if _token is not _TSA_TRUST_SNAPSHOT_TOKEN:
@@ -411,6 +435,8 @@ class RFC3161TrustSnapshot:
         object.__setattr__(self, "untrusted_chain_file", untrusted_chain_file)
         object.__setattr__(self, "historical_tsa_crl_file", historical_tsa_crl_file)
         object.__setattr__(self, "current_tsa_crl_file", current_tsa_crl_file)
+        object.__setattr__(self, "trusted_ca_certificates", trusted_ca_certificates)
+        object.__setattr__(self, "untrusted_chain_certificates", untrusted_chain_certificates)
 
 
 def _make_rfc3161_trust_snapshot_from_pinned_paths(
@@ -419,12 +445,38 @@ def _make_rfc3161_trust_snapshot_from_pinned_paths(
     historical_tsa_crl_file: Path | None = None,
     current_tsa_crl_file: Path | None = None,
 ) -> RFC3161TrustSnapshot:
-    """Wrap paths already pinned by the archive verifier's private snapshot step."""
+    """Validate and wrap paths already pinned by the archive verifier."""
+    trusted_ca_certificates = tuple(_enforce_pem_block_limit(
+        _extract_pem_blocks(
+            _read_bounded_file(
+                trusted_ca_file, MAX_TSA_TRUST_FILE_BYTES,
+                "timestamp_trust_bundle_unavailable",
+            ),
+            "CERTIFICATE", "timestamp_trust_bundle_invalid",
+        ),
+        MAX_TSA_CERTIFICATE_BLOCKS,
+        "timestamp_trust_certificate_count_limit_exceeded",
+    ))
+    untrusted_chain_certificates: tuple[bytes, ...] = ()
+    if untrusted_chain_file is not None:
+        untrusted_chain_certificates = tuple(_enforce_pem_block_limit(
+            _extract_pem_blocks(
+                _read_bounded_file(
+                    untrusted_chain_file, MAX_TSA_TRUST_FILE_BYTES,
+                    "timestamp_untrusted_chain_unavailable",
+                ),
+                "CERTIFICATE", "timestamp_untrusted_chain_invalid",
+            ),
+            MAX_TSA_CERTIFICATE_BLOCKS,
+            "rfc3161_certificate_count_limit_exceeded",
+        ))
     return RFC3161TrustSnapshot(
         trusted_ca_file,
         untrusted_chain_file,
         historical_tsa_crl_file,
         current_tsa_crl_file,
+        trusted_ca_certificates=trusted_ca_certificates,
+        untrusted_chain_certificates=untrusted_chain_certificates,
         _token=_TSA_TRUST_SNAPSHOT_TOKEN,
     )
 
@@ -848,6 +900,41 @@ def verify_rfc3161_timestamp(
                     "current_tsa_crl_unavailable",
                 )
         assert timestamp_response is not None and trusted_ca_file is not None
+        # Validate complete certificate bundles before OpenSSL consumes them.
+        # OpenSSL may accept the first valid PEM certificate and ignore a
+        # malformed trailing block, which would otherwise hide bad input.
+        root_blocks: list[bytes] = (
+            list(trust_snapshot.trusted_ca_certificates)
+            if trust_snapshot is not None else []
+        )
+        external_chain_blocks: list[bytes] = (
+            list(trust_snapshot.untrusted_chain_certificates)
+            if trust_snapshot is not None else []
+        )
+        if trust_snapshot is None:
+            root_blocks = _enforce_pem_block_limit(
+                _extract_pem_blocks(
+                    _read_bounded_file(
+                        trusted_ca_file, MAX_TSA_TRUST_FILE_BYTES,
+                        "timestamp_trust_bundle_unavailable",
+                    ),
+                    "CERTIFICATE", "timestamp_trust_bundle_invalid",
+                ),
+                MAX_TSA_CERTIFICATE_BLOCKS,
+                "timestamp_trust_certificate_count_limit_exceeded",
+            )
+            if untrusted_chain_file is not None:
+                external_chain_blocks = _enforce_pem_block_limit(
+                    _extract_pem_blocks(
+                        _read_bounded_file(
+                            untrusted_chain_file, MAX_TSA_TRUST_FILE_BYTES,
+                            "timestamp_untrusted_chain_unavailable",
+                        ),
+                        "CERTIFICATE", "timestamp_untrusted_chain_invalid",
+                    ),
+                    MAX_TSA_CERTIFICATE_BLOCKS,
+                    "rfc3161_certificate_count_limit_exceeded",
+                )
         data_path = work / "timestamped-data.bin"
         data_path.write_bytes(data)
         try:
@@ -927,13 +1014,12 @@ def verify_rfc3161_timestamp(
                 raise RegistryHistoryError("rfc3161_revocation_tools_unavailable") from exc
 
             pem_blocks = _enforce_pem_block_limit(
-                re.findall(
-                    rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+                _extract_pem_blocks(
                     _read_bounded_file(
                         token_certs_path, MAX_TSA_TRUST_FILE_BYTES,
                         "rfc3161_certificate_chain_output_too_large_or_unsafe",
                     ),
-                    flags=re.DOTALL,
+                    "CERTIFICATE", "rfc3161_embedded_signer_chain_invalid",
                 ),
                 MAX_TSA_CERTIFICATE_BLOCKS,
                 "rfc3161_certificate_count_limit_exceeded",
@@ -942,19 +1028,10 @@ def verify_rfc3161_timestamp(
                 raise RegistryHistoryError("rfc3161_embedded_signer_chain_missing")
             chain_path = work / "untrusted-chain.pem"
             chain_bytes = b"\n".join(pem_blocks) + b"\n"
-            external_chain_blocks: list[bytes] = []
             if untrusted_chain_file is not None:
                 external_chain_bytes = _read_bounded_file(
                     untrusted_chain_file, MAX_TSA_TRUST_FILE_BYTES,
                     "timestamp_untrusted_chain_unavailable",
-                )
-                external_chain_blocks = _enforce_pem_block_limit(
-                    re.findall(
-                        rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
-                        external_chain_bytes, flags=re.DOTALL,
-                    ),
-                    MAX_TSA_CERTIFICATE_BLOCKS,
-                    "rfc3161_certificate_count_limit_exceeded",
                 )
                 chain_bytes += external_chain_bytes
             chain_path.write_bytes(chain_bytes)
@@ -963,28 +1040,16 @@ def verify_rfc3161_timestamp(
             # certificate supplied for the TSA path independently. This avoids
             # -crl_check_all, which would also require a CRL for the trust anchor.
             certificate_blocks = _enforce_pem_block_limit(
-                re.findall(
-                    rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+                _extract_pem_blocks(
                     _read_bounded_file(
                         chain_path, MAX_TSA_CHAIN_BYTES,
                         "rfc3161_certificate_chain_output_too_large_or_unsafe",
-                    ), flags=re.DOTALL,
+                    ),
+                    "CERTIFICATE", "rfc3161_certificate_chain_invalid",
                 ),
                 MAX_TSA_CERTIFICATE_BLOCKS,
                 "rfc3161_certificate_count_limit_exceeded",
             )
-            root_blocks = _enforce_pem_block_limit(
-                re.findall(
-                    rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
-                    _read_bounded_file(
-                        trusted_ca_file, MAX_TSA_TRUST_FILE_BYTES,
-                        "timestamp_trust_bundle_unavailable",
-                    ), flags=re.DOTALL,
-                ),
-                MAX_TSA_CERTIFICATE_BLOCKS,
-                "timestamp_trust_certificate_count_limit_exceeded",
-            )
-
             def certificate_fingerprint(block: bytes, label: str) -> str:
                 cert_file = work / f"{label}.pem"
                 cert_file.write_bytes(block + b"\n")
@@ -1004,12 +1069,12 @@ def verify_rfc3161_timestamp(
                 for index, block in enumerate(root_blocks)
             }
             signer_blocks = _enforce_pem_block_limit(
-                re.findall(
-                    rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+                _extract_pem_blocks(
                     _read_bounded_file(
                         signer_path, MAX_TSA_TRUST_FILE_BYTES,
                         "rfc3161_signer_certificate_output_too_large_or_unsafe",
-                    ), flags=re.DOTALL,
+                    ),
+                    "CERTIFICATE", "rfc3161_signer_certificate_invalid",
                 ),
                 1,
                 "rfc3161_signer_certificate_invalid",

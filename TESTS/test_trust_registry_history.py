@@ -24,6 +24,7 @@ from trust_registry_history import (  # noqa: E402
     _decode_der_oid,
     _run_bounded_process,
     _enforce_pem_block_limit,
+    _extract_pem_blocks,
     _validate_crl_required_extensions,
     _validate_crl_signature_algorithm_identifiers,
     RegistryHistoryError,
@@ -689,6 +690,22 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 timeout=0.05,
             )
 
+    def test_pem_certificate_extractor_rejects_malformed_block_boundaries_and_base64(self) -> None:
+        valid_body = base64.b64encode(b"synthetic-der").decode("ascii").encode("ascii")
+        valid = b"-----BEGIN CERTIFICATE-----\n" + valid_body + b"\n-----END CERTIFICATE-----\n"
+        self.assertEqual(_extract_pem_blocks(valid, "CERTIFICATE", "pem_invalid"), [valid.rstrip()])
+
+        malformed_cases = (
+            valid + b"\n-----BEGIN CERTIFICATE-----\n" + valid_body + b"\n",
+            valid + b"\n-----END CERTIFICATE-----\n",
+            valid + b"\n-----BEGIN CERTIFICATE-----\nnot-base64!\n-----END CERTIFICATE-----\n",
+            valid + b"\n-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n",
+        )
+        for payload in malformed_cases:
+            with self.subTest(payload=payload[-80:]):
+                with self.assertRaisesRegex(RegistryHistoryError, "pem_invalid"):
+                    _extract_pem_blocks(payload, "CERTIFICATE", "pem_invalid")
+
     def test_pem_bundle_rejects_excessive_certificate_count(self) -> None:
         blocks = [b"certificate"] * 3
         self.assertEqual(_enforce_pem_block_limit(blocks, 3, "too_many"), blocks)
@@ -974,6 +991,25 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 accepted["tsa_revocation"],
                 "historical_and_current_crl_verified_for_tsa_and_intermediates",
             )
+
+            # OpenSSL accepts the first valid certificate and silently ignores
+            # a malformed trailing PEM certificate block. The application must
+            # reject the malformed trust bundle before using that partial parse.
+            malformed_ca_bundle = root / "malformed-ca-bundle.pem"
+            malformed_ca_bundle.write_bytes(
+                ca_cert.read_bytes()
+                + b"\n-----BEGIN CERTIFICATE-----\nnot-base64!\n"
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError, "timestamp_trust_bundle_invalid"
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, malformed_ca_bundle, tsa_cert,
+                    historical_tsa_crl_file=historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=now,
+                )
 
             # A newer CRL with a reused/lower number is a rollback even when
             # both CRLs are currently inside their validity windows.
@@ -2761,7 +2797,9 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             response = root / "response.tsr"
             ca_file = root / "trusted-ca.pem"
             response.write_bytes(b"timestamp response")
-            ca_file.write_bytes(b"already pinned trusted CA")
+            ca_file.write_bytes(
+                b"-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----\n"
+            )
             snapshot = _make_rfc3161_trust_snapshot_from_pinned_paths(trusted_ca_file=ca_file)
             details = subprocess.CompletedProcess(
                 args=["openssl"], returncode=0,
