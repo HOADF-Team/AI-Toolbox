@@ -994,11 +994,140 @@ def verify_rfc3161_timestamp(
             )
             if len(signer_blocks) != 1:
                 raise RegistryHistoryError("rfc3161_signer_certificate_invalid")
-            candidate_certificates: dict[str, bytes] = {}
-            for index, block in enumerate(signer_blocks + certificate_blocks):
-                fingerprint = certificate_fingerprint(block, f"tsa-chain-cert-{index}")
+            # OpenSSL's human-readable chain output identifies path nodes by
+            # depth and distinguished name, not by certificate fingerprint.
+            # Resolve each non-root node against the actual child's AKI and the
+            # candidate issuer's SKI. Subject/issuer names alone are not unique.
+            try:
+                resolved_chain = _run_bounded_process(
+                    [
+                        "openssl", "verify", "-show_chain", "-nameopt", "RFC2253",
+                        "-CAfile", str(trusted_ca_file), "-untrusted", str(chain_path),
+                        "-purpose", "timestampsign", "-attime", attime, str(signer_path),
+                    ],
+                    check=False, capture_output=True, text=True, timeout=20,
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise RegistryHistoryError("rfc3161_chain_resolution_unavailable") from exc
+            if resolved_chain.returncode != 0:
+                raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
+
+            chain_subjects: list[str] = []
+            for line in resolved_chain.stdout.splitlines():
+                match = re.match(
+                    r"^\\s*depth=(\\d+):\\s*(.*?)\\s+\\((?:untrusted|trusted)\\)\\s*$",
+                    line,
+                )
+                if match:
+                    depth = int(match.group(1))
+                    if depth != len(chain_subjects):
+                        raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
+                    chain_subjects.append(match.group(2).strip())
+            if len(chain_subjects) < 2:
+                raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
+
+            def certificate_identity(
+                block: bytes, label: str
+            ) -> tuple[str, str, str | None, str | None]:
+                cert_file = work / f"{label}-identity.pem"
+                cert_file.write_bytes(block + b"\\n")
+                try:
+                    result = _run_bounded_process(
+                        [
+                            "openssl", "x509", "-in", str(cert_file), "-noout",
+                            "-subject", "-issuer",
+                            "-ext", "subjectKeyIdentifier,authorityKeyIdentifier",
+                            "-nameopt", "RFC2253",
+                        ],
+                        check=False, capture_output=True, text=True, timeout=20,
+                    )
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    raise RegistryHistoryError("tsa_certificate_inspection_unavailable") from exc
+                lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+                if (
+                    result.returncode != 0 or len(lines) < 2
+                    or not lines[0].startswith("subject=")
+                    or not lines[1].startswith("issuer=")
+                ):
+                    raise RegistryHistoryError("tsa_certificate_inspection_failed")
+
+                def key_identifier(extension_name: str) -> str | None:
+                    extension = re.search(
+                        rf"X509v3 {extension_name}:\\s*\\n\\s*([^\\n]+)",
+                        result.stdout,
+                    )
+                    if extension is None:
+                        return None
+                    key_id = re.search(
+                        r"(?i)(?:keyid:)?([0-9a-f]{2}(?::[0-9a-f]{2})+)",
+                        extension.group(1),
+                    )
+                    return key_id.group(1).replace(":", "").lower() if key_id else None
+
+                return (
+                    lines[0].split("=", 1)[1],
+                    lines[1].split("=", 1)[1],
+                    key_identifier("Subject Key Identifier"),
+                    key_identifier("Authority Key Identifier"),
+                )
+
+            trusted_identities = [
+                certificate_identity(block, f"trusted-root-{index}")
+                for index, block in enumerate(root_blocks)
+            ]
+            candidate_identities = [
+                (block, certificate_identity(block, f"tsa-chain-cert-{index}"))
+                for index, block in enumerate(certificate_blocks)
+            ]
+            signer_identity = certificate_identity(signer_blocks[0], "tsa-signer")
+            candidate_certificates: dict[str, bytes] = {
+                certificate_fingerprint(signer_blocks[0], "tsa-signer-fingerprint"): signer_blocks[0]
+            }
+            child_authority_key_id = signer_identity[3]
+
+            # Depth zero is the exact signer extracted from CMS SignerInfo. Do
+            # not admit another CMS certificate with matching names as a
+            # substitute. Each following node must match both the OpenSSL path
+            # names and the child's AKI -> issuer SKI link.
+            for depth in range(1, len(chain_subjects)):
+                expected_subject = chain_subjects[depth]
+                expected_issuer = (
+                    chain_subjects[depth + 1]
+                    if depth + 1 < len(chain_subjects) else None
+                )
+
+                def matches_path_node(identity: tuple[str, str, str | None, str | None]) -> bool:
+                    subject, issuer, subject_key_id, _ = identity
+                    if subject != expected_subject or issuer != expected_issuer:
+                        return False
+                    if child_authority_key_id is not None:
+                        return subject_key_id == child_authority_key_id
+                    return True
+
+                if depth == len(chain_subjects) - 1:
+                    trusted_matches = [
+                        identity for identity in trusted_identities
+                        if matches_path_node(identity)
+                    ]
+                    if len(trusted_matches) == 1:
+                        break
+                    raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
+
+                path_matches = [
+                    (block, identity)
+                    for block, identity in candidate_identities
+                    if matches_path_node(identity)
+                ]
+                if len(path_matches) != 1:
+                    raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
+                selected_block, selected_identity = path_matches[0]
+                fingerprint = certificate_fingerprint(
+                    selected_block, f"tsa-selected-chain-cert-{depth}"
+                )
                 if fingerprint not in trusted_fingerprints:
-                    candidate_certificates[fingerprint] = block
+                    candidate_certificates[fingerprint] = selected_block
+                child_authority_key_id = selected_identity[3]
+
             if not candidate_certificates:
                 raise RegistryHistoryError("rfc3161_non_root_chain_missing")
 
