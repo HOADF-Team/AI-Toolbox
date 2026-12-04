@@ -1362,6 +1362,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "ca", "-batch", "-config", str(no_crlsign_config),
                 "-in", str(int_csr), "-out", str(no_crlsign_cert),
                 "-extensions", "v3_intermediate",
+                "-startdate",
+                (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%y%m%d%H%M%SZ"),
             )
             with self.assertRaisesRegex(
                 RegistryHistoryError,
