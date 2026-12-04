@@ -1090,8 +1090,12 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "-print_certs", "-out", str(token_certificates),
             )
             embedded_certificates = token_certificates.read_bytes()
-            self.assertIn(b"Ephemeral TSA Signer", embedded_certificates)
-            self.assertNotIn(b"Ephemeral Intermediate CA", embedded_certificates)
+            # The issuer DN names the intermediate CA even when that CA's
+            # certificate is absent. Count PEM certificate blocks instead.
+            self.assertEqual(
+                embedded_certificates.count(b"-----BEGIN CERTIFICATE-----"), 1
+            )
+            self.assertIn(b"subject=CN=Ephemeral TSA Signer", embedded_certificates)
             run_openssl("ca", "-gencrl", "-config", str(root_config), "-out", str(current_root))
             run_openssl("ca", "-gencrl", "-config", str(int_config), "-out", str(current_int))
             historical_bundle.write_bytes(historical_root.read_bytes() + historical_int.read_bytes())
