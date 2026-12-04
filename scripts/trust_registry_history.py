@@ -1028,10 +1028,34 @@ def verify_rfc3161_timestamp(
                     raise RegistryHistoryError("tsa_certificate_inspection_failed")
                 return lines[0].split("=", 1)[1]
 
+            # CMS certificates are untrusted hints and must be restricted to
+            # the path OpenSSL resolved. The separately supplied untrusted-chain
+            # file is explicit host input; retain its certificates as revocation
+            # targets as well, so an intermediate cannot disappear merely
+            # because OpenSSL's human-readable chain output formats its subject
+            # differently from the x509 inspection output.
+            resolved_cms_certificates = [
+                block for index, block in enumerate(pem_blocks)
+                if certificate_subject(block, f"tsa-cms-cert-{index}") in chain_subjects
+            ]
+            external_chain_certificates: list[bytes] = []
+            if untrusted_chain_file is not None:
+                external_chain_bytes = _read_bounded_file(
+                    untrusted_chain_file, MAX_TSA_TRUST_FILE_BYTES,
+                    "timestamp_untrusted_chain_unavailable",
+                )
+                external_chain_certificates = _enforce_pem_block_limit(
+                    re.findall(
+                        rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+                        external_chain_bytes, flags=re.DOTALL,
+                    ),
+                    MAX_TSA_CERTIFICATE_BLOCKS,
+                    "rfc3161_certificate_count_limit_exceeded",
+                )
+
             candidate_certificates: dict[str, bytes] = {}
-            for index, block in enumerate(signer_blocks + certificate_blocks):
-                if certificate_subject(block, f"tsa-chain-cert-{index}") not in chain_subjects:
-                    continue
+            candidate_blocks = signer_blocks + resolved_cms_certificates + external_chain_certificates
+            for index, block in enumerate(candidate_blocks):
                 fingerprint = certificate_fingerprint(block, f"tsa-chain-cert-{index}")
                 if fingerprint not in trusted_fingerprints:
                     candidate_certificates[fingerprint] = block
