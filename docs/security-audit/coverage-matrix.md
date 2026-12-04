@@ -4,7 +4,7 @@ Last verified: 2026-12-04
 Repository: `HOADF-Team/AI-Toolbox`
 Baseline `main`: `b4e06363478a51024de810df896702d32dd066c7`
 
-> Scope: evidence-backed register for the TSA / RFC 3161 / CRL scenarios reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
+> Scope: evidence-backed register for the TSA / RFC 3161 certificate-path validation and revocation scenarios reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
 
 | ID | Component / condition | Type | Test | Expected result | Actual result / evidence | Commit / PR | Date | Status |
 |---|---|---|---|---|---|---|---|---|
@@ -29,5 +29,5 @@ Baseline `main`: `b4e06363478a51024de810df896702d32dd066c7`
 ## Open findings and uncovered work
 
 - **TSA-CERT-ID-ONE-OCTET-001 (BLOCKED):** a parser edge case was investigated, but the proposed end-to-end regression did not reach the application's certificate-identity resolver. OpenSSL 3.5.5 rejected the chain earlier during `openssl ts -verify` with `rfc3161_signature_or_trust_verification_failed`, including after adjusting the competing trust anchor to use the same public key. Local experiments reproduced OpenSSL issuer-lookup failure for the short key-identifier encodings. No application vulnerability is claimed and the parser-only change was not merged. Revisit only after establishing a standards-valid certificate profile and supported OpenSSL behavior that reaches the application resolver.
-- Other PKI areas (OCSP, certificate policies / policy constraints, malformed DER/PEM variants, and broader application authentication/authorization) remain unassessed in this scoped register. DNS Name Constraints has a dedicated regression test; PR #295 CI and all post-merge workflows succeeded.
+- Other PKI areas (OCSP, malformed DER/PEM variants, and broader application authentication/authorization) remain unassessed in this scoped register. Certificate Policies / Policy Constraints and DNS Name Constraints have dedicated regression tests; their implementation PRs and recorded CI checks succeeded.
 - Recheck current `main`, open PRs and CI before every new change.
