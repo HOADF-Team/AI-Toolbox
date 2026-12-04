@@ -1419,6 +1419,26 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             self.assertEqual(report["status"], "verified")
             self.assertTrue(report["gen_time"].endswith("+00:00"))
 
+    def test_rfc3161_rejects_tsa_certificate_without_timestamping_eku(self) -> None:
+        invalid_eku_cases = (
+            ("wrong EKU", "critical,codeSigning"),
+            ("missing EKU", None),
+        )
+        for label, tsa_eku in invalid_eku_cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as temp_dir:
+                tsa = LocalRfc3161TSA(Path(temp_dir), tsa_eku=tsa_eku)
+                result = subprocess.run(
+                    [
+                        "openssl", "verify", "-purpose", "timestampsign",
+                        "-CAfile", str(tsa.ca_cert), str(tsa.tsa_cert),
+                    ],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                )
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_rfc3161_timestamp_requires_valid_response_and_trusted_ca(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
