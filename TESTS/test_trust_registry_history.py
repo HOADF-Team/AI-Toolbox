@@ -1109,6 +1109,63 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             )
             self.assertEqual(accepted["status"], "verified")
 
+            # Build a second intermediate certificate with the same subject and
+            # public key, but a deliberately different Subject Key Identifier.
+            # Its CRL is correctly signed by the intermediate private key and
+            # has the same issuer DN, while its AKI does not identify int_cert.
+            mismatch_db = root / "mismatch-index.txt"
+            mismatch_new = root / "mismatch-newcerts"
+            mismatch_serial = root / "mismatch-serial"
+            mismatch_crlnum = root / "mismatch-crlnum"
+            mismatch_new.mkdir()
+            mismatch_db.write_text("", encoding="ascii")
+            mismatch_serial.write_text("3000\\n", encoding="ascii")
+            mismatch_crlnum.write_text("3000\\n", encoding="ascii")
+            mismatch_config = root / "mismatch-intermediate.cnf"
+            mismatch_config.write_text(
+                "[ ca ]\\ndefault_ca = CA_default\\n[ CA_default ]\\n"
+                f"database = {mismatch_db}\\nnew_certs_dir = {mismatch_new}\\n"
+                f"certificate = {root_cert}\\nprivate_key = {root_key}\\n"
+                f"serial = {mismatch_serial}\\ncrlnumber = {mismatch_crlnum}\\n"
+                "default_md = sha256\\ndefault_days = 3\\ndefault_crl_days = 3\\n"
+                "crl_extensions = crl_ext\\npolicy = policy_any\\n"
+                "x509_extensions = v3_intermediate\\n"
+                "[ crl_ext ]\\nauthorityKeyIdentifier = keyid:always\\n"
+                "[ policy_any ]\\ncommonName = supplied\\n"
+                "[ v3_intermediate ]\\nbasicConstraints = critical,CA:TRUE,pathlen:0\\n"
+                "keyUsage = critical,keyCertSign,cRLSign\\n"
+                "subjectKeyIdentifier = 01:02:03:04:05:06:07:08\\n"
+                "authorityKeyIdentifier = keyid,issuer\\n",
+                encoding="utf-8",
+            )
+            mismatch_cert = root / "mismatched-ski-intermediate.pem"
+            run_openssl(
+                "ca", "-batch", "-config", str(mismatch_config), "-in", str(int_csr),
+                "-out", str(mismatch_cert), "-extensions", "v3_intermediate",
+            )
+            mismatch_crl = root / "mismatched-aki.crl"
+            mismatch_config.write_text(
+                mismatch_config.read_text(encoding="utf-8").replace(
+                    f"certificate = {root_cert}", f"certificate = {mismatch_cert}"
+                ).replace(
+                    f"private_key = {root_key}", f"private_key = {int_key}"
+                ),
+                encoding="utf-8",
+            )
+            run_openssl("ca", "-gencrl", "-config", str(mismatch_config), "-out", str(mismatch_crl))
+            current_bundle.write_bytes(current_root.read_bytes() + mismatch_crl.read_bytes())
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, int_cert,
+                    historical_tsa_crl_file=historical_bundle,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True, now=now,
+                )
+            current_bundle.write_bytes(current_root.read_bytes() + current_int.read_bytes())
+
             # Reproduce the stale-first-CRL bypass: two currently valid CRLs
             # from the same issuer, where the later CRL revokes the intermediate.
             # Keep the pre-revocation CRL for the duplicate-issuer regression
