@@ -415,6 +415,8 @@ class RFC3161TrustSnapshot:
     untrusted_chain_file: Path | None
     historical_tsa_crl_file: Path | None
     current_tsa_crl_file: Path | None
+    trusted_ca_certificates: tuple[bytes, ...]
+    untrusted_chain_certificates: tuple[bytes, ...]
 
     def __init__(
         self,
@@ -423,6 +425,8 @@ class RFC3161TrustSnapshot:
         historical_tsa_crl_file: Path | None = None,
         current_tsa_crl_file: Path | None = None,
         *,
+        trusted_ca_certificates: tuple[bytes, ...],
+        untrusted_chain_certificates: tuple[bytes, ...],
         _token: object,
     ) -> None:
         if _token is not _TSA_TRUST_SNAPSHOT_TOKEN:
@@ -431,6 +435,8 @@ class RFC3161TrustSnapshot:
         object.__setattr__(self, "untrusted_chain_file", untrusted_chain_file)
         object.__setattr__(self, "historical_tsa_crl_file", historical_tsa_crl_file)
         object.__setattr__(self, "current_tsa_crl_file", current_tsa_crl_file)
+        object.__setattr__(self, "trusted_ca_certificates", trusted_ca_certificates)
+        object.__setattr__(self, "untrusted_chain_certificates", untrusted_chain_certificates)
 
 
 def _make_rfc3161_trust_snapshot_from_pinned_paths(
@@ -440,7 +446,7 @@ def _make_rfc3161_trust_snapshot_from_pinned_paths(
     current_tsa_crl_file: Path | None = None,
 ) -> RFC3161TrustSnapshot:
     """Validate and wrap paths already pinned by the archive verifier."""
-    _enforce_pem_block_limit(
+    trusted_ca_certificates = tuple(_enforce_pem_block_limit(
         _extract_pem_blocks(
             _read_bounded_file(
                 trusted_ca_file, MAX_TSA_TRUST_FILE_BYTES,
@@ -450,9 +456,10 @@ def _make_rfc3161_trust_snapshot_from_pinned_paths(
         ),
         MAX_TSA_CERTIFICATE_BLOCKS,
         "timestamp_trust_certificate_count_limit_exceeded",
-    )
+    ))
+    untrusted_chain_certificates: tuple[bytes, ...] = ()
     if untrusted_chain_file is not None:
-        _enforce_pem_block_limit(
+        untrusted_chain_certificates = tuple(_enforce_pem_block_limit(
             _extract_pem_blocks(
                 _read_bounded_file(
                     untrusted_chain_file, MAX_TSA_TRUST_FILE_BYTES,
@@ -462,12 +469,14 @@ def _make_rfc3161_trust_snapshot_from_pinned_paths(
             ),
             MAX_TSA_CERTIFICATE_BLOCKS,
             "rfc3161_certificate_count_limit_exceeded",
-        )
+        ))
     return RFC3161TrustSnapshot(
         trusted_ca_file,
         untrusted_chain_file,
         historical_tsa_crl_file,
         current_tsa_crl_file,
+        trusted_ca_certificates=trusted_ca_certificates,
+        untrusted_chain_certificates=untrusted_chain_certificates,
         _token=_TSA_TRUST_SNAPSHOT_TOKEN,
     )
 
@@ -894,8 +903,14 @@ def verify_rfc3161_timestamp(
         # Validate complete certificate bundles before OpenSSL consumes them.
         # OpenSSL may accept the first valid PEM certificate and ignore a
         # malformed trailing block, which would otherwise hide bad input.
-        root_blocks: list[bytes] = []
-        external_chain_blocks: list[bytes] = []
+        root_blocks: list[bytes] = (
+            list(trust_snapshot.trusted_ca_certificates)
+            if trust_snapshot is not None else []
+        )
+        external_chain_blocks: list[bytes] = (
+            list(trust_snapshot.untrusted_chain_certificates)
+            if trust_snapshot is not None else []
+        )
         if trust_snapshot is None:
             root_blocks = _enforce_pem_block_limit(
                 _extract_pem_blocks(
