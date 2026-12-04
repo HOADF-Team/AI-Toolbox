@@ -2798,7 +2798,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             ca_file = root / "trusted-ca.pem"
             response.write_bytes(b"timestamp response")
             ca_file.write_bytes(
-                b"-----BEGIN CERTIFICATE-----\\nYWJj\\n-----END CERTIFICATE-----\\n"
+                b"-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----\n"
             )
             snapshot = _make_rfc3161_trust_snapshot_from_pinned_paths(trusted_ca_file=ca_file)
             details = subprocess.CompletedProcess(
