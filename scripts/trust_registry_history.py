@@ -32,7 +32,8 @@ def _extract_pem_blocks(data: bytes, label: str, error_code: str) -> list[bytes]
     """Extract complete PEM blocks and reject malformed matching boundaries or Base64."""
     begin = f"-----BEGIN {label}-----".encode("ascii")
     end = f"-----END {label}-----".encode("ascii")
-    matches = list(re.finditer(re.escape(begin) + rb"(.*?)" + re.escape(end), data, re.DOTALL))
+    pattern = re.escape(begin) + rb"(.*?)" + re.escape(end)
+    matches = list(re.finditer(pattern, data, re.DOTALL))
     if data.count(begin) != len(matches) or data.count(end) != len(matches):
         raise RegistryHistoryError(error_code)
     blocks = [match.group(0) for match in matches]
