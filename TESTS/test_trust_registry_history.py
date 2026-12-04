@@ -992,6 +992,25 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "historical_and_current_crl_verified_for_tsa_and_intermediates",
             )
 
+            # OpenSSL accepts the first valid certificate and silently ignores
+            # a malformed trailing PEM certificate block. The application must
+            # reject the malformed trust bundle before using that partial parse.
+            malformed_ca_bundle = root / "malformed-ca-bundle.pem"
+            malformed_ca_bundle.write_bytes(
+                ca_cert.read_bytes()
+                + b"\\n-----BEGIN CERTIFICATE-----\\nnot-base64!\\n"
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError, "timestamp_trust_bundle_invalid"
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, malformed_ca_bundle, tsa_cert,
+                    historical_tsa_crl_file=historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=now,
+                )
+
             # A newer CRL with a reused/lower number is a rollback even when
             # both CRLs are currently inside their validity windows.
             time.sleep(1.1)
