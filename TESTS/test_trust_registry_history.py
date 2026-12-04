@@ -1473,20 +1473,20 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             )
             pathlen_chain = root / "pathlen-chain.pem"
             pathlen_chain.write_bytes(int_cert.read_bytes() + child_cert.read_bytes())
-            pathlen_historical_bundle = root / "pathlen-historical-bundle.pem"
-            pathlen_historical_bundle.write_bytes(
-                historical_root.read_bytes()
-                + historical_int.read_bytes()
+            pathlen_current_bundle = root / "pathlen-current-bundle.pem"
+            pathlen_current_bundle.write_bytes(
+                current_root.read_bytes()
+                + current_int.read_bytes()
                 + child_crl.read_bytes()
             )
             with self.assertRaisesRegex(
                 RegistryHistoryError,
-                "historical_tsa_revocation_or_crl_verification_failed",
+                "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
             ):
                 verify_rfc3161_timestamp(
                     data, response_path, root_cert, pathlen_chain,
-                    historical_tsa_crl_file=pathlen_historical_bundle,
-                    current_tsa_crl_file=current_bundle,
+                    historical_tsa_crl_file=historical_bundle,
+                    current_tsa_crl_file=pathlen_current_bundle,
                     require_tsa_revocation=True, now=datetime.now(timezone.utc),
                 )
 
