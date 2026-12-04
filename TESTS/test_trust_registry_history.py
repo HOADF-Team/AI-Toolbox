@@ -1119,23 +1119,23 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             mismatch_crlnum = root / "mismatch-crlnum"
             mismatch_new.mkdir()
             mismatch_db.write_text("", encoding="ascii")
-            mismatch_serial.write_text("3000\\n", encoding="ascii")
-            mismatch_crlnum.write_text("3000\\n", encoding="ascii")
+            mismatch_serial.write_text("3000\n", encoding="ascii")
+            mismatch_crlnum.write_text("3000\n", encoding="ascii")
             mismatch_config = root / "mismatch-intermediate.cnf"
             mismatch_config.write_text(
-                "[ ca ]\\ndefault_ca = CA_default\\n[ CA_default ]\\n"
-                f"database = {mismatch_db}\\nnew_certs_dir = {mismatch_new}\\n"
-                f"certificate = {root_cert}\\nprivate_key = {root_key}\\n"
-                f"serial = {mismatch_serial}\\ncrlnumber = {mismatch_crlnum}\\n"
-                "default_md = sha256\\ndefault_days = 3\\ndefault_crl_days = 3\\n"
-                "crl_extensions = crl_ext\\npolicy = policy_any\\n"
-                "x509_extensions = v3_intermediate\\n"
-                "[ crl_ext ]\\nauthorityKeyIdentifier = keyid:always\\n"
-                "[ policy_any ]\\ncommonName = supplied\\n"
-                "[ v3_intermediate ]\\nbasicConstraints = critical,CA:TRUE,pathlen:0\\n"
-                "keyUsage = critical,keyCertSign,cRLSign\\n"
-                "subjectKeyIdentifier = 01:02:03:04:05:06:07:08\\n"
-                "authorityKeyIdentifier = keyid,issuer\\n",
+                "[ ca ]\ndefault_ca = CA_default\n[ CA_default ]\n"
+                f"database = {mismatch_db}\nnew_certs_dir = {mismatch_new}\n"
+                f"certificate = {root_cert}\nprivate_key = {root_key}\n"
+                f"serial = {mismatch_serial}\ncrlnumber = {mismatch_crlnum}\n"
+                "default_md = sha256\ndefault_days = 3\ndefault_crl_days = 3\n"
+                "crl_extensions = crl_ext\npolicy = policy_any\n"
+                "x509_extensions = v3_intermediate\n"
+                "[ crl_ext ]\nauthorityKeyIdentifier = keyid:always\n"
+                "[ policy_any ]\ncommonName = supplied\n"
+                "[ v3_intermediate ]\nbasicConstraints = critical,CA:TRUE,pathlen:0\n"
+                "keyUsage = critical,keyCertSign,cRLSign\n"
+                "subjectKeyIdentifier = 01:02:03:04:05:06:07:08\n"
+                "authorityKeyIdentifier = keyid,issuer\n",
                 encoding="utf-8",
             )
             mismatch_cert = root / "mismatched-ski-intermediate.pem"
