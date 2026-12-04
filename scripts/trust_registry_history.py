@@ -1015,7 +1015,7 @@ def verify_rfc3161_timestamp(
             chain_subjects: list[str] = []
             for line in resolved_chain.stdout.splitlines():
                 match = re.match(
-                    r"^\s*depth=(\d+):\s*(.*?)\s+\((?:untrusted|trusted)\)\s*$",
+                    r"^\s*depth=(\d+):\s*(.*?)(?:\s+\((?:untrusted|trusted)\))?\s*$",
                     line,
                 )
                 if match:
@@ -1107,7 +1107,11 @@ def verify_rfc3161_timestamp(
                 if depth == len(chain_subjects) - 1:
                     trusted_matches = [
                         identity for identity in trusted_identities
-                        if matches_path_node(identity)
+                        if identity[0] == expected_subject
+                        and (
+                            child_authority_key_id is None
+                            or identity[2] == child_authority_key_id
+                        )
                     ]
                     if len(trusted_matches) == 1:
                         break
