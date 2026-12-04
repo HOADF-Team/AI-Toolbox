@@ -1440,6 +1440,11 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             self.assertEqual(run.call_count, 2)
             verification_command = run.call_args_list[1].args[0]
             self.assertIn("-CAfile", verification_command)
+            self.assertIn("-purpose", verification_command)
+            self.assertEqual(
+                verification_command[verification_command.index("-purpose") + 1],
+                "timestampsign",
+            )
             self.assertIn("-attime", verification_command)
 
     def test_rfc3161_timestamp_rejects_generation_time_in_the_future(self) -> None:
