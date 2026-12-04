@@ -24,6 +24,7 @@ from trust_registry_history import (  # noqa: E402
     _decode_der_oid,
     _run_bounded_process,
     _enforce_pem_block_limit,
+    _extract_pem_blocks,
     _validate_crl_required_extensions,
     _validate_crl_signature_algorithm_identifiers,
     RegistryHistoryError,
@@ -688,6 +689,22 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 [sys.executable, "-c", "import time; time.sleep(2)"],
                 timeout=0.05,
             )
+
+    def test_pem_certificate_extractor_rejects_malformed_block_boundaries_and_base64(self) -> None:
+        valid_body = base64.b64encode(b"synthetic-der").decode("ascii").encode("ascii")
+        valid = b"-----BEGIN CERTIFICATE-----\\n" + valid_body + b"\\n-----END CERTIFICATE-----\\n"
+        self.assertEqual(_extract_pem_blocks(valid, "CERTIFICATE", "pem_invalid"), [valid.rstrip()])
+
+        malformed_cases = (
+            valid + b"\\n-----BEGIN CERTIFICATE-----\\n" + valid_body + b"\\n",
+            valid + b"\\n-----END CERTIFICATE-----\\n",
+            valid + b"\\n-----BEGIN CERTIFICATE-----\\nnot-base64!\\n-----END CERTIFICATE-----\\n",
+            valid + b"\\n-----BEGIN CERTIFICATE-----\\n-----END CERTIFICATE-----\\n",
+        )
+        for payload in malformed_cases:
+            with self.subTest(payload=payload[-80:]):
+                with self.assertRaisesRegex(RegistryHistoryError, "pem_invalid"):
+                    _extract_pem_blocks(payload, "CERTIFICATE", "pem_invalid")
 
     def test_pem_bundle_rejects_excessive_certificate_count(self) -> None:
         blocks = [b"certificate"] * 3
