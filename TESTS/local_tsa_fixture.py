@@ -285,6 +285,22 @@ class LocalRfc3161TSA:
         )
         return certificate
 
+    def create_unrelated_tsa_certificate(self) -> Path:
+        """Create a different-key certificate with the TSA signer's same subject and issuer."""
+        key = self.root / "unrelated-tsa.key"
+        csr = self.root / "unrelated-tsa.csr"
+        certificate = self.root / "unrelated-tsa.pem"
+        self._run_openssl(
+            "req", "-new", "-newkey", "rsa:2048", "-nodes",
+            "-keyout", str(key), "-out", str(csr),
+            "-subj", "/CN=HOADF Ephemeral Test TSA",
+        )
+        self._run_openssl(
+            "ca", "-batch", "-notext", "-config", str(self.ca_config),
+            "-extensions", "v3_tsa", "-in", str(csr), "-out", str(certificate),
+        )
+        return certificate
+
     def revoke_certificate(self, certificate: Path) -> None:
         """Revoke any certificate issued by this fixture CA."""
         self._run_openssl(
