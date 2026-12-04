@@ -1280,7 +1280,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     data, response_path, root_cert, int_cert,
                     historical_tsa_crl_file=historical_bundle,
                     current_tsa_crl_file=current_bundle,
-                    require_tsa_revocation=True, now=now,
+                    require_tsa_revocation=True, now=datetime.now(timezone.utc),
                 )
             current_bundle.write_bytes(current_root.read_bytes() + current_int.read_bytes())
 
