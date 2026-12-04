@@ -1938,7 +1938,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             )
             tsa.configure_tsa_through_intermediate(
                 intermediate,
-                san="DNS=tsa.trusted.example",
+                san="DNS:tsa.trusted.example",
             )
             data = b"policy constraints require explicit certificate policies"
             response = tsa.issue(data)
