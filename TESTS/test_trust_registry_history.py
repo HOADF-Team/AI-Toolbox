@@ -1918,7 +1918,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             )
             tsa.configure_tsa_through_intermediate(
                 intermediate,
-                san="DNS=evil.example",
+                san="DNS:evil.example",
             )
             data = b"name constraints must apply to TSA signer SAN values"
             response = tsa.issue(data)
