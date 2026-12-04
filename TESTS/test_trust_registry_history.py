@@ -1494,11 +1494,11 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "-out", str(child_crl),
             )
             pathlen_chain = root / "pathlen-chain.pem"
-            pathlen_chain.write_bytes(int_cert.read_bytes() + child_cert.read_bytes())
+            pathlen_chain.write_bytes(mismatch_cert.read_bytes() + child_cert.read_bytes())
             pathlen_current_bundle = root / "pathlen-current-bundle.pem"
             pathlen_current_bundle.write_bytes(
                 current_root.read_bytes()
-                + current_int.read_bytes()
+                + mismatch_crl.read_bytes()
                 + child_crl.read_bytes()
             )
             with self.assertRaisesRegex(
