@@ -268,22 +268,122 @@ class LocalRfc3161TSA:
             )
         )
 
-    def issue_intermediate_ca(self, name: str = "intermediate") -> Path:
-        """Issue a temporary CA certificate signed by the fixture root."""
+    def issue_intermediate_ca(
+        self,
+        name: str = "intermediate",
+        name_constraints: str | None = None,
+    ) -> Path:
+        """Issue a temporary CA certificate, optionally with name constraints."""
         key = self.root / f"{name}.key"
         csr = self.root / f"{name}.csr"
         certificate = self.root / f"{name}.pem"
+        self.intermediate_key = key
         self._run_openssl(
             "req", "-new", "-newkey", "rsa:2048", "-nodes",
             "-keyout", str(key), "-out", str(csr), "-subj",
             f"/CN=HOADF Ephemeral {name}",
         )
+        config_path = self.ca_config
+        extension_name = "v3_intermediate_ca"
+        if name_constraints is not None:
+            config_path = self.root / f"{name}-root-ca.cnf"
+            config_path.write_text(
+                self.ca_config.read_text(encoding="utf-8")
+                + "\\n[v3_intermediate_ca_constrained]\\n"
+                + "basicConstraints = critical,CA:TRUE,pathlen:0\\n"
+                + "keyUsage = critical,keyCertSign,cRLSign\\n"
+                + "subjectKeyIdentifier = hash\\n"
+                + "authorityKeyIdentifier = keyid,issuer\\n"
+                + f"nameConstraints = critical,{name_constraints}\\n",
+                encoding="utf-8",
+            )
+            extension_name = "v3_intermediate_ca_constrained"
         self._run_openssl(
-            "ca", "-batch", "-notext", "-config", str(self.ca_config),
-            "-extensions", "v3_intermediate_ca", "-in", str(csr),
+            "ca", "-batch", "-notext", "-config", str(config_path),
+            "-extensions", extension_name, "-in", str(csr),
             "-out", str(certificate),
         )
         return certificate
+
+    def configure_tsa_through_intermediate(
+        self,
+        intermediate_cert: Path,
+        san: str,
+    ) -> None:
+        """Reissue the TSA signer through an intermediate with the given SAN."""
+        intermediate_key = getattr(self, "intermediate_key", None)
+        if not isinstance(intermediate_key, Path):
+            raise RuntimeError("intermediate CA key is unavailable")
+        self.intermediate_cert = intermediate_cert
+        self.tsa_csr = self.root / "intermediate-tsa.csr"
+        self.tsa_cert = self.root / "intermediate-tsa.pem"
+        self._run_openssl(
+            "req", "-new", "-key", str(self.tsa_key),
+            "-out", str(self.tsa_csr), "-subj",
+            "/CN=HOADF Ephemeral Test TSA",
+        )
+
+        ca_database = self.root / "intermediate-index.txt"
+        ca_new_certs = self.root / "intermediate-newcerts"
+        ca_serial = self.root / "intermediate-serial"
+        ca_crlnumber = self.root / "intermediate-crlnumber"
+        ca_new_certs.mkdir()
+        ca_database.write_text("", encoding="ascii")
+        ca_serial.write_text("2000\\n", encoding="ascii")
+        ca_crlnumber.write_text("2000\\n", encoding="ascii")
+        self.ca_config = self.root / "intermediate-ca.cnf"
+        self.ca_config.write_text(
+            "[ ca ]\\ndefault_ca = CA_default\\n"
+            "[ CA_default ]\\n"
+            f"dir = {self.root}\\n"
+            f"database = {ca_database}\\n"
+            f"new_certs_dir = {ca_new_certs}\\n"
+            f"certificate = {intermediate_cert}\\n"
+            f"private_key = {intermediate_key}\\n"
+            f"serial = {ca_serial}\\n"
+            f"crlnumber = {ca_crlnumber}\\n"
+            "default_md = sha256\\n"
+            "default_days = 2\\n"
+            "default_crl_days = 2\\n"
+            "crl_extensions = crl_ext\\n"
+            "policy = policy_any\\n"
+            "x509_extensions = v3_tsa\\n"
+            "unique_subject = no\\n"
+            "[ crl_ext ]\\n"
+            "authorityKeyIdentifier = keyid:always\\n"
+            "[ policy_any ]\\n"
+            "commonName = supplied\\n"
+            "[ v3_tsa ]\\n"
+            "basicConstraints = critical,CA:FALSE\\n"
+            "keyUsage = critical,digitalSignature,nonRepudiation\\n"
+            "extendedKeyUsage = critical,timeStamping\\n"
+            "subjectKeyIdentifier = hash\\n"
+            "authorityKeyIdentifier = keyid,issuer\\n"
+            f"subjectAltName = {san}\\n",
+            encoding="utf-8",
+        )
+        self._run_openssl(
+            "ca", "-batch", "-notext", "-config", str(self.ca_config),
+            "-extensions", "v3_tsa", "-in", str(self.tsa_csr),
+            "-out", str(self.tsa_cert),
+        )
+        self.config.write_text(
+            "[ tsa ]\\ndefault_tsa = tsa_config1\\n"
+            "[ tsa_config1 ]\\n"
+            f"serial = {self.serial}\\n"
+            "crypto_device = builtin\\n"
+            f"signer_cert = {self.tsa_cert}\\n"
+            f"certs = {intermediate_cert}\\n"
+            f"signer_key = {self.tsa_key}\\n"
+            "signer_digest = sha256\\n"
+            "default_policy = 1.2.3.4.1\\n"
+            "digests = sha256, sha384, sha512\\n"
+            "accuracy = secs:1\\n"
+            "ordering = yes\\n"
+            "tsa_name = yes\\n"
+            "ess_cert_id_chain = no\\n",
+            encoding="utf-8",
+        )
 
     def create_unrelated_tsa_certificate(self) -> Path:
         """Create a different-key certificate with the TSA signer's same subject and issuer."""
