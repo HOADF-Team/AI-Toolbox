@@ -1223,7 +1223,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     data, response_path, cross_trust_file, cross_chain_file,
                     historical_tsa_crl_file=cross_historical_bundle,
                     current_tsa_crl_file=cross_current_bundle,
-                    require_tsa_revocation=True, now=now,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
                 )
 
             # Build a second intermediate certificate with the same subject and
