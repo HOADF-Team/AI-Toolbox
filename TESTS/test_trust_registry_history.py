@@ -420,32 +420,46 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         ):
             self._validate_test_crl_extensions(text)
 
-    def test_crl_required_extensions_reject_indirect_crl(self) -> None:
-        text = (
-            "        X509v3 Issuing Distribution Point: critical\n"
-            "            Indirect CRL\n"
-            "        X509v3 Authority Key Identifier:\n"
-            "            01:02\n"
-            "        X509v3 CRL Number:\n"
-            "            2\n"
+    def test_crl_required_extensions_reject_issuing_distribution_point(self) -> None:
+        # Any IDP extension can scope a CRL; this verifier requires complete
+        # issuer-wide coverage and therefore rejects every IDP form.
+        idp_bodies = (
+            "            Indirect CRL\n",
+            "            Only Some Reasons:\n                Key Compromise\n",
+            "            Only Contains User Certificates\n",
+            "            Only Contains CA Certificates\n",
+            "            Only Contains Attribute Certificates\n",
+            "            Full Name:\n                URI:http://example.test/crl\n",
+            "",
         )
-        with self.assertRaisesRegex(
-            RegistryHistoryError, "test_indirect_crl_unsupported"
-        ):
-            self._validate_test_crl_extensions(text)
+        for body in idp_bodies:
+            with self.subTest(body=body):
+                text = (
+                    "        X509v3 Issuing Distribution Point: critical\n"
+                    + body
+                    + "        X509v3 Authority Key Identifier:\n"
+                    "            01:02\n"
+                    "        X509v3 CRL Number:\n"
+                    "            2\n"
+                )
+                with self.assertRaisesRegex(
+                    RegistryHistoryError,
+                    "test_crl_issuing_distribution_point_unsupported",
+                ):
+                    self._validate_test_crl_extensions(text)
 
-    def test_crl_required_extensions_reject_partitioned_crl(self) -> None:
+    def test_crl_required_extensions_reject_duplicate_issuing_distribution_point(self) -> None:
         text = (
             "        X509v3 Issuing Distribution Point: critical\n"
-            "            Only Some Reasons:\n"
-            "                Key Compromise\n"
+            "        X509v3 Issuing Distribution Point: critical\n"
             "        X509v3 Authority Key Identifier:\n"
             "            01:02\n"
             "        X509v3 CRL Number:\n"
             "            2\n"
         )
         with self.assertRaisesRegex(
-            RegistryHistoryError, "test_partitioned_crl_unsupported"
+            RegistryHistoryError,
+            "test_crl_issuing_distribution_point_duplicated",
         ):
             self._validate_test_crl_extensions(text)
 
