@@ -1015,7 +1015,7 @@ def verify_rfc3161_timestamp(
             chain_subjects: list[str] = []
             for line in resolved_chain.stdout.splitlines():
                 match = re.match(
-                    r"^\\s*depth=(\\d+):\\s*(.*?)\\s+\\((?:untrusted|trusted)\\)\\s*$",
+                    r"^\s*depth=(\d+):\s*(.*?)\s+\((?:untrusted|trusted)\)\s*$",
                     line,
                 )
                 if match:
@@ -1030,7 +1030,7 @@ def verify_rfc3161_timestamp(
                 block: bytes, label: str
             ) -> tuple[str, str, str | None, str | None]:
                 cert_file = work / f"{label}-identity.pem"
-                cert_file.write_bytes(block + b"\\n")
+                cert_file.write_bytes(block + b"\n")
                 try:
                     result = _run_bounded_process(
                         [
@@ -1053,7 +1053,7 @@ def verify_rfc3161_timestamp(
 
                 def key_identifier(extension_name: str) -> str | None:
                     extension = re.search(
-                        rf"X509v3 {extension_name}:\\s*\\n\\s*([^\\n]+)",
+                        rf"X509v3 {extension_name}:\s*\n\s*([^\n]+)",
                         result.stdout,
                     )
                     if extension is None:
