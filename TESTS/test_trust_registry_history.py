@@ -1928,6 +1928,32 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             )
             self.assertEqual(report["status"], "verified")
 
+    def test_rfc3161_enforces_intermediate_policy_constraints(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            intermediate = tsa.issue_intermediate_ca(
+                name="policy-constrained-intermediate",
+                policy_constraints="requireExplicitPolicy:0",
+            )
+            tsa.configure_tsa_through_intermediate(
+                intermediate,
+                san="DNS=tsa.trusted.example",
+            )
+            data = b"policy constraints require explicit certificate policies"
+            response = tsa.issue(data)
+
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "rfc3161_signature_or_trust_verification_failed",
+            ):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    tsa.ca_cert,
+                    untrusted_chain_file=intermediate,
+                )
+
     def test_rfc3161_rejects_tsa_certificate_outside_intermediate_name_constraints(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
