@@ -2759,5 +2759,29 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             verify_registry_history(records, checkpoint, snapshots)
 
 
+    def test_rfc3161_required_revocation_rejects_missing_crl_pair(self) -> None:
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "tsa_revocation_crls_required"
+        ):
+            verify_rfc3161_timestamp(
+                b"timestamped data",
+                Path("missing-response.tsr"),
+                Path("missing-trust.pem"),
+                require_tsa_revocation=True,
+            )
+
+    def test_rfc3161_rejects_incomplete_historical_current_crl_pair(self) -> None:
+        with self.assertRaisesRegex(
+            RegistryHistoryError,
+            "historical_and_current_tsa_crls_must_be_supplied_together",
+        ):
+            verify_rfc3161_timestamp(
+                b"timestamped data",
+                Path("missing-response.tsr"),
+                Path("missing-trust.pem"),
+                historical_tsa_crl_file=Path("historical.crl"),
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
