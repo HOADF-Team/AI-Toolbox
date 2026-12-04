@@ -12,7 +12,12 @@ from pathlib import Path
 class LocalRfc3161TSA:
     """One temporary local TSA that can issue tokens and CA-signed CRLs."""
 
-    def __init__(self, root: Path, tsa_eku: str | None = "critical,timeStamping") -> None:
+    def __init__(
+        self,
+        root: Path,
+        tsa_eku: str | None = "critical,timeStamping",
+        root_ski: str = "hash",
+    ) -> None:
         root.mkdir(parents=True, exist_ok=True)
         self.root = root
         self.ca_key = root / "tsa-root.key"
@@ -42,7 +47,7 @@ class LocalRfc3161TSA:
             "-subj", "/CN=HOADF Ephemeral Test Root", "-days", "3",
             "-addext", "basicConstraints=critical,CA:TRUE",
             "-addext", "keyUsage=critical,keyCertSign,cRLSign",
-            "-addext", "subjectKeyIdentifier=hash",
+            "-addext", f"subjectKeyIdentifier={root_ski}",
         )
         self._run_openssl(
             "req", "-new", "-newkey", "rsa:2048", "-nodes",
