@@ -990,7 +990,7 @@ def verify_rfc3161_timestamp(
             try:
                 resolved_chain = _run_bounded_process(
                     [
-                        "openssl", "verify", "-show_chain", "-CAfile",
+                        "openssl", "verify", "-show_chain", "-nameopt", "RFC2253", "-CAfile",
                         str(trusted_ca_file), "-untrusted", str(chain_path),
                         "-purpose", "timestampsign", "-attime", attime,
                         str(signer_path),
