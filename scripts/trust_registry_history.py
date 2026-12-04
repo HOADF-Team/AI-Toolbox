@@ -930,11 +930,21 @@ def verify_rfc3161_timestamp(
                 raise RegistryHistoryError("rfc3161_embedded_signer_chain_missing")
             chain_path = work / "untrusted-chain.pem"
             chain_bytes = b"\n".join(pem_blocks) + b"\n"
+            external_chain_blocks: list[bytes] = []
             if untrusted_chain_file is not None:
-                chain_bytes += _read_bounded_file(
+                external_chain_bytes = _read_bounded_file(
                     untrusted_chain_file, MAX_TSA_TRUST_FILE_BYTES,
                     "timestamp_untrusted_chain_unavailable",
                 )
+                external_chain_blocks = _enforce_pem_block_limit(
+                    re.findall(
+                        rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+                        external_chain_bytes, flags=re.DOTALL,
+                    ),
+                    MAX_TSA_CERTIFICATE_BLOCKS,
+                    "rfc3161_certificate_count_limit_exceeded",
+                )
+                chain_bytes += external_chain_bytes
             chain_path.write_bytes(chain_bytes)
 
             # Treat CRL inputs as PEM bundles. Validate every non-root
@@ -1083,6 +1093,16 @@ def verify_rfc3161_timestamp(
             candidate_certificates: dict[str, bytes] = {
                 certificate_fingerprint(signer_blocks[0], "tsa-signer-fingerprint"): signer_blocks[0]
             }
+            # The external chain file is an explicit host-supplied set of
+            # additional chain candidates. Preserve the existing conservative
+            # contract: every non-root certificate in that bundle is checked
+            # for revocation, including cross-signed alternatives.
+            for index, block in enumerate(external_chain_blocks):
+                fingerprint = certificate_fingerprint(
+                    block, f"tsa-external-chain-cert-{index}"
+                )
+                if fingerprint not in trusted_fingerprints:
+                    candidate_certificates[fingerprint] = block
             child_authority_key_id = signer_identity[3]
 
             # Depth zero is the exact signer extracted from CMS SignerInfo. Do
@@ -1117,14 +1137,16 @@ def verify_rfc3161_timestamp(
                         break
                     raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
 
-                path_matches = [
-                    (block, identity)
-                    for block, identity in candidate_identities
-                    if matches_path_node(identity)
-                ]
+                path_matches: dict[str, tuple[bytes, tuple[str, str, str | None, str | None]]] = {}
+                for block, identity in candidate_identities:
+                    if matches_path_node(identity):
+                        fingerprint = certificate_fingerprint(
+                            block, f"tsa-path-match-{depth}-{len(path_matches)}"
+                        )
+                        path_matches[fingerprint] = (block, identity)
                 if len(path_matches) != 1:
                     raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
-                selected_block, selected_identity = path_matches[0]
+                selected_block, selected_identity = next(iter(path_matches.values()))
                 fingerprint = certificate_fingerprint(
                     selected_block, f"tsa-selected-chain-cert-{depth}"
                 )
