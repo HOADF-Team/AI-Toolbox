@@ -485,6 +485,26 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 ):
                     self._validate_test_crl_extensions(text)
 
+    def test_crl_required_extensions_reject_certificate_issuer_entry_extension(self) -> None:
+        # certificateIssuer is restricted to indirect CRLs. OpenSSL 3.5.5
+        # accepts a direct CRL carrying this extension and can ignore the
+        # revoked entry, so reject it before invoking openssl verify.
+        text = (
+            "        Revoked Certificates:\n"
+            "            Serial Number: 2A\n"
+            "            CRL entry extensions:\n"
+            "                X509v3 Certificate Issuer: critical\n"
+            "                    DirName:/CN=Different CA\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            01:02\n"
+            "        X509v3 CRL Number:\n"
+            "            1\n"
+        )
+        with self.assertRaisesRegex(
+            RegistryHistoryError, "test_crl_certificate_issuer_unsupported"
+        ):
+            self._validate_test_crl_extensions(text)
+
     def test_crl_required_extensions_reject_critical_extensions(self) -> None:
         text = (
             "        X509v3 Authority Key Identifier: critical\n"
