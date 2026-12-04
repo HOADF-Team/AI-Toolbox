@@ -988,7 +988,6 @@ def verify_rfc3161_timestamp(
                 raise RegistryHistoryError("rfc3161_embedded_signer_chain_missing")
             chain_path = work / "untrusted-chain.pem"
             chain_bytes = b"\n".join(pem_blocks) + b"\n"
-            external_chain_blocks: list[bytes] = []
             if untrusted_chain_file is not None:
                 external_chain_bytes = _read_bounded_file(
                     untrusted_chain_file, MAX_TSA_TRUST_FILE_BYTES,
