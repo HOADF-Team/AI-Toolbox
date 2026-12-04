@@ -216,14 +216,8 @@ class LocalRfc3161TSA:
             raise ValueError("embedded TSA certificate not found in timestamp response")
         return result
 
-    def replace_tsa_certificate_eku(
-        self, response: Path, tsa_eku: str | None
-    ) -> None:
-        """Swap the embedded signer cert while preserving its key, issuer, and serial.
-
-        The timestamp CMS signature remains valid; only the certificate profile
-        changes, allowing end-to-end negative tests of OpenSSL's TSA purpose check.
-        """
+    def create_alternate_tsa_certificate(self, tsa_eku: str | None) -> Path:
+        """Create a same-key, same-issuer, same-serial TSA certificate with another EKU."""
         serial_result = subprocess.run(
             ["openssl", "x509", "-in", str(self.tsa_cert), "-noout", "-serial"],
             check=False, capture_output=True, text=True, timeout=20,
@@ -233,15 +227,14 @@ class LocalRfc3161TSA:
         serial = serial_result.stdout.strip().split("=", 1)[1]
         extension_file = self.root / "tsa-alternate-signer.ext"
         alternate_certificate = self.root / "tsa-alternate-signer.pem"
-        alternate_der = self.root / "tsa-alternate-signer.der"
-        eku_line = f"extendedKeyUsage = {tsa_eku}\n" if tsa_eku is not None else ""
+        eku_line = f"extendedKeyUsage = {tsa_eku}\\n" if tsa_eku is not None else ""
         extension_file.write_text(
-            "[ v3_tsa ]\n"
-            "basicConstraints = critical,CA:FALSE\n"
-            "keyUsage = critical,digitalSignature,nonRepudiation\n"
+            "[ v3_tsa ]\\n"
+            "basicConstraints = critical,CA:FALSE\\n"
+            "keyUsage = critical,digitalSignature,nonRepudiation\\n"
             + eku_line
-            + "subjectKeyIdentifier = hash\n"
-            + "authorityKeyIdentifier = keyid,issuer\n",
+            + "subjectKeyIdentifier = hash\\n"
+            + "authorityKeyIdentifier = keyid,issuer\\n",
             encoding="utf-8",
         )
         self._run_openssl(
@@ -251,16 +244,24 @@ class LocalRfc3161TSA:
             "-extfile", str(extension_file), "-extensions", "v3_tsa",
             "-out", str(alternate_certificate),
         )
+        return alternate_certificate
+
+    def replace_embedded_tsa_certificate(
+        self, response: Path, alternate_certificate: Path
+    ) -> None:
+        """Replace the CMS signer cert without changing the token's signing key."""
+        original_der_path = self.root / "tsa-original-signer.der"
+        alternate_der_path = self.root / "tsa-alternate-signer.der"
         self._run_openssl(
             "x509", "-in", str(self.tsa_cert), "-outform", "DER",
-            "-out", str(self.root / "tsa-original-signer.der"),
+            "-out", str(original_der_path),
         )
         self._run_openssl(
             "x509", "-in", str(alternate_certificate), "-outform", "DER",
-            "-out", str(alternate_der),
+            "-out", str(alternate_der_path),
         )
-        original_der = (self.root / "tsa-original-signer.der").read_bytes()
-        replacement_der = alternate_der.read_bytes()
+        original_der = original_der_path.read_bytes()
+        replacement_der = alternate_der_path.read_bytes()
         response.write_bytes(
             self._replace_der_certificate(
                 response.read_bytes(), original_der, replacement_der
