@@ -234,14 +234,14 @@ class LocalRfc3161TSA:
         extension_file = self.root / "tsa-alternate-signer.ext"
         alternate_certificate = self.root / "tsa-alternate-signer.pem"
         alternate_der = self.root / "tsa-alternate-signer.der"
-        eku_line = f"extendedKeyUsage = {tsa_eku}\\n" if tsa_eku is not None else ""
+        eku_line = f"extendedKeyUsage = {tsa_eku}\n" if tsa_eku is not None else ""
         extension_file.write_text(
-            "[ v3_tsa ]\\n"
-            "basicConstraints = critical,CA:FALSE\\n"
-            "keyUsage = critical,digitalSignature,nonRepudiation\\n"
+            "[ v3_tsa ]\n"
+            "basicConstraints = critical,CA:FALSE\n"
+            "keyUsage = critical,digitalSignature,nonRepudiation\n"
             + eku_line
-            + "subjectKeyIdentifier = hash\\n"
-            + "authorityKeyIdentifier = keyid,issuer\\n",
+            + "subjectKeyIdentifier = hash\n"
+            + "authorityKeyIdentifier = keyid,issuer\n",
             encoding="utf-8",
         )
         self._run_openssl(
