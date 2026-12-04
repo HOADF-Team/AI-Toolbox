@@ -868,6 +868,33 @@ def verify_rfc3161_timestamp(
                     "current_tsa_crl_unavailable",
                 )
         assert timestamp_response is not None and trusted_ca_file is not None
+        # Validate complete certificate bundles before OpenSSL consumes them.
+        # OpenSSL may accept the first valid PEM certificate and ignore a
+        # malformed trailing block, which would otherwise hide bad input.
+        root_blocks = _enforce_pem_block_limit(
+            _extract_pem_blocks(
+                _read_bounded_file(
+                    trusted_ca_file, MAX_TSA_TRUST_FILE_BYTES,
+                    "timestamp_trust_bundle_unavailable",
+                ),
+                "CERTIFICATE", "timestamp_trust_bundle_invalid",
+            ),
+            MAX_TSA_CERTIFICATE_BLOCKS,
+            "timestamp_trust_certificate_count_limit_exceeded",
+        )
+        external_chain_blocks: list[bytes] = []
+        if untrusted_chain_file is not None:
+            external_chain_blocks = _enforce_pem_block_limit(
+                _extract_pem_blocks(
+                    _read_bounded_file(
+                        untrusted_chain_file, MAX_TSA_TRUST_FILE_BYTES,
+                        "timestamp_untrusted_chain_unavailable",
+                    ),
+                    "CERTIFICATE", "timestamp_untrusted_chain_invalid",
+                ),
+                MAX_TSA_CERTIFICATE_BLOCKS,
+                "rfc3161_certificate_count_limit_exceeded",
+            )
         data_path = work / "timestamped-data.bin"
         data_path.write_bytes(data)
         try:
@@ -967,14 +994,6 @@ def verify_rfc3161_timestamp(
                     untrusted_chain_file, MAX_TSA_TRUST_FILE_BYTES,
                     "timestamp_untrusted_chain_unavailable",
                 )
-                external_chain_blocks = _enforce_pem_block_limit(
-                    _extract_pem_blocks(
-                        external_chain_bytes, "CERTIFICATE",
-                        "timestamp_untrusted_chain_invalid",
-                    ),
-                    MAX_TSA_CERTIFICATE_BLOCKS,
-                    "rfc3161_certificate_count_limit_exceeded",
-                )
                 chain_bytes += external_chain_bytes
             chain_path.write_bytes(chain_bytes)
 
@@ -992,18 +1011,6 @@ def verify_rfc3161_timestamp(
                 MAX_TSA_CERTIFICATE_BLOCKS,
                 "rfc3161_certificate_count_limit_exceeded",
             )
-            root_blocks = _enforce_pem_block_limit(
-                _extract_pem_blocks(
-                    _read_bounded_file(
-                        trusted_ca_file, MAX_TSA_TRUST_FILE_BYTES,
-                        "timestamp_trust_bundle_unavailable",
-                    ),
-                    "CERTIFICATE", "timestamp_trust_bundle_invalid",
-                ),
-                MAX_TSA_CERTIFICATE_BLOCKS,
-                "timestamp_trust_certificate_count_limit_exceeded",
-            )
-
             def certificate_fingerprint(block: bytes, label: str) -> str:
                 cert_file = work / f"{label}.pem"
                 cert_file.write_bytes(block + b"\n")
