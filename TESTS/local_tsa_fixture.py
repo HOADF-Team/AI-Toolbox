@@ -151,6 +151,122 @@ class LocalRfc3161TSA:
         )
         return response_path
 
+    @staticmethod
+    def _replace_der_certificate(data: bytes, original: bytes, replacement: bytes) -> bytes:
+        """Replace one DER certificate and rebuild enclosing definite-length TLVs."""
+        def read_tlv(payload: bytes, offset: int) -> tuple[int, int, int]:
+            if offset < 0 or offset + 2 > len(payload):
+                raise ValueError("truncated DER value")
+            tag = payload[offset]
+            if tag & 0x1F == 0x1F:
+                raise ValueError("high-tag-number DER form is unsupported")
+            first_length = payload[offset + 1]
+            content_start = offset + 2
+            if first_length < 0x80:
+                length = first_length
+            else:
+                length_octets = first_length & 0x7F
+                if (
+                    length_octets == 0
+                    or length_octets > 4
+                    or content_start + length_octets > len(payload)
+                ):
+                    raise ValueError("invalid DER length")
+                length = int.from_bytes(
+                    payload[content_start:content_start + length_octets], "big"
+                )
+                content_start += length_octets
+            content_end = content_start + length
+            if content_end > len(payload):
+                raise ValueError("truncated DER content")
+            return tag, content_start, content_end
+
+        def encode_length(length: int) -> bytes:
+            if length < 0x80:
+                return bytes([length])
+            encoded = length.to_bytes((length.bit_length() + 7) // 8, "big")
+            return bytes([0x80 | len(encoded)]) + encoded
+
+        replaced = False
+
+        def rebuild(payload: bytes) -> bytes:
+            nonlocal replaced
+            output = bytearray()
+            offset = 0
+            while offset < len(payload):
+                tag, content_start, content_end = read_tlv(payload, offset)
+                encoded_value = payload[offset:content_end]
+                if encoded_value == original:
+                    if replaced:
+                        raise ValueError("duplicate embedded TSA certificate")
+                    output.extend(replacement)
+                    replaced = True
+                elif tag & 0x20:
+                    content = rebuild(payload[content_start:content_end])
+                    output.append(tag)
+                    output.extend(encode_length(len(content)))
+                    output.extend(content)
+                else:
+                    output.extend(encoded_value)
+                offset = content_end
+            return bytes(output)
+
+        result = rebuild(data)
+        if not replaced:
+            raise ValueError("embedded TSA certificate not found in timestamp response")
+        return result
+
+    def replace_tsa_certificate_eku(
+        self, response: Path, tsa_eku: str | None
+    ) -> None:
+        """Swap the embedded signer cert while preserving its key, issuer, and serial.
+
+        The timestamp CMS signature remains valid; only the certificate profile
+        changes, allowing end-to-end negative tests of OpenSSL's TSA purpose check.
+        """
+        serial_result = subprocess.run(
+            ["openssl", "x509", "-in", str(self.tsa_cert), "-noout", "-serial"],
+            check=False, capture_output=True, text=True, timeout=20,
+        )
+        if serial_result.returncode != 0 or "=" not in serial_result.stdout:
+            raise RuntimeError("Unable to read TSA certificate serial")
+        serial = serial_result.stdout.strip().split("=", 1)[1]
+        extension_file = self.root / "tsa-alternate-signer.ext"
+        alternate_certificate = self.root / "tsa-alternate-signer.pem"
+        alternate_der = self.root / "tsa-alternate-signer.der"
+        eku_line = f"extendedKeyUsage = {tsa_eku}\\n" if tsa_eku is not None else ""
+        extension_file.write_text(
+            "[ v3_tsa ]\\n"
+            "basicConstraints = critical,CA:FALSE\\n"
+            "keyUsage = critical,digitalSignature,nonRepudiation\\n"
+            + eku_line
+            + "subjectKeyIdentifier = hash\\n"
+            + "authorityKeyIdentifier = keyid,issuer\\n",
+            encoding="utf-8",
+        )
+        self._run_openssl(
+            "x509", "-req", "-in", str(self.tsa_csr),
+            "-CA", str(self.ca_cert), "-CAkey", str(self.ca_key),
+            "-set_serial", f"0x{serial}", "-days", "2",
+            "-extfile", str(extension_file), "-extensions", "v3_tsa",
+            "-out", str(alternate_certificate),
+        )
+        self._run_openssl(
+            "x509", "-in", str(self.tsa_cert), "-outform", "DER",
+            "-out", str(self.root / "tsa-original-signer.der"),
+        )
+        self._run_openssl(
+            "x509", "-in", str(alternate_certificate), "-outform", "DER",
+            "-out", str(alternate_der),
+        )
+        original_der = (self.root / "tsa-original-signer.der").read_bytes()
+        replacement_der = alternate_der.read_bytes()
+        response.write_bytes(
+            self._replace_der_certificate(
+                response.read_bytes(), original_der, replacement_der
+            )
+        )
+
     def issue_intermediate_ca(self, name: str = "intermediate") -> Path:
         """Issue a temporary CA certificate signed by the fixture root."""
         key = self.root / f"{name}.key"
