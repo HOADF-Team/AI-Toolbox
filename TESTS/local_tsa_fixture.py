@@ -12,7 +12,7 @@ from pathlib import Path
 class LocalRfc3161TSA:
     """One temporary local TSA that can issue tokens and CA-signed CRLs."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, tsa_eku: str | None = "critical,timeStamping") -> None:
         root.mkdir(parents=True, exist_ok=True)
         self.root = root
         self.ca_key = root / "tsa-root.key"
@@ -49,13 +49,14 @@ class LocalRfc3161TSA:
             "-keyout", str(self.tsa_key), "-out", str(self.tsa_csr),
             "-subj", "/CN=HOADF Ephemeral Test TSA",
         )
+        eku_line = f"extendedKeyUsage = {tsa_eku}\n" if tsa_eku is not None else ""
         self.tsa_ext.write_text(
             "[ v3_tsa ]\n"
             "basicConstraints = critical,CA:FALSE\n"
             "keyUsage = critical,digitalSignature,nonRepudiation\n"
-            "extendedKeyUsage = critical,timeStamping\n"
-            "subjectKeyIdentifier = hash\n"
-            "authorityKeyIdentifier = keyid,issuer\n",
+            + eku_line
+            + "subjectKeyIdentifier = hash\n"
+            + "authorityKeyIdentifier = keyid,issuer\n",
             encoding="utf-8",
         )
         self.ca_config.write_text(
@@ -83,8 +84,8 @@ class LocalRfc3161TSA:
             "[ v3_tsa ]\n"
             "basicConstraints = critical,CA:FALSE\n"
             "keyUsage = critical,digitalSignature,nonRepudiation\n"
-            "extendedKeyUsage = critical,timeStamping\n"
-            "subjectKeyIdentifier = hash\n"
+            + eku_line
+            + "subjectKeyIdentifier = hash\n"
             "authorityKeyIdentifier = keyid,issuer\n"
             "[ v3_intermediate_ca ]\n"
             "basicConstraints = critical,CA:TRUE,pathlen:0\n"
