@@ -56,11 +56,11 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_der_oid_decoder_accepts_valid_arcs_and_rejects_malformed_content(self) -> None:
         valid_cases = (
-            (b"\\x27", "0.39"),
-            (b"\\x2f", "1.7"),
-            (b"\\x55", "2.5"),
-            (b"\\x88\\x37\\x03", "2.999.3"),
-            (b"\\x2a\\x81\\x00", "1.2.128"),
+            (b"\x27", "0.39"),
+            (b"\x2f", "1.7"),
+            (b"\x55", "2.5"),
+            (b"\x88\x37\x03", "2.999.3"),
+            (b"\x2a\x81\x00", "1.2.128"),
         )
         for encoded, expected in valid_cases:
             with self.subTest(encoded=encoded):
@@ -68,8 +68,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
         invalid_cases = (
             (b"", "empty OBJECT IDENTIFIER"),
-            (b"\\x80\\x00", "non-minimal OBJECT IDENTIFIER arc"),
-            (b"\\x2a\\x86", "truncated OBJECT IDENTIFIER arc"),
+            (b"\x80\x00", "non-minimal OBJECT IDENTIFIER arc"),
+            (b"\x2a\x86", "truncated OBJECT IDENTIFIER arc"),
         )
         for encoded, message in invalid_cases:
             with self.subTest(encoded=encoded):
