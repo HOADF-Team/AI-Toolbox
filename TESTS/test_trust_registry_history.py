@@ -1491,7 +1491,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 [
                     "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
                     "-keyout", str(unrelated_key), "-out", str(unrelated_certificate),
-                    "-subj", "/CN=Unrelated CMS Certificate", "-days", "2",
+                    "-subj", "/CN=HOADF Ephemeral Test TSA", "-days", "2",
                 ],
                 check=True, capture_output=True, text=True, timeout=30,
             )
