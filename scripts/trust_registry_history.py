@@ -305,12 +305,10 @@ def _validate_crl_required_extensions(text: str, label: str) -> tuple[str, int]:
             len(lines),
         )
         idp_body = lines[idp_headers[0] + 1:idp_end]
-        if any(re.fullmatch(r"\\s*Indirect CRL\\s*", line, re.IGNORECASE) for line in idp_body):
+        normalized_idp_body = [line.strip().casefold() for line in idp_body]
+        if "indirect crl" in normalized_idp_body:
             raise RegistryHistoryError(f"{label}_indirect_crl_unsupported")
-        if any(
-            re.match(r"\\s*Only Some Reasons(?:\\s*:|\\s*$)", line, re.IGNORECASE)
-            for line in idp_body
-        ):
+        if any(line.startswith("only some reasons:") for line in normalized_idp_body):
             raise RegistryHistoryError(f"{label}_partitioned_crl_unsupported")
     if re.search(
         r"(?im)^[ \t]*X509v3 CRL Reason Code:[ \t]*(?:\r?\n[ \t]*)?Remove From CRL[ \t]*$",
