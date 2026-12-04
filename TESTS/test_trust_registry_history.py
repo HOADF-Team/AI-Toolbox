@@ -1912,11 +1912,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             tsa = LocalRfc3161TSA(root, root_ski="01")
-            alternate_root_key = root / "alternate-root.key"
             alternate_root_cert = root / "alternate-root.pem"
             tsa._run_openssl(
-                "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-                "-keyout", str(alternate_root_key), "-out", str(alternate_root_cert),
+                "req", "-x509", "-key", str(tsa.ca_key),
+                "-out", str(alternate_root_cert),
                 "-subj", "/CN=HOADF Ephemeral Test Root", "-days", "3",
                 "-addext", "basicConstraints=critical,CA:TRUE",
                 "-addext", "keyUsage=critical,keyCertSign,cRLSign",
