@@ -1441,6 +1441,28 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 )
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_rfc3161_end_to_end_rejects_non_compliant_tsa_eku(self) -> None:
+        invalid_eku_cases = (
+            ("wrong EKU", "critical,codeSigning"),
+            ("missing EKU", None),
+            ("non-critical timestamping EKU", "timeStamping"),
+            ("timestamping plus unrelated EKU", "critical,timeStamping,codeSigning"),
+        )
+        for label, tsa_eku in invalid_eku_cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as temp_dir:
+                root = Path(temp_dir)
+                tsa = LocalRfc3161TSA(root)
+                data = b"end-to-end TSA EKU policy test"
+                alternate_certificate = tsa.create_alternate_tsa_certificate(tsa_eku)
+                response = tsa.issue(data)
+                tsa.replace_embedded_tsa_certificate(response, alternate_certificate)
+
+                with self.assertRaisesRegex(
+                    RegistryHistoryError,
+                    "rfc3161_signature_or_trust_verification_failed",
+                ):
+                    verify_rfc3161_timestamp(data, response, tsa.ca_cert)
+
     def test_rfc3161_timestamp_requires_valid_response_and_trusted_ca(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
