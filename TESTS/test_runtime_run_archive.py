@@ -627,6 +627,14 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             verify_runtime_archive(self.destination)
 
 
+    def test_descriptor_reader_rejects_fifo_without_blocking(self) -> None:
+        if not hasattr(os, "mkfifo") or not hasattr(os, "O_NONBLOCK"):
+            self.skipTest("FIFO and nonblocking open flags are unavailable")
+        fifo = self.source / "named-pipe"
+        os.mkfifo(fifo)
+        with self.assertRaisesRegex(SafeFileError, "not_a_regular_file"):
+            read_regular_file(self.source, "named-pipe")
+
     def test_descriptor_reader_rejects_symlinked_final_component(self) -> None:
         outside = self.root / "outside.txt"
         outside.write_text("outside", encoding="utf-8")
