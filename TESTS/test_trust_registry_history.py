@@ -869,65 +869,6 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             self.assertEqual(accepted["status"], "verified")
 
 
-            # Both cross-signed paths are supplied. The valid token follows the
-            # original intermediate, but revocation validation must also check
-            # the alternate intermediate candidate rather than silently
-            # accepting only the path selected for the TSA signer.
-            cross_chain_file = root / "cross-signed-chain.pem"
-            cross_chain_file.write_bytes(
-                int_cert.read_bytes() + cross_int_cert.read_bytes()
-            )
-            cross_trust_file = root / "cross-signed-trust-roots.pem"
-            cross_trust_file.write_bytes(
-                root_cert.read_bytes() + cross_root_cert.read_bytes()
-            )
-            cross_historical_bundle = root / "cross-historical-bundle.pem"
-            cross_historical_bundle.write_bytes(
-                historical_root.read_bytes()
-                + historical_cross_root.read_bytes()
-                + historical_int.read_bytes()
-            )
-            cross_current_bundle = root / "cross-current-bundle.pem"
-            cross_current_bundle.write_bytes(
-                current_root.read_bytes()
-                + current_cross_root.read_bytes()
-                + current_int.read_bytes()
-            )
-            cross_accepted = verify_rfc3161_timestamp(
-                data, response_path, cross_trust_file, cross_chain_file,
-                historical_tsa_crl_file=cross_historical_bundle,
-                current_tsa_crl_file=cross_current_bundle,
-                require_tsa_revocation=True, now=now,
-            )
-            self.assertEqual(cross_accepted["status"], "verified")
-
-            # Revoke only the cross-signed intermediate. The TSA token still
-            # chains through the original intermediate, but verification must
-            # reject the supplied alternate path because its own CRL reports
-            # that certificate as revoked.
-            run_openssl(
-                "ca", "-config", str(cross_root_config),
-                "-revoke", str(cross_int_cert),
-            )
-            run_openssl(
-                "ca", "-gencrl", "-config", str(cross_root_config),
-                "-out", str(current_cross_root),
-            )
-            cross_current_bundle.write_bytes(
-                current_root.read_bytes()
-                + current_cross_root.read_bytes()
-                + current_int.read_bytes()
-            )
-            with self.assertRaisesRegex(
-                RegistryHistoryError,
-                "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
-            ):
-                verify_rfc3161_timestamp(
-                    data, response_path, cross_trust_file, cross_chain_file,
-                    historical_tsa_crl_file=cross_historical_bundle,
-                    current_tsa_crl_file=cross_current_bundle,
-                    require_tsa_revocation=True, now=now,
-                )
             self.assertEqual(
                 accepted["tsa_revocation"],
                 "historical_and_current_crl_verified_for_tsa_and_intermediates",
@@ -1226,6 +1167,66 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 require_tsa_revocation=True, now=now,
             )
             self.assertEqual(accepted["status"], "verified")
+
+            # Both cross-signed paths are supplied. The valid token follows the
+            # original intermediate, but revocation validation must also check
+            # the alternate intermediate candidate rather than silently
+            # accepting only the path selected for the TSA signer.
+            cross_chain_file = root / "cross-signed-chain.pem"
+            cross_chain_file.write_bytes(
+                int_cert.read_bytes() + cross_int_cert.read_bytes()
+            )
+            cross_trust_file = root / "cross-signed-trust-roots.pem"
+            cross_trust_file.write_bytes(
+                root_cert.read_bytes() + cross_root_cert.read_bytes()
+            )
+            cross_historical_bundle = root / "cross-historical-bundle.pem"
+            cross_historical_bundle.write_bytes(
+                historical_root.read_bytes()
+                + historical_cross_root.read_bytes()
+                + historical_int.read_bytes()
+            )
+            cross_current_bundle = root / "cross-current-bundle.pem"
+            cross_current_bundle.write_bytes(
+                current_root.read_bytes()
+                + current_cross_root.read_bytes()
+                + current_int.read_bytes()
+            )
+            cross_accepted = verify_rfc3161_timestamp(
+                data, response_path, cross_trust_file, cross_chain_file,
+                historical_tsa_crl_file=cross_historical_bundle,
+                current_tsa_crl_file=cross_current_bundle,
+                require_tsa_revocation=True, now=now,
+            )
+            self.assertEqual(cross_accepted["status"], "verified")
+
+            # Revoke only the cross-signed intermediate. The TSA token still
+            # chains through the original intermediate, but verification must
+            # reject the supplied alternate path because its own CRL reports
+            # that certificate as revoked.
+            run_openssl(
+                "ca", "-config", str(cross_root_config),
+                "-revoke", str(cross_int_cert),
+            )
+            run_openssl(
+                "ca", "-gencrl", "-config", str(cross_root_config),
+                "-out", str(current_cross_root),
+            )
+            cross_current_bundle.write_bytes(
+                current_root.read_bytes()
+                + current_cross_root.read_bytes()
+                + current_int.read_bytes()
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, cross_trust_file, cross_chain_file,
+                    historical_tsa_crl_file=cross_historical_bundle,
+                    current_tsa_crl_file=cross_current_bundle,
+                    require_tsa_revocation=True, now=now,
+                )
 
             # Build a second intermediate certificate with the same subject and
             # public key, but a deliberately different Subject Key Identifier.
