@@ -1442,22 +1442,22 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             child_crlnum = root / "pathlen-child-crlnum"
             child_new.mkdir()
             child_db.write_text("", encoding="ascii")
-            child_serial.write_text("5000\\n", encoding="ascii")
-            child_crlnum.write_text("5000\\n", encoding="ascii")
+            child_serial.write_text("5000\n", encoding="ascii")
+            child_crlnum.write_text("5000\n", encoding="ascii")
             child_ca_config = root / "pathlen-child-ca.cnf"
             child_ca_config.write_text(
-                "[ ca ]\\ndefault_ca = CA_default\\n[ CA_default ]\\n"
-                f"database = {child_db}\\nnew_certs_dir = {child_new}\\n"
-                f"certificate = {int_cert}\\nprivate_key = {int_key}\\n"
-                f"serial = {child_serial}\\ncrlnumber = {child_crlnum}\\n"
-                "default_md = sha256\\ndefault_days = 2\\ndefault_crl_days = 2\\n"
-                "crl_extensions = crl_ext\\npolicy = policy_any\\n"
-                "x509_extensions = v3_child\\n"
-                "[ crl_ext ]\\nauthorityKeyIdentifier = keyid:always\\n"
-                "[ policy_any ]\\ncommonName = supplied\\n"
-                "[ v3_child ]\\nbasicConstraints = critical,CA:TRUE,pathlen:0\\n"
-                "keyUsage = critical,keyCertSign,cRLSign\\n"
-                "subjectKeyIdentifier = hash\\nauthorityKeyIdentifier = keyid,issuer\\n",
+                "[ ca ]\ndefault_ca = CA_default\n[ CA_default ]\n"
+                f"database = {child_db}\nnew_certs_dir = {child_new}\n"
+                f"certificate = {int_cert}\nprivate_key = {int_key}\n"
+                f"serial = {child_serial}\ncrlnumber = {child_crlnum}\n"
+                "default_md = sha256\ndefault_days = 2\ndefault_crl_days = 2\n"
+                "crl_extensions = crl_ext\npolicy = policy_any\n"
+                "x509_extensions = v3_child\n"
+                "[ crl_ext ]\nauthorityKeyIdentifier = keyid:always\n"
+                "[ policy_any ]\ncommonName = supplied\n"
+                "[ v3_child ]\nbasicConstraints = critical,CA:TRUE,pathlen:0\n"
+                "keyUsage = critical,keyCertSign,cRLSign\n"
+                "subjectKeyIdentifier = hash\nauthorityKeyIdentifier = keyid,issuer\n",
                 encoding="utf-8",
             )
             run_openssl(
