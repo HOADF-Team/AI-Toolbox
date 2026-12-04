@@ -983,8 +983,55 @@ def verify_rfc3161_timestamp(
             )
             if len(signer_blocks) != 1:
                 raise RegistryHistoryError("rfc3161_signer_certificate_invalid")
+            # Resolve the signer path using OpenSSL before selecting CRL
+            # targets. CMS SignedData may carry arbitrary extra certificates;
+            # only certificates that OpenSSL actually places in the validated
+            # signer chain are relevant to TSA revocation checking.
+            try:
+                resolved_chain = _run_bounded_process(
+                    [
+                        "openssl", "verify", "-show_chain", "-CAfile",
+                        str(trusted_ca_file), "-untrusted", str(chain_path),
+                        "-purpose", "timestampsign", "-attime", attime,
+                        str(signer_path),
+                    ],
+                    check=False, capture_output=True, text=True, timeout=20,
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise RegistryHistoryError("rfc3161_chain_resolution_unavailable") from exc
+            if resolved_chain.returncode != 0:
+                raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
+            chain_subjects = {
+                match.group(1).strip()
+                for line in resolved_chain.stdout.splitlines()
+                if (match := re.match(
+                    r"^\\s*depth=\\d+:\\s*(.*?)\\s+\\((?:untrusted|trusted)\\)\\s*$",
+                    line,
+                ))
+            }
+            if not chain_subjects:
+                raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
+
+            def certificate_subject(block: bytes, label: str) -> str:
+                cert_file = work / f"{label}-subject.pem"
+                cert_file.write_bytes(block + b"\\n")
+                try:
+                    result = _run_bounded_process(
+                        ["openssl", "x509", "-in", str(cert_file), "-noout",
+                         "-subject", "-nameopt", "RFC2253"],
+                        check=False, capture_output=True, text=True, timeout=20,
+                    )
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    raise RegistryHistoryError("tsa_certificate_inspection_unavailable") from exc
+                lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+                if result.returncode != 0 or len(lines) != 1 or not lines[0].startswith("subject="):
+                    raise RegistryHistoryError("tsa_certificate_inspection_failed")
+                return lines[0].split("=", 1)[1]
+
             candidate_certificates: dict[str, bytes] = {}
             for index, block in enumerate(signer_blocks + certificate_blocks):
+                if certificate_subject(block, f"tsa-chain-cert-{index}") not in chain_subjects:
+                    continue
                 fingerprint = certificate_fingerprint(block, f"tsa-chain-cert-{index}")
                 if fingerprint not in trusted_fingerprints:
                     candidate_certificates[fingerprint] = block
