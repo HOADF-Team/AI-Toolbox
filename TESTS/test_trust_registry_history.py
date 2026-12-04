@@ -1376,6 +1376,56 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     require_tsa_revocation=True, now=datetime.now(timezone.utc),
                 )
 
+            # A CRL signer certificate must also be a CA. cRLSign alone
+            # must not make a non-CA certificate a valid CRL issuer.
+            no_ca_config = root / "no-ca-intermediate.cnf"
+            no_ca_config.write_text(
+                no_crlsign_config.read_text(encoding="utf-8")
+                .replace(
+                    "basicConstraints = critical,CA:TRUE,pathlen:0",
+                    "basicConstraints = critical,CA:FALSE",
+                )
+                .replace(
+                    "keyUsage = critical,keyCertSign",
+                    "keyUsage = critical,digitalSignature,cRLSign",
+                ),
+                encoding="utf-8",
+            )
+            no_ca_cert = root / "no-ca-intermediate.pem"
+            run_openssl(
+                "ca", "-batch", "-config", str(no_ca_config),
+                "-in", str(int_csr), "-out", str(no_ca_cert),
+                "-extensions", "v3_intermediate",
+                "-startdate",
+                (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%y%m%d%H%M%SZ"),
+            )
+            no_ca_crl_config = root / "no-ca-crl.cnf"
+            no_ca_crl_config.write_text(
+                no_ca_config.read_text(encoding="utf-8")
+                .replace(f"certificate = {root_cert}", f"certificate = {no_ca_cert}")
+                .replace(f"private_key = {root_key}", f"private_key = {int_key}"),
+                encoding="utf-8",
+            )
+            no_ca_crl = root / "no-ca-intermediate.crl"
+            run_openssl(
+                "ca", "-gencrl", "-config", str(no_ca_crl_config),
+                "-out", str(no_ca_crl),
+            )
+            no_ca_historical_bundle = root / "no-ca-historical-bundle.pem"
+            no_ca_historical_bundle.write_bytes(
+                historical_root.read_bytes() + no_ca_crl.read_bytes()
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "historical_tsa_revocation_or_crl_verification_failed",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, root_cert, no_ca_cert,
+                    historical_tsa_crl_file=no_ca_historical_bundle,
+                    current_tsa_crl_file=current_bundle,
+                    require_tsa_revocation=True, now=datetime.now(timezone.utc),
+                )
+
             # Reproduce the stale-first-CRL bypass: two currently valid CRLs
             # from the same issuer, where the later CRL revokes the intermediate.
             # Keep the pre-revocation CRL for the duplicate-issuer regression
