@@ -1336,7 +1336,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             no_crlsign_crlnum = root / "no-crlsign-crlnum"
             no_crlsign_new.mkdir()
             no_crlsign_db.write_text("", encoding="ascii")
-            no_crlsign_serial.write_text("4000\n", encoding="ascii")
+            no_crlsign_serial.write_text("1000\n", encoding="ascii")
             no_crlsign_crlnum.write_text("4000\n", encoding="ascii")
             no_crlsign_config = root / "no-crlsign-intermediate.cnf"
             no_crlsign_config.write_text(
