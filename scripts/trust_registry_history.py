@@ -301,7 +301,7 @@ def _validate_crl_required_extensions(text: str, label: str) -> tuple[str, int]:
         # revocation reason. This verifier supports only complete issuer-wide
         # CRLs, so reject the extension rather than risk partial coverage.
         raise RegistryHistoryError(f"{label}_crl_issuing_distribution_point_unsupported")
-        # certificateIssuer is valid only in an indirect CRL whose IDP marks
+    # certificateIssuer is valid only in an indirect CRL whose IDP marks
     # indirectCRL=TRUE. This verifier supports direct issuer-wide CRLs only.
     # OpenSSL 3.5.5 accepts a malformed direct CRL carrying this extension and
     # can then ignore the revoked entry for the certificate being checked.
