@@ -1479,9 +1479,18 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "-extensions", "v3_child", "-startdate",
                 (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%y%m%d%H%M%SZ"),
             )
+            # Generate the CRL with the child CA itself as issuer. The
+            # parent CA config above is only used to issue child_cert.
+            child_crl_config = root / "pathlen-child-crl.cnf"
+            child_crl_config.write_text(
+                child_ca_config.read_text(encoding="utf-8")
+                .replace(f"certificate = {int_cert}", f"certificate = {child_cert}")
+                .replace(f"private_key = {int_key}", f"private_key = {child_key}"),
+                encoding="utf-8",
+            )
             child_crl = root / "pathlen-child.crl"
             run_openssl(
-                "ca", "-gencrl", "-config", str(child_ca_config),
+                "ca", "-gencrl", "-config", str(child_crl_config),
                 "-out", str(child_crl),
             )
             pathlen_chain = root / "pathlen-chain.pem"
