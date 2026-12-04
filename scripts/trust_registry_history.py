@@ -881,7 +881,7 @@ def verify_rfc3161_timestamp(
         command = [
             "openssl", "ts", "-verify", "-in", str(timestamp_response),
             "-data", str(data_path), "-CAfile", str(trusted_ca_file),
-            "-purpose", "timestampsign", "-attime", attime,
+            "-purpose", "timestampsign", "-policy_check", "-attime", attime,
         ]
         if untrusted_chain_file is not None:
             command.extend(["-untrusted", str(untrusted_chain_file)])
@@ -1025,7 +1025,7 @@ def verify_rfc3161_timestamp(
                     [
                         "openssl", "verify", "-show_chain", "-nameopt", "RFC2253",
                         "-CAfile", str(trusted_ca_file), "-untrusted", str(chain_path),
-                        "-purpose", "timestampsign", "-attime", attime, str(signer_path),
+                        "-purpose", "timestampsign", "-policy_check", "-attime", attime, str(signer_path),
                     ],
                     check=False, capture_output=True, text=True, timeout=20,
                 )
@@ -1301,7 +1301,7 @@ def verify_rfc3161_timestamp(
                 historical_command = [
                     "openssl", "verify", "-CAfile", str(trusted_ca_file),
                     "-untrusted", str(chain_path), "-CRLfile", str(historical_tsa_crl_file),
-                    "-crl_check", "-attime", attime, str(target_path),
+                    "-crl_check", "-policy_check", "-attime", attime, str(target_path),
                 ]
                 try:
                     historical = _run_bounded_process(
@@ -1316,7 +1316,7 @@ def verify_rfc3161_timestamp(
                 current_command = [
                     "openssl", "verify", "-CAfile", str(trusted_ca_file),
                     "-untrusted", str(chain_path), "-CRLfile", str(current_tsa_crl_file),
-                    "-crl_check", "-no_check_time", str(target_path),
+                    "-crl_check", "-policy_check", "-no_check_time", str(target_path),
                 ]
                 try:
                     current = _run_bounded_process(

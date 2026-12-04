@@ -272,6 +272,7 @@ class LocalRfc3161TSA:
         self,
         name: str = "intermediate",
         name_constraints: str | None = None,
+        policy_constraints: str | None = None,
     ) -> Path:
         """Issue a temporary CA certificate, optionally with name constraints."""
         key = self.root / f"{name}.key"
@@ -285,16 +286,21 @@ class LocalRfc3161TSA:
         )
         config_path = self.ca_config
         extension_name = "v3_intermediate_ca"
-        if name_constraints is not None:
+        if name_constraints is not None or policy_constraints is not None:
             config_path = self.root / f"{name}-root-ca.cnf"
+            constrained_extensions = (
+                "\n[v3_intermediate_ca_constrained]\n"
+                "basicConstraints = critical,CA:TRUE,pathlen:0\n"
+                "keyUsage = critical,keyCertSign,cRLSign\n"
+                "subjectKeyIdentifier = hash\n"
+                "authorityKeyIdentifier = keyid,issuer\n"
+            )
+            if name_constraints is not None:
+                constrained_extensions += f"nameConstraints = critical,{name_constraints}\n"
+            if policy_constraints is not None:
+                constrained_extensions += f"policyConstraints = critical,{policy_constraints}\n"
             config_path.write_text(
-                self.ca_config.read_text(encoding="utf-8")
-                + "\n[v3_intermediate_ca_constrained]\n"
-                + "basicConstraints = critical,CA:TRUE,pathlen:0\n"
-                + "keyUsage = critical,keyCertSign,cRLSign\n"
-                + "subjectKeyIdentifier = hash\n"
-                + "authorityKeyIdentifier = keyid,issuer\n"
-                + f"nameConstraints = critical,{name_constraints}\n",
+                self.ca_config.read_text(encoding="utf-8") + constrained_extensions,
                 encoding="utf-8",
             )
             extension_name = "v3_intermediate_ca_constrained"
