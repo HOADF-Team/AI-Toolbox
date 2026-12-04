@@ -1453,8 +1453,9 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 root = Path(temp_dir)
                 tsa = LocalRfc3161TSA(root)
                 data = b"end-to-end TSA EKU policy test"
+                alternate_certificate = tsa.create_alternate_tsa_certificate(tsa_eku)
                 response = tsa.issue(data)
-                tsa.replace_tsa_certificate_eku(response, tsa_eku)
+                tsa.replace_embedded_tsa_certificate(response, alternate_certificate)
 
                 with self.assertRaisesRegex(
                     RegistryHistoryError,
