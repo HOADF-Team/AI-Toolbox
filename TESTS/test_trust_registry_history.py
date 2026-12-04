@@ -1430,7 +1430,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(
                 RegistryHistoryError,
-                "historical_tsa_revocation_or_crl_verification_failed",
+                "rfc3161_signature_or_trust_verification_failed",
             ):
                 verify_rfc3161_timestamp(
                     data, response_path, root_cert, no_ca_cert,
