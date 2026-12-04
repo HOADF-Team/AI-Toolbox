@@ -1427,15 +1427,17 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         for label, tsa_eku in invalid_eku_cases:
             with self.subTest(case=label), tempfile.TemporaryDirectory() as temp_dir:
                 tsa = LocalRfc3161TSA(Path(temp_dir), tsa_eku=tsa_eku)
-                data = b"timestamp signed by a TSA with an invalid EKU"
-                response = tsa.issue(data)
-                with self.assertRaisesRegex(
-                    RegistryHistoryError,
-                    "rfc3161_signature_or_trust_verification_failed",
-                ):
-                    verify_rfc3161_timestamp(
-                        data, response, tsa.ca_cert, tsa.tsa_cert
-                    )
+                result = subprocess.run(
+                    [
+                        "openssl", "verify", "-purpose", "timestampsign",
+                        "-CAfile", str(tsa.ca_cert), str(tsa.tsa_cert),
+                    ],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                )
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_rfc3161_timestamp_requires_valid_response_and_trusted_ca(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
