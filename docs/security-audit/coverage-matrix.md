@@ -2,7 +2,7 @@
 
 Last verified: 2026-12-04
 Repository: `HOADF-Team/AI-Toolbox`
-Baseline `main`: `644c3a0919b10c05cef890ddb12346ec896c49fa`
+Baseline `main`: `64373dd86269a3dacd8315e0a7db0a61cee5acf0`
 
 > Scope: evidence-backed register for the TSA / RFC 3161 / CRL scenarios reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
 
@@ -21,10 +21,10 @@ Baseline `main`: `644c3a0919b10c05cef890ddb12346ec896c49fa`
 | CRL-ISSUER-CA-CONSTRAINTS-001 | CRL issuer CA constraints and pathLenConstraint are enforced | Negative / boundary | `TESTS/test_trust_registry_history.py` | Reject CA:FALSE issuer certificates and invalid subordinate CA paths | Post-merge Python quality, security and SBOM workflows succeeded | `91858e6a` / #289 | 2026-12-04 | PASSED |
 | TSA-CMS-UNRELATED-CERT-001 | Unrelated CMS certificate reuses TSA signer Subject+Issuer but has a different key | Negative / integration / regression | `TESTS/test_trust_registry_history.py`, `TESTS/local_tsa_fixture.py` | A revoked unrelated CMS certificate must not be mistaken for the actual signer/path certificate | AKI/SKI linkage now identifies embedded path candidates; explicit external chain bundles retain conservative CRL checks for all supplied non-root candidates. PR #283 superseded. All four post-merge workflows succeeded | `45a6b712` / #291 (supersedes #283) | 2026-12-04 | PASSED |
 
+| TSA-NAME-CONSTRAINTS-001 | TSA signer DNS SAN must satisfy critical Name Constraints in its issuing intermediate CA | Negative / integration / regression | `TESTS/test_trust_registry_history.py`, `TESTS/local_tsa_fixture.py` | Reject a signer with `DNS:evil.example` when the intermediate permits only `.trusted.example`, during certificate-path validation | PR #295 CI and all three post-merge workflows on `644c3a09` succeeded: Python quality, Security tools smoke tests, SBOM and build provenance | `644c3a09` / #295 | 2026-12-04 | PASSED |
+
 ## Open findings and uncovered work
 
 - **TSA-CERT-ID-ONE-OCTET-001 (BLOCKED):** a parser edge case was investigated, but the proposed end-to-end regression did not reach the application's certificate-identity resolver. OpenSSL 3.5.5 rejected the chain earlier during `openssl ts -verify` with `rfc3161_signature_or_trust_verification_failed`, including after adjusting the competing trust anchor to use the same public key. Local experiments reproduced OpenSSL issuer-lookup failure for the short key-identifier encodings. No application vulnerability is claimed and the parser-only change was not merged. Revisit only after establishing a standards-valid certificate profile and supported OpenSSL behavior that reaches the application resolver.
-- Other PKI areas (OCSP, certificate policies / policy constraints, malformed DER/PEM variants, and broader application authentication/authorization) remain unassessed in this scoped register. DNS Name Constraints now has a dedicated regression test; its post-merge CI is pending.
+- Other PKI areas (OCSP, certificate policies / policy constraints, malformed DER/PEM variants, and broader application authentication/authorization) remain unassessed in this scoped register. DNS Name Constraints has a dedicated regression test; PR #295 CI and all post-merge workflows succeeded.
 - Recheck current `main`, open PRs and CI before every new change.
-
-| TSA-NAME-CONSTRAINTS-001 | TSA signer DNS SAN must satisfy critical Name Constraints in its issuing intermediate CA | Negative / integration / regression | `TESTS/test_trust_registry_history.py`, `TESTS/local_tsa_fixture.py` | Reject a signer with `DNS:evil.example` when the intermediate permits only `.trusted.example`, during certificate-path validation | PR #295 test CI passed (Python quality; Security tools smoke tests). Post-merge CI on main is still running; status remains IN_PROGRESS pending those results | `644c3a09` / #295 | 2026-12-04 | IN_PROGRESS |
