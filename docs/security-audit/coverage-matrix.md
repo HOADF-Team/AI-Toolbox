@@ -2,7 +2,7 @@
 
 Last verified: 2026-12-04
 Repository: `HOADF-Team/AI-Toolbox`
-Baseline `main`: `64373dd86269a3dacd8315e0a7db0a61cee5acf0`
+Baseline `main`: `46bb596c42b033cc7502a8aab7a9fc9327618e7a`
 
 > Scope: evidence-backed register for the TSA / RFC 3161 / CRL scenarios reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
 
@@ -19,8 +19,7 @@ Baseline `main`: `64373dd86269a3dacd8315e0a7db0a61cee5acf0`
 | CRL-IDP-001 | Scoped Issuing Distribution Point CRLs are rejected | Negative / boundary | `TESTS/test_trust_registry_history.py`, `scripts/trust_registry_history.py` | Reject CRLs whose IDP restricts applicability beyond supported issuer-wide scope | Post-merge Python quality and security workflows succeeded | `9bddb520` / #287 | 2026-12-04 | PASSED |
 | CRL-ISSUER-KU-001 | CRL issuer must have cRLSign Key Usage | Negative / boundary | `TESTS/test_trust_registry_history.py` | Reject a CRL issuer certificate without cRLSign | Post-merge Python quality and security workflows succeeded | `62cc575e` / #288 | 2026-12-04 | PASSED |
 | CRL-ISSUER-CA-CONSTRAINTS-001 | CRL issuer CA constraints and pathLenConstraint are enforced | Negative / boundary | `TESTS/test_trust_registry_history.py` | Reject CA:FALSE issuer certificates and invalid subordinate CA paths | Post-merge Python quality, security and SBOM workflows succeeded | `91858e6a` / #289 | 2026-12-04 | PASSED |
-| TSA-CMS-UNRELATED-CERT-001 | Unrelated CMS certificate reuses TSA signer Subject+Issuer but has a different key | Negative / integration / regression | `TESTS/test_trust_registry_history.py`, `TESTS/local_tsa_fixture.py` | A revoked unrelated CMS certificate must not be mistaken for the actual signer/path certificate | AKI/SKI linkage now identifies embedded path candidates; explicit external chain bundles retain conservative CRL checks for all supplied non-root candidates. PR #283 superseded. All four post-merge workflows succeeded | `45a6b712` / #291 (supersedes #283) | 2026-12-04 | PASSED |
-
+| TSA-CMS-UNRELATED-CERT-001 | Unrelated CMS certificate reuses TSA signer Subject+Issuer but has a different key | Negative / integration / regression | `TESTS/test_trust_registry_history.py`, `TESTS/local_tsa_fixture.py` | A revoked unrelated CMS certificate must not be mistaken for the actual signer/path certificate | AKI/SKI linkage now identifies embedded path candidates; explicit external chain bundles retain conservative CRL checks for all supplied non-root candidates. PR #283 superseded. All four post-merge workflows succeeded | `45a6b712` / #291 (supersedes #283) | 2026-12-04 | PASSED | 
 | TSA-NAME-CONSTRAINTS-001 | TSA signer DNS SAN must satisfy critical Name Constraints in its issuing intermediate CA | Negative / integration / regression | `TESTS/test_trust_registry_history.py`, `TESTS/local_tsa_fixture.py` | Reject a signer with `DNS:evil.example` when the intermediate permits only `.trusted.example`, during certificate-path validation | PR #295 CI and all three post-merge workflows on `644c3a09` succeeded: Python quality, Security tools smoke tests, SBOM and build provenance | `644c3a09` / #295 | 2026-12-04 | PASSED |
 
 ## Open findings and uncovered work
