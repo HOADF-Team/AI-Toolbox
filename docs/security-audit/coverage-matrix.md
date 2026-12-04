@@ -2,7 +2,7 @@
 
 Last verified: 2026-12-04
 Repository: `HOADF-Team/AI-Toolbox`
-Baseline `main`: `45a6b7125b0a663df1090ba274add27e14f9cfc5`
+Baseline `main`: `7d1dcb42626427a2e76fd139a253fbcb6d87fdbe`
 
 > Scope: evidence-backed register for the TSA / RFC 3161 / CRL scenarios reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
 
@@ -23,6 +23,6 @@ Baseline `main`: `45a6b7125b0a663df1090ba274add27e14f9cfc5`
 
 ## Open findings and uncovered work
 
-- **TSA-CERT-ID-ONE-OCTET-001 (IN_PROGRESS):** certificate identity extraction currently recognizes key identifiers only when they contain at least two octets. OpenSSL accepts a one-octet Subject Key Identifier, and the corresponding Authority Key Identifier can also be one octet. The current regular expression therefore returns `None` for a valid one-octet identifier. With competing trust anchors sharing a subject name, the path resolver can reject a valid path as ambiguous instead of using AKI/SKI to select the actual issuer. Add an isolated end-to-end regression with a one-octet AKI/SKI and a same-subject alternate trust anchor, then correct the parser without weakening fail-closed behavior.
+- **TSA-CERT-ID-ONE-OCTET-001 (BLOCKED):** a parser edge case was investigated, but the proposed end-to-end regression did not reach the application's certificate-identity resolver. OpenSSL 3.5.5 rejected the chain earlier during `openssl ts -verify` with `rfc3161_signature_or_trust_verification_failed`, including after adjusting the competing trust anchor to use the same public key. Local experiments reproduced OpenSSL issuer-lookup failure for the short key-identifier encodings. No application vulnerability is claimed and the parser-only change was not merged. Revisit only after establishing a standards-valid certificate profile and supported OpenSSL behavior that reaches the application resolver.
 - Other PKI areas (OCSP, certificate policy/name constraints, malformed DER/PEM variants, and broader application authentication/authorization) remain unassessed in this scoped register.
 - Recheck current `main`, open PRs and CI before every new change.
