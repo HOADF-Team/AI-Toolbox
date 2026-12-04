@@ -424,23 +424,23 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         # Any IDP extension can scope a CRL; this verifier requires complete
         # issuer-wide coverage and therefore rejects every IDP form.
         idp_bodies = (
-            "            Indirect CRL\\n",
-            "            Only Some Reasons:\\n                Key Compromise\\n",
-            "            Only Contains User Certificates\\n",
-            "            Only Contains CA Certificates\\n",
-            "            Only Contains Attribute Certificates\\n",
-            "            Full Name:\\n                URI:http://example.test/crl\\n",
+            "            Indirect CRL\n",
+            "            Only Some Reasons:\n                Key Compromise\n",
+            "            Only Contains User Certificates\n",
+            "            Only Contains CA Certificates\n",
+            "            Only Contains Attribute Certificates\n",
+            "            Full Name:\n                URI:http://example.test/crl\n",
             "",
         )
         for body in idp_bodies:
             with self.subTest(body=body):
                 text = (
-                    "        X509v3 Issuing Distribution Point: critical\\n"
+                    "        X509v3 Issuing Distribution Point: critical\n"
                     + body
-                    + "        X509v3 Authority Key Identifier:\\n"
-                    "            01:02\\n"
-                    "        X509v3 CRL Number:\\n"
-                    "            2\\n"
+                    + "        X509v3 Authority Key Identifier:\n"
+                    "            01:02\n"
+                    "        X509v3 CRL Number:\n"
+                    "            2\n"
                 )
                 with self.assertRaisesRegex(
                     RegistryHistoryError,
@@ -450,12 +450,12 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_crl_required_extensions_reject_duplicate_issuing_distribution_point(self) -> None:
         text = (
-            "        X509v3 Issuing Distribution Point: critical\\n"
-            "        X509v3 Issuing Distribution Point: critical\\n"
-            "        X509v3 Authority Key Identifier:\\n"
-            "            01:02\\n"
-            "        X509v3 CRL Number:\\n"
-            "            2\\n"
+            "        X509v3 Issuing Distribution Point: critical\n"
+            "        X509v3 Issuing Distribution Point: critical\n"
+            "        X509v3 Authority Key Identifier:\n"
+            "            01:02\n"
+            "        X509v3 CRL Number:\n"
+            "            2\n"
         )
         with self.assertRaisesRegex(
             RegistryHistoryError,
