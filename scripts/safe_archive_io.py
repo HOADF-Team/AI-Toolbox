@@ -79,7 +79,7 @@ def read_regular_file(
         file_fd = os.open(
             rel.parts[-1],
             os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0),
-            dir_fd=current_fd
+            dir_fd=current_fd,
         )
         descriptors.append(file_fd)
         file_stat = os.fstat(file_fd)
