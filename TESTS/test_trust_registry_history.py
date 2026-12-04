@@ -1908,6 +1908,46 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             )
             self.assertEqual(report["status"], "verified")
 
+    def test_rfc3161_revocation_resolves_single_octet_aki_ski_with_competing_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root, root_ski="01")
+            alternate_root_key = root / "alternate-root.key"
+            alternate_root_cert = root / "alternate-root.pem"
+            tsa._run_openssl(
+                "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                "-keyout", str(alternate_root_key), "-out", str(alternate_root_cert),
+                "-subj", "/CN=HOADF Ephemeral Test Root", "-days", "3",
+                "-addext", "basicConstraints=critical,CA:TRUE",
+                "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+                "-addext", "subjectKeyIdentifier=02",
+            )
+            trusted_bundle = root / "trusted-roots.pem"
+            trusted_bundle.write_bytes(
+                tsa.ca_cert.read_bytes() + alternate_root_cert.read_bytes()
+            )
+
+            # Both trust anchors have the same Subject, but only the first
+            # matches the signer's one-octet AKI and the signature.
+            signer_extensions = subprocess.run(
+                ["openssl", "x509", "-in", str(tsa.tsa_cert), "-noout",
+                 "-ext", "authorityKeyIdentifier"],
+                check=True, capture_output=True, text=True, timeout=20,
+            ).stdout
+            self.assertRegex(signer_extensions, r"(?m)^\\s*01\\s*$")
+
+            data = b"single-octet AKI must select the matching trust anchor"
+            response = tsa.issue(data)
+            current_crl = tsa.generate_crl(root / "current.crl")
+            report = verify_rfc3161_timestamp(
+                data, response, trusted_bundle,
+                historical_tsa_crl_file=tsa.historical_crl,
+                current_tsa_crl_file=current_crl,
+                require_tsa_revocation=True,
+                now=datetime.now(timezone.utc),
+            )
+            self.assertEqual(report["status"], "verified")
+
     def test_rfc3161_timestamp_requires_valid_response_and_trusted_ca(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
