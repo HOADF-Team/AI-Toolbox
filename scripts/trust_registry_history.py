@@ -290,6 +290,26 @@ def _validate_crl_required_extensions(text: str, label: str) -> tuple[str, int]:
         line.strip().startswith("X509v3 Delta CRL Indicator:") for line in lines
     ):
         raise RegistryHistoryError(f"{label}_delta_crl_unsupported")
+    idp_headers = [
+        index for index, line in enumerate(lines)
+        if line.strip().startswith("X509v3 Issuing Distribution Point:")
+    ]
+    if len(idp_headers) > 1:
+        raise RegistryHistoryError(f"{label}_crl_issuing_distribution_point_duplicated")
+    if idp_headers:
+        idp_end = next(
+            (
+                index for index in range(idp_headers[0] + 1, len(lines))
+                if lines[index].strip().startswith("X509v3 ")
+            ),
+            len(lines),
+        )
+        idp_body = lines[idp_headers[0] + 1:idp_end]
+        normalized_idp_body = [line.strip().casefold() for line in idp_body]
+        if "indirect crl" in normalized_idp_body:
+            raise RegistryHistoryError(f"{label}_indirect_crl_unsupported")
+        if any(line.startswith("only some reasons:") for line in normalized_idp_body):
+            raise RegistryHistoryError(f"{label}_partitioned_crl_unsupported")
     if re.search(
         r"(?im)^[ \t]*X509v3 CRL Reason Code:[ \t]*(?:\r?\n[ \t]*)?Remove From CRL[ \t]*$",
         text,
