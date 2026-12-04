@@ -1004,7 +1004,7 @@ def verify_rfc3161_timestamp(
             chain_subjects: list[str] = []
             for line in resolved_chain.stdout.splitlines():
                 match = re.match(
-                    r"^\\s*depth=(\\d+):\\s*(.*?)\\s+\\((?:untrusted|trusted)\\)\\s*$",
+                    r"^\s*depth=(\d+):\s*(.*?)\s+\((?:untrusted|trusted)\)\s*$",
                     line,
                 )
                 if match:
@@ -1024,7 +1024,7 @@ def verify_rfc3161_timestamp(
 
             def certificate_identity(block: bytes, label: str) -> tuple[str, str]:
                 cert_file = work / f"{label}-identity.pem"
-                cert_file.write_bytes(block + b"\\n")
+                cert_file.write_bytes(block + b"\n")
                 try:
                     result = _run_bounded_process(
                         ["openssl", "x509", "-in", str(cert_file), "-noout",
