@@ -692,14 +692,14 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_pem_certificate_extractor_rejects_malformed_block_boundaries_and_base64(self) -> None:
         valid_body = base64.b64encode(b"synthetic-der").decode("ascii").encode("ascii")
-        valid = b"-----BEGIN CERTIFICATE-----\\n" + valid_body + b"\\n-----END CERTIFICATE-----\\n"
+        valid = b"-----BEGIN CERTIFICATE-----\n" + valid_body + b"\n-----END CERTIFICATE-----\n"
         self.assertEqual(_extract_pem_blocks(valid, "CERTIFICATE", "pem_invalid"), [valid.rstrip()])
 
         malformed_cases = (
-            valid + b"\\n-----BEGIN CERTIFICATE-----\\n" + valid_body + b"\\n",
-            valid + b"\\n-----END CERTIFICATE-----\\n",
-            valid + b"\\n-----BEGIN CERTIFICATE-----\\nnot-base64!\\n-----END CERTIFICATE-----\\n",
-            valid + b"\\n-----BEGIN CERTIFICATE-----\\n-----END CERTIFICATE-----\\n",
+            valid + b"\n-----BEGIN CERTIFICATE-----\n" + valid_body + b"\n",
+            valid + b"\n-----END CERTIFICATE-----\n",
+            valid + b"\n-----BEGIN CERTIFICATE-----\nnot-base64!\n-----END CERTIFICATE-----\n",
+            valid + b"\n-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n",
         )
         for payload in malformed_cases:
             with self.subTest(payload=payload[-80:]):
@@ -998,7 +998,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             malformed_ca_bundle = root / "malformed-ca-bundle.pem"
             malformed_ca_bundle.write_bytes(
                 ca_cert.read_bytes()
-                + b"\\n-----BEGIN CERTIFICATE-----\\nnot-base64!\\n"
+                + b"\n-----BEGIN CERTIFICATE-----\nnot-base64!\n"
             )
             with self.assertRaisesRegex(
                 RegistryHistoryError, "timestamp_trust_bundle_invalid"
@@ -1481,8 +1481,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             no_ca_crlnum = root / "no-ca-crlnum"
             no_ca_new.mkdir()
             no_ca_db.write_text("", encoding="ascii")
-            no_ca_serial.write_text("1000\\n", encoding="ascii")
-            no_ca_crlnum.write_text("5000\\n", encoding="ascii")
+            no_ca_serial.write_text("1000\n", encoding="ascii")
+            no_ca_crlnum.write_text("5000\n", encoding="ascii")
             no_ca_config = root / "no-ca-intermediate.cnf"
             no_ca_config.write_text(
                 no_crlsign_config.read_text(encoding="utf-8")
