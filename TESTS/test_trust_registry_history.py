@@ -1934,7 +1934,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                  "-ext", "authorityKeyIdentifier"],
                 check=True, capture_output=True, text=True, timeout=20,
             ).stdout
-            self.assertRegex(signer_extensions, r"(?m)^\\s*01\\s*$")
+            self.assertRegex(signer_extensions, r"(?m)^\s*01\s*$")
 
             data = b"single-octet AKI must select the matching trust anchor"
             response = tsa.issue(data)
