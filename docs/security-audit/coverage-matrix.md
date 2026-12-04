@@ -1,6 +1,6 @@
 # Security audit coverage matrix
 
-Last verified: 2026-12-04
+Last verified: 2026-12-04 (post-merge validation pending for latest TSA fix)
 Repository: `HOADF-Team/AI-Toolbox`
 Baseline `main`: `91858e6a455b2eee6f8e57ec54bbd1973493a64f`
 
@@ -18,7 +18,7 @@ Baseline `main`: `91858e6a455b2eee6f8e57ec54bbd1973493a64f`
 | CRL-IDP-001 | Scoped Issuing Distribution Point CRLs are rejected | Negative / boundary | `TESTS/test_trust_registry_history.py`, `scripts/trust_registry_history.py` | Reject CRLs whose IDP restricts applicability beyond supported issuer-wide scope | Post-merge Python quality and security workflows succeeded | `9bddb520` / #287 | 2026-12-04 | PASSED |
 | CRL-ISSUER-KU-001 | CRL issuer must have cRLSign Key Usage | Negative / boundary | `TESTS/test_trust_registry_history.py` | Reject a CRL issuer certificate without cRLSign | Post-merge Python quality and security workflows succeeded | `62cc575e` / #288 | 2026-12-04 | PASSED |
 | CRL-ISSUER-CA-CONSTRAINTS-001 | CRL issuer CA constraints and pathLenConstraint are enforced | Negative / boundary | `TESTS/test_trust_registry_history.py` | Reject CA:FALSE issuer certificates and invalid subordinate CA paths | Post-merge Python quality, security and SBOM workflows succeeded | `91858e6a` / #289 | 2026-12-04 | PASSED |
-| TSA-CMS-UNRELATED-CERT-001 | Unrelated certificate embedded in TSA CMS must not alter signer path or revocation result | Positive / integration / regression | `TESTS/test_trust_registry_history.py` | Verify a valid timestamp while ignoring an unrelated embedded CMS certificate | PR CI succeeded, but implementation review identified ambiguous certificate matching and over-inclusion of external-chain certificates; no merge or acceptance yet | `353bdc1f` / #283 | 2026-12-04 | IN_PROGRESS |
+| TSA-CMS-UNRELATED-CERT-001 | Unrelated CMS certificate reuses TSA signer Subject+Issuer but has a different key | Negative / integration / regression | `TESTS/test_trust_registry_history.py`, `TESTS/local_tsa_fixture.py` | A revoked unrelated CMS certificate must not be mistaken for the actual signer/path certificate | Regression passed in PR #291 CI; AKI/SKI linkage now identifies embedded path candidates. External host-supplied chain certificates remain explicit CRL candidates, including cross-signed alternatives. PR #283 closed as superseded | `45a6b712` / #291 (supersedes #283) | 2026-12-04 | PASSED |
 
 ## Open findings and uncovered work
 
