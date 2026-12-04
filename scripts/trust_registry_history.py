@@ -858,7 +858,7 @@ def verify_rfc3161_timestamp(
         command = [
             "openssl", "ts", "-verify", "-in", str(timestamp_response),
             "-data", str(data_path), "-CAfile", str(trusted_ca_file),
-            "-attime", attime,
+            "-purpose", "timestampsign", "-attime", attime,
         ]
         if untrusted_chain_file is not None:
             command.extend(["-untrusted", str(untrusted_chain_file)])
