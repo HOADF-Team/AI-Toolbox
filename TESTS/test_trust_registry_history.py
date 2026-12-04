@@ -853,22 +853,6 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "ts", "-reply", "-config", str(tsa_config), "-queryfile",
                 str(request_path), "-out", str(response_path),
             )
-            # Prove the intermediate is not embedded in CMS: it is supplied
-            # exclusively through the external untrusted-chain input below.
-            token_path = root / "timestamp-token.der"
-            token_certificates = root / "token-certificates.pem"
-            run_openssl(
-                "ts", "-reply", "-in", str(response_path),
-                "-token_out", "-out", str(token_path),
-            )
-            run_openssl(
-                "pkcs7", "-inform", "DER", "-in", str(token_path),
-                "-print_certs", "-out", str(token_certificates),
-            )
-            embedded_certificates = token_certificates.read_bytes()
-            self.assertIn(b"Ephemeral TSA Signer", embedded_certificates)
-            self.assertNotIn(b"Ephemeral Intermediate CA", embedded_certificates)
-
             # A real, CA-signed CRL with no revoked entries must allow verification.
             run_openssl(
                 "ca", "-gencrl", "-config", str(ca_config),
@@ -1093,6 +1077,21 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "ts", "-reply", "-config", str(tsa_config), "-queryfile",
                 str(request_path), "-out", str(response_path),
             )
+            # Prove the intermediate is not embedded in CMS: it is supplied
+            # exclusively through the external untrusted-chain input below.
+            token_path = root / "timestamp-token.der"
+            token_certificates = root / "token-certificates.pem"
+            run_openssl(
+                "ts", "-reply", "-in", str(response_path),
+                "-token_out", "-out", str(token_path),
+            )
+            run_openssl(
+                "pkcs7", "-inform", "DER", "-in", str(token_path),
+                "-print_certs", "-out", str(token_certificates),
+            )
+            embedded_certificates = token_certificates.read_bytes()
+            self.assertIn(b"Ephemeral TSA Signer", embedded_certificates)
+            self.assertNotIn(b"Ephemeral Intermediate CA", embedded_certificates)
             run_openssl("ca", "-gencrl", "-config", str(root_config), "-out", str(current_root))
             run_openssl("ca", "-gencrl", "-config", str(int_config), "-out", str(current_int))
             historical_bundle.write_bytes(historical_root.read_bytes() + historical_int.read_bytes())
