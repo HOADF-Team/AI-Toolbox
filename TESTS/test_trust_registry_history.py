@@ -867,6 +867,67 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 now=now,
             )
             self.assertEqual(accepted["status"], "verified")
+
+
+            # Both cross-signed paths are supplied. The valid token follows the
+            # original intermediate, but revocation validation must also check
+            # the alternate intermediate candidate rather than silently
+            # accepting only the path selected for the TSA signer.
+            cross_chain_file = root / "cross-signed-chain.pem"
+            cross_chain_file.write_bytes(
+                int_cert.read_bytes() + cross_int_cert.read_bytes()
+            )
+            cross_trust_file = root / "cross-signed-trust-roots.pem"
+            cross_trust_file.write_bytes(
+                root_cert.read_bytes() + cross_root_cert.read_bytes()
+            )
+            cross_historical_bundle = root / "cross-historical-bundle.pem"
+            cross_historical_bundle.write_bytes(
+                historical_root.read_bytes()
+                + historical_cross_root.read_bytes()
+                + historical_int.read_bytes()
+            )
+            cross_current_bundle = root / "cross-current-bundle.pem"
+            cross_current_bundle.write_bytes(
+                current_root.read_bytes()
+                + current_cross_root.read_bytes()
+                + current_int.read_bytes()
+            )
+            cross_accepted = verify_rfc3161_timestamp(
+                data, response_path, cross_trust_file, cross_chain_file,
+                historical_tsa_crl_file=cross_historical_bundle,
+                current_tsa_crl_file=cross_current_bundle,
+                require_tsa_revocation=True, now=now,
+            )
+            self.assertEqual(cross_accepted["status"], "verified")
+
+            # Revoke only the cross-signed intermediate. The TSA token still
+            # chains through the original intermediate, but verification must
+            # reject the supplied alternate path because its own CRL reports
+            # that certificate as revoked.
+            run_openssl(
+                "ca", "-config", str(cross_root_config),
+                "-revoke", str(cross_int_cert),
+            )
+            run_openssl(
+                "ca", "-gencrl", "-config", str(cross_root_config),
+                "-out", str(current_cross_root),
+            )
+            cross_current_bundle.write_bytes(
+                current_root.read_bytes()
+                + current_cross_root.read_bytes()
+                + current_int.read_bytes()
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, cross_trust_file, cross_chain_file,
+                    historical_tsa_crl_file=cross_historical_bundle,
+                    current_tsa_crl_file=cross_current_bundle,
+                    require_tsa_revocation=True, now=now,
+                )
             self.assertEqual(
                 accepted["tsa_revocation"],
                 "historical_and_current_crl_verified_for_tsa_and_intermediates",
@@ -1057,6 +1118,58 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             run_openssl("ca", "-gencrl", "-config", str(root_config), "-out", str(historical_root))
             run_openssl("ca", "-gencrl", "-config", str(int_config), "-out", str(historical_int))
 
+            # Prepare a cross-signed intermediate with the same subject and
+            # public key, but a second issuer and a distinct Subject Key ID.
+            # Its historical CRL is created before the timestamp is issued.
+            cross_root_key = root / "cross-root.key"
+            cross_root_cert = root / "cross-root.pem"
+            cross_root_db = root / "cross-root-index.txt"
+            cross_root_new = root / "cross-root-newcerts"
+            cross_root_serial = root / "cross-root-serial"
+            cross_root_crlnum = root / "cross-root-crlnum"
+            cross_root_new.mkdir()
+            cross_root_db.write_text("", encoding="ascii")
+            cross_root_serial.write_text("3000\n", encoding="ascii")
+            cross_root_crlnum.write_text("4000\n", encoding="ascii")
+            run_openssl(
+                "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                "-keyout", str(cross_root_key), "-out", str(cross_root_cert),
+                "-subj", "/CN=Ephemeral Cross-Signing Root", "-days", "5",
+                "-addext", "basicConstraints=critical,CA:TRUE",
+                "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+                "-addext", "subjectKeyIdentifier=hash",
+            )
+            cross_root_config = root / "cross-root.cnf"
+            cross_root_config.write_text(
+                "[ ca ]\ndefault_ca = CA_default\n[ CA_default ]\n"
+                f"database = {cross_root_db}\nnew_certs_dir = {cross_root_new}\n"
+                f"certificate = {cross_root_cert}\nprivate_key = {cross_root_key}\n"
+                f"serial = {cross_root_serial}\ncrlnumber = {cross_root_crlnum}\n"
+                "default_md = sha256\ndefault_days = 4\ndefault_crl_days = 3\n"
+                "crl_extensions = crl_ext\npolicy = policy_any\n"
+                "x509_extensions = v3_intermediate\n"
+                "[ crl_ext ]\nauthorityKeyIdentifier = keyid:always\n"
+                "[ policy_any ]\ncommonName = supplied\n"
+                "[ v3_intermediate ]\n"
+                "basicConstraints = critical,CA:TRUE,pathlen:0\n"
+                "keyUsage = critical,keyCertSign,cRLSign\n"
+                "subjectKeyIdentifier = 01:02:03:04:05:06:07:08\n"
+                "authorityKeyIdentifier = keyid,issuer\n",
+                encoding="utf-8",
+            )
+            cross_int_cert = root / "cross-signed-intermediate.pem"
+            run_openssl(
+                "ca", "-batch", "-config", str(cross_root_config),
+                "-in", str(int_csr), "-out", str(cross_int_cert),
+                "-extensions", "v3_intermediate",
+            )
+            historical_cross_root = root / "historical-cross-root.crl"
+            current_cross_root = root / "current-cross-root.crl"
+            run_openssl(
+                "ca", "-gencrl", "-config", str(cross_root_config),
+                "-out", str(historical_cross_root),
+            )
+
             tsa_config = root / "tsa.cnf"
             tsa_serial = root / "tsa-serial"
             tsa_serial.write_text("01\n", encoding="ascii")
@@ -1098,6 +1211,11 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             self.assertIn(b"subject=CN=Ephemeral TSA Signer", embedded_certificates)
             run_openssl("ca", "-gencrl", "-config", str(root_config), "-out", str(current_root))
             run_openssl("ca", "-gencrl", "-config", str(int_config), "-out", str(current_int))
+
+            run_openssl(
+                "ca", "-gencrl", "-config", str(cross_root_config),
+                "-out", str(current_cross_root),
+            )
             historical_bundle.write_bytes(historical_root.read_bytes() + historical_int.read_bytes())
             current_bundle.write_bytes(current_root.read_bytes() + current_int.read_bytes())
             now = datetime.now(timezone.utc)
