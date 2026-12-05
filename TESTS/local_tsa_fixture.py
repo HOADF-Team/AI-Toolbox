@@ -12,8 +12,24 @@ from pathlib import Path
 class LocalRfc3161TSA:
     """One temporary local TSA that can issue tokens and CA-signed CRLs."""
 
-    def __init__(self, root: Path, tsa_eku: str | None = "critical,timeStamping") -> None:
+    def __init__(
+        self,
+        root: Path,
+        tsa_eku: str | None = "critical,timeStamping",
+        tsa_crl_issuer: str | None = None,
+    ) -> None:
         root.mkdir(parents=True, exist_ok=True)
+        crl_distribution_point_config = ""
+        if tsa_crl_issuer is not None:
+            crl_distribution_point_config = (
+                "crlDistributionPoints = tsa_crl_distribution_points\n"
+                "[ tsa_crl_distribution_points ]\n"
+                "fullname = URI:http://crl.example.test/delegated.crl\n"
+                "CRLissuer = dirName:tsa_crl_issuer\n"
+                "reasons = keyCompromise\n"
+                "[ tsa_crl_issuer ]\n"
+                f"CN = {tsa_crl_issuer}\n"
+            )
         self.root = root
         self.ca_key = root / "tsa-root.key"
         self.ca_cert = root / "tsa-root.pem"
@@ -87,7 +103,8 @@ class LocalRfc3161TSA:
             + eku_line
             + "subjectKeyIdentifier = hash\n"
             "authorityKeyIdentifier = keyid,issuer\n"
-            "[ v3_intermediate_ca ]\n"
+            + crl_distribution_point_config
+            + "[ v3_intermediate_ca ]\n"
             "basicConstraints = critical,CA:TRUE,pathlen:0\n"
             "keyUsage = critical,keyCertSign,cRLSign\n"
             "subjectKeyIdentifier = hash\n"

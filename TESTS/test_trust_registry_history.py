@@ -1114,6 +1114,35 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 )
 
 
+    def test_rfc3161_rejects_delegated_crl_distribution_point(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(
+                root, tsa_crl_issuer="HOADF Ephemeral Delegated CRL Issuer"
+            )
+            data = b"delegated CRL distribution point must fail closed"
+            response = tsa.issue(data)
+            current_crl = tsa.generate_crl(root / "current.crl")
+
+            # The supplied CRLs are valid and signed by the certificate issuer,
+            # but the TSA certificate requires a delegated CRL issuer. The
+            # application supports direct CRLs only and must not treat the
+            # unrelated issuer-wide CRL as authoritative.
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "rfc3161_delegated_crl_distribution_point_unsupported",
+            ):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    tsa.ca_cert,
+                    tsa.tsa_cert,
+                    historical_tsa_crl_file=tsa.historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
     def test_rfc3161_timestamp_rejects_revoked_intermediate_ca(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

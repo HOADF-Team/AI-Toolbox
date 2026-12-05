@@ -1120,7 +1120,10 @@ def verify_rfc3161_timestamp(
                 raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
 
             def certificate_identity(
-                block: bytes, label: str
+                block: bytes,
+                label: str,
+                *,
+                check_crl_distribution_points: bool = True,
             ) -> tuple[str, str, str | None, str | None]:
                 cert_file = work / f"{label}-identity.pem"
                 cert_file.write_bytes(block + b"\n")
@@ -1129,7 +1132,7 @@ def verify_rfc3161_timestamp(
                         [
                             "openssl", "x509", "-in", str(cert_file), "-noout",
                             "-subject", "-issuer",
-                            "-ext", "subjectKeyIdentifier,authorityKeyIdentifier",
+                            "-ext", "subjectKeyIdentifier,authorityKeyIdentifier,crlDistributionPoints",
                             "-nameopt", "RFC2253",
                         ],
                         check=False, capture_output=True, text=True, timeout=20,
@@ -1143,6 +1146,16 @@ def verify_rfc3161_timestamp(
                     or not lines[1].startswith("issuer=")
                 ):
                     raise RegistryHistoryError("tsa_certificate_inspection_failed")
+                # This verifier supports direct, issuer-wide CRLs only. A
+                # certificate DP with cRLIssuer requires a matching delegated
+                # CRL issuer and an indirectCRL IDP; OpenSSL's -crl_check does
+                # not enforce that certificate-side relationship.
+                if check_crl_distribution_points and re.search(
+                    r"(?im)^\s*CRL Issuer:\s*$", result.stdout
+                ):
+                    raise RegistryHistoryError(
+                        "rfc3161_delegated_crl_distribution_point_unsupported"
+                    )
 
                 def key_identifier(extension_name: str) -> str | None:
                     extension = re.search(
@@ -1165,7 +1178,11 @@ def verify_rfc3161_timestamp(
                 )
 
             trusted_identities = [
-                certificate_identity(block, f"trusted-root-{index}")
+                certificate_identity(
+                    block,
+                    f"trusted-root-{index}",
+                    check_crl_distribution_points=False,
+                )
                 for index, block in enumerate(root_blocks)
             ]
             candidate_identities = [
