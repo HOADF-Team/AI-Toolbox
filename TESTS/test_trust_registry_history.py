@@ -1143,6 +1143,36 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     now=datetime.now(timezone.utc),
                 )
 
+    def test_rfc3161_rejects_mixed_direct_and_delegated_crl_distribution_points(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            tsa.configure_tsa_with_mixed_crl_distribution_points(
+                "HOADF Ephemeral Mixed-DP Delegated Issuer"
+            )
+            data = b"mixed direct and delegated CRL distribution points must fail closed"
+            response = tsa.issue(data)
+            current_crl = tsa.generate_crl(root / "current.crl")
+
+            # A direct DP must not hide a second DP that names a delegated
+            # CRL issuer, because this verifier supports direct CRLs only.
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "rfc3161_delegated_crl_distribution_point_unsupported",
+            ):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    tsa.ca_cert,
+                    tsa.tsa_cert,
+                    historical_tsa_crl_file=tsa.historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
     def test_rfc3161_rejects_partial_reason_crl_distribution_point(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
