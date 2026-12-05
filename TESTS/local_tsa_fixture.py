@@ -421,13 +421,27 @@ class LocalRfc3161TSA:
             "-revoke", str(self.tsa_cert),
         )
 
-    def generate_crl(self, destination: Path | None = None) -> Path:
-        """Generate a fresh CA-signed CRL, optionally at an explicit path."""
+    def generate_crl(
+        self,
+        destination: Path | None = None,
+        *,
+        last_update: str | None = None,
+        next_update: str | None = None,
+    ) -> Path:
+        """Generate a CA-signed CRL, optionally with explicit UTC validity bounds.
+
+        Explicit dates use the OpenSSL YYMMDDHHMMSSZ / YYYYMMDDHHMMSSZ format.
+        """
         output = destination or self.root / "tsa-current.crl"
-        self._run_openssl(
-            "ca", "-batch", "-config", str(self.ca_config),
-            "-gencrl", "-out", str(output),
-        )
+        args = [
+            "ca", "-batch", "-config", str(self.ca_config), "-gencrl",
+        ]
+        if last_update is not None:
+            args.extend(["-crl_lastupdate", last_update])
+        if next_update is not None:
+            args.extend(["-crl_nextupdate", next_update])
+        args.extend(["-out", str(output)])
+        self._run_openssl(*args)
         return output
 
 

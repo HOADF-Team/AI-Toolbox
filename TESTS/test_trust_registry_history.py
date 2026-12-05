@@ -1868,6 +1868,85 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     now=next_update,
                 )
 
+    def test_rfc3161_historical_crl_validity_window_boundaries(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"historical CRL validity boundary checkpoint"
+            response = tsa.issue(data)
+
+            timestamp_details = subprocess.run(
+                ["openssl", "ts", "-reply", "-in", str(response), "-text"],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            timestamp_text = next(
+                (
+                    line.partition(":")[2].strip()
+                    for line in timestamp_details.stdout.splitlines()
+                    if line.strip().startswith("Time stamp:")
+                ),
+                "",
+            )
+            self.assertTrue(timestamp_text, timestamp_details.stdout)
+            generation_time = parsedate_to_datetime(timestamp_text).astimezone(
+                timezone.utc
+            ).replace(microsecond=0)
+
+            def verify_historical_window(
+                name: str, last_update: datetime, next_update: datetime
+            ) -> dict[str, str]:
+                historical_crl = tsa.generate_crl(
+                    root / name,
+                    last_update=last_update.strftime("%y%m%d%H%M%SZ"),
+                    next_update=next_update.strftime("%y%m%d%H%M%SZ"),
+                )
+                # The current CRL must be newer than its historical counterpart.
+                current_crl = tsa.generate_crl(root / f"current-{name}")
+                audit_time = datetime.now(timezone.utc) + timedelta(seconds=2)
+                return verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    tsa.ca_cert,
+                    tsa.tsa_cert,
+                    historical_tsa_crl_file=historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=audit_time,
+                )
+
+            # thisUpdate is inclusive: genTime exactly at the start is valid.
+            accepted = verify_historical_window(
+                "historical-at-this-update.crl",
+                generation_time,
+                generation_time + timedelta(seconds=60),
+            )
+            self.assertEqual(accepted["status"], "verified")
+
+            # A CRL issued one second after genTime cannot validate that timestamp.
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "historical_tsa_crl_stale_or_not_yet_valid",
+            ):
+                verify_historical_window(
+                    "historical-after-this-update.crl",
+                    generation_time + timedelta(seconds=1),
+                    generation_time + timedelta(seconds=60),
+                )
+
+            # nextUpdate is exclusive: genTime exactly at its end is stale.
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "historical_tsa_crl_stale_or_not_yet_valid",
+            ):
+                verify_historical_window(
+                    "historical-at-next-update.crl",
+                    generation_time - timedelta(seconds=60),
+                    generation_time,
+                )
+
     def test_rfc3161_timestamp_end_to_end_with_ephemeral_local_tsa(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
