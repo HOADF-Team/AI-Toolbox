@@ -2030,6 +2030,32 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     now=datetime.now(timezone.utc),
                 )
 
+    def test_rfc3161_rejects_unmatched_trailing_crl_pem_begin_marker(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"malformed trailing CRL PEM marker must be rejected"
+            response = tsa.issue(data)
+            current_crl = tsa.generate_crl(root / "current.crl")
+            malformed_current_crl = root / "malformed-current.crl"
+            malformed_current_crl.write_bytes(
+                current_crl.read_bytes() + b"\n-----BEGIN X509 CRL-----\n"
+            )
+
+            with self.assertRaisesRegex(
+                RegistryHistoryError, "current_tsa_crl_invalid"
+            ):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    tsa.ca_cert,
+                    tsa.tsa_cert,
+                    historical_tsa_crl_file=tsa.historical_crl,
+                    current_tsa_crl_file=malformed_current_crl,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
     def test_rfc3161_current_crl_validity_window_boundaries(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

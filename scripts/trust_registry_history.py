@@ -1261,12 +1261,12 @@ def verify_rfc3161_timestamp(
                 path: Path, label: str
             ) -> list[tuple[str, str, int, datetime, datetime]]:
                 blocks = _enforce_pem_block_limit(
-                    re.findall(
-                        rb"-----BEGIN X509 CRL-----.*?-----END X509 CRL-----",
+                    _extract_pem_blocks(
                         _read_bounded_file(
                             path, MAX_TSA_TRUST_FILE_BYTES,
                             f"{label}_crl_too_large_or_unsafe",
-                        ), flags=re.DOTALL,
+                        ),
+                        "X509 CRL", f"{label}_crl_invalid",
                     ),
                     MAX_TSA_CRL_BLOCKS,
                     f"{label}_crl_count_limit_exceeded",
