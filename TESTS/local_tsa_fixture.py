@@ -23,20 +23,20 @@ class LocalRfc3161TSA:
         crl_distribution_point_config = ""
         if tsa_crl_issuer is not None or tsa_crl_reasons is not None:
             crl_distribution_point_config = (
-                "crlDistributionPoints = tsa_crl_distribution_points\\n"
-                "[ tsa_crl_distribution_points ]\\n"
-                "fullname = URI:http://crl.example.test/issuer.crl\\n"
+                "crlDistributionPoints = tsa_crl_distribution_points\n"
+                "[ tsa_crl_distribution_points ]\n"
+                "fullname = URI:http://crl.example.test/issuer.crl\n"
             )
             if tsa_crl_issuer is not None:
                 crl_distribution_point_config += (
-                    "CRLissuer = dirName:tsa_crl_issuer\\n"
+                    "CRLissuer = dirName:tsa_crl_issuer\n"
                 )
             if tsa_crl_reasons is not None:
-                crl_distribution_point_config += f"reasons = {tsa_crl_reasons}\\n"
+                crl_distribution_point_config += f"reasons = {tsa_crl_reasons}\n"
             if tsa_crl_issuer is not None:
                 crl_distribution_point_config += (
-                    "[ tsa_crl_issuer ]\\n"
-                    f"CN = {tsa_crl_issuer}\\n"
+                    "[ tsa_crl_issuer ]\n"
+                    f"CN = {tsa_crl_issuer}\n"
                 )
         self.root = root
         self.ca_key = root / "tsa-root.key"
