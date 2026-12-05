@@ -2039,7 +2039,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             current_crl = tsa.generate_crl(root / "current.crl")
             malformed_current_crl = root / "malformed-current.crl"
             malformed_current_crl.write_bytes(
-                current_crl.read_bytes() + b"\\n-----BEGIN X509 CRL-----\\n"
+                current_crl.read_bytes() + b"\n-----BEGIN X509 CRL-----\n"
             )
 
             with self.assertRaisesRegex(
