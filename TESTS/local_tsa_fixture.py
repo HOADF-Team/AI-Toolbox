@@ -31,8 +31,11 @@ class LocalRfc3161TSA:
                 crl_distribution_point_config += (
                     "CRLissuer = dirName:tsa_crl_issuer\n"
                 )
-            if tsa_crl_reasons is not None:
-                crl_distribution_point_config += f"reasons = {tsa_crl_reasons}\n"
+            reason_flags = tsa_crl_reasons
+            if reason_flags is None and tsa_crl_issuer is not None:
+                reason_flags = "keyCompromise"
+            if reason_flags is not None:
+                crl_distribution_point_config += f"reasons = {reason_flags}\n"
             if tsa_crl_issuer is not None:
                 crl_distribution_point_config += (
                     "[ tsa_crl_issuer ]\n"
