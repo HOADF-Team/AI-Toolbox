@@ -1274,7 +1274,7 @@ def verify_rfc3161_timestamp(
                 if not blocks:
                     raise RegistryHistoryError(f"{label}_crl_invalid")
                 dates: list[tuple[str, str, int, datetime, datetime]] = []
-                seen_issuers: set[str] = set()
+                seen_issuers: set[tuple[str, str]] = set()
                 for index, block in enumerate(blocks):
                     crl_path = work / f"{label}-{index}.crl"
                     try:
@@ -1330,9 +1330,13 @@ def verify_rfc3161_timestamp(
                     # normalizes insignificant whitespace. Apply the same
                     # conservative textual normalization before duplicate checks.
                     issuer = " ".join(issuer_lines[0].casefold().split())
-                    if issuer in seen_issuers:
+                    # Issuer DN alone is not a unique CRL signer identity.
+                    # RFC 5280 AKI distinguishes concurrent or rollover CA keys
+                    # that use the same subject name.
+                    issuer_key = (issuer, aki_key_id)
+                    if issuer_key in seen_issuers:
                         raise RegistryHistoryError(f"{label}_duplicate_crl_issuer")
-                    seen_issuers.add(issuer)
+                    seen_issuers.add(issuer_key)
                     values: dict[str, datetime] = {}
                     for line in parsed_crl.stdout.splitlines():
                         if "=" not in line:
