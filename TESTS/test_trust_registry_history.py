@@ -288,6 +288,25 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
         _validate_crl_signature_algorithm_identifiers(der, "test")
 
+    def test_crl_signature_algorithm_identifiers_rejects_primitive_pss_salt_and_trailer_tags(self) -> None:
+        def tlv(tag: int, content: bytes) -> bytes:
+            return bytes((tag, len(content))) + content
+
+        sha256 = tlv(
+            0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
+        )
+        mgf1 = tlv(0x30, bytes.fromhex("06092a864886f70d010108") + sha256)
+        for field in (tlv(0x82, b"\x1e"), tlv(0x83, b"\x02")):
+            with self.subTest(field=field.hex()):
+                params = tlv(0x30, tlv(0xA0, sha256) + tlv(0xA1, mgf1) + field)
+                algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a") + params)
+                tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
+                der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))
+                with self.assertRaisesRegex(
+                    RegistryHistoryError, "test_crl_signature_algorithm_invalid"
+                ):
+                    _validate_crl_signature_algorithm_identifiers(der, "test")
+
     def test_crl_signature_algorithm_identifiers_rejects_invalid_pss_salt_and_trailer(self) -> None:
         def tlv(tag: int, content: bytes) -> bytes:
             length = len(content)
@@ -306,10 +325,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             bytes.fromhex("06092a864886f70d010108") + sha256,
         )
         for field in (
-            tlv(0x82, b"\x80"),
-            tlv(0x82, b"\x00\x14"),
-            tlv(0x83, b"\x01"),
-            tlv(0x83, b"\x02"),
+            tlv(0xA2, tlv(0x02, b"\x80")),
+            tlv(0xA2, tlv(0x02, b"\x00\x14")),
+            tlv(0xA3, tlv(0x02, b"\x01")),
+            tlv(0xA3, tlv(0x02, b"\x02")),
         ):
             with self.subTest(field=field.hex()):
                 params = tlv(0x30, tlv(0xA0, sha256) + tlv(0xA1, mgf1) + field)
@@ -335,7 +354,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             0x30, bytes.fromhex("0609608648016503040201") + bytes.fromhex("0500")
         )
         mgf1 = tlv(0x30, bytes.fromhex("06092a864886f70d010108") + sha256)
-        params = tlv(0x30, tlv(0xA0, sha256) + tlv(0xA1, mgf1) + tlv(0x82, b"\x1e"))
+        params = tlv(0x30, tlv(0xA0, sha256) + tlv(0xA1, mgf1) + tlv(0xA2, tlv(0x02, b"\x1e")))
         algorithm = tlv(0x30, bytes.fromhex("06092a864886f70d01010a") + params)
         tbs = tlv(0x30, bytes.fromhex("020101") + algorithm)
         der = tlv(0x30, tbs + algorithm + tlv(0x03, b"\x00\x00"))

@@ -217,7 +217,7 @@ def _pss_hash_algorithm_oids(
     message_hash_oid = sha1_oid
     mgf_hash_oid = sha1_oid
     seen: set[int] = set()
-    tag_order = {0xA0: 0, 0xA1: 1, 0x82: 2, 0x83: 3}
+    tag_order = {0xA0: 0, 0xA1: 1, 0xA2: 2, 0xA3: 3}
     previous_tag_number = -1
     offset = params_content_start
     while offset < params_content_end:
@@ -248,12 +248,18 @@ def _pss_hash_algorithm_oids(
                 null_tag, null_start, null_end = _read_der_tlv(der, hash_params_start)
                 if null_tag != 0x05 or null_start != null_end or null_end != field_end:
                     raise ValueError("invalid RSASSA-PSS MGF1 hash parameters")
-        elif tag == 0x82:
-            salt_length = _decode_der_nonnegative_integer(der, field_start, field_end)
+        elif tag == 0xA2:
+            integer_tag, integer_start, integer_end = _read_der_tlv(der, field_start)
+            if integer_tag != 0x02 or integer_end != field_end:
+                raise ValueError("invalid RSASSA-PSS saltLength")
+            salt_length = _decode_der_nonnegative_integer(der, integer_start, integer_end)
             if salt_length == 20:
                 raise ValueError("explicit DER default saltLength")
-        elif tag == 0x83:
-            trailer_field = _decode_der_nonnegative_integer(der, field_start, field_end)
+        elif tag == 0xA3:
+            integer_tag, integer_start, integer_end = _read_der_tlv(der, field_start)
+            if integer_tag != 0x02 or integer_end != field_end:
+                raise ValueError("invalid RSASSA-PSS trailerField")
+            trailer_field = _decode_der_nonnegative_integer(der, integer_start, integer_end)
             if trailer_field == 1:
                 raise ValueError("explicit DER default trailerField")
             raise ValueError("unsupported RSASSA-PSS trailerField")
