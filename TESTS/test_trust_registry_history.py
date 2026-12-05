@@ -1905,8 +1905,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             same_dn_alt_crlnum = root / "same-dn-alternate-root-crlnum"
             same_dn_alt_new.mkdir()
             same_dn_alt_db.write_text("", encoding="ascii")
-            same_dn_alt_serial.write_text("3000\\n", encoding="ascii")
-            same_dn_alt_crlnum.write_text("3000\\n", encoding="ascii")
+            same_dn_alt_serial.write_text("3000\n", encoding="ascii")
+            same_dn_alt_crlnum.write_text("3000\n", encoding="ascii")
             same_dn_alt_config = root / "same-dn-alternate-root.cnf"
             same_dn_alt_config.write_text(
                 root_config.read_text(encoding="utf-8")
@@ -1933,7 +1933,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 lines = result.stdout.splitlines()
-                issuer_line = next(line.strip() for line in lines if line.strip().startswith("Issuer:"))
+                issuer_line = next(
+                    line.strip() for line in lines
+                    if line.strip().startswith("Issuer:")
+                )
                 aki_header = next(
                     index for index, line in enumerate(lines)
                     if "X509v3 Authority Key Identifier" in line
