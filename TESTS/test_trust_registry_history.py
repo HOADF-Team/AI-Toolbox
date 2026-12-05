@@ -1006,6 +1006,46 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 now=now,
             )
             self.assertEqual(accepted["status"], "verified")
+
+            # Different CA keys may legitimately use the same issuer DN.
+            # The CRL AKI must distinguish them; OpenSSL selects the CRL whose
+            # AKI matches the actual issuer certificate.
+            same_dn_alt_key = root / "same-dn-alternate-root.key"
+            same_dn_alt_cert = root / "same-dn-alternate-root.pem"
+            run_openssl(
+                "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                "-keyout", str(same_dn_alt_key), "-out", str(same_dn_alt_cert),
+                "-subj", "/CN=Ephemeral Root CA", "-days", "5",
+                "-addext", "basicConstraints=critical,CA:TRUE",
+                "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+                "-addext", "subjectKeyIdentifier=hash",
+            )
+            same_dn_alt_config = root / "same-dn-alternate-root.cnf"
+            same_dn_alt_config.write_text(
+                root_config.read_text(encoding="utf-8")
+                .replace(f"certificate = {root_cert}", f"certificate = {same_dn_alt_cert}")
+                .replace(f"private_key = {root_key}", f"private_key = {same_dn_alt_key}"),
+                encoding="utf-8",
+            )
+            same_dn_alt_crl = root / "same-dn-alternate-root.crl"
+            run_openssl(
+                "ca", "-gencrl", "-config", str(same_dn_alt_config),
+                "-out", str(same_dn_alt_crl),
+            )
+            current_bundle.write_bytes(
+                current_root.read_bytes()
+                + same_dn_alt_crl.read_bytes()
+                + current_int.read_bytes()
+            )
+            accepted_same_dn_keys = verify_rfc3161_timestamp(
+                data, response_path, root_cert, int_cert,
+                historical_tsa_crl_file=historical_bundle,
+                current_tsa_crl_file=current_bundle,
+                require_tsa_revocation=True, now=now,
+            )
+            self.assertEqual(accepted_same_dn_keys["status"], "verified")
+            current_bundle.write_bytes(current_root.read_bytes() + current_int.read_bytes())
+
             self.assertEqual(
                 accepted["tsa_revocation"],
                 "historical_and_current_crl_verified_for_tsa_and_intermediates",
@@ -1881,45 +1921,6 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     current_tsa_crl_file=current_bundle,
                     require_tsa_revocation=True, now=now,
                 )
-
-            # Different CA keys may legitimately use the same issuer DN.
-            # The CRL AKI must distinguish them; OpenSSL selects the CRL whose
-            # AKI matches the actual issuer certificate.
-            same_dn_alt_key = root / "same-dn-alternate-root.key"
-            same_dn_alt_cert = root / "same-dn-alternate-root.pem"
-            run_openssl(
-                "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-                "-keyout", str(same_dn_alt_key), "-out", str(same_dn_alt_cert),
-                "-subj", "/CN=Ephemeral Root CA", "-days", "5",
-                "-addext", "basicConstraints=critical,CA:TRUE",
-                "-addext", "keyUsage=critical,keyCertSign,cRLSign",
-                "-addext", "subjectKeyIdentifier=hash",
-            )
-            same_dn_alt_config = root / "same-dn-alternate-root.cnf"
-            same_dn_alt_config.write_text(
-                root_config.read_text(encoding="utf-8")
-                .replace(f"certificate = {root_cert}", f"certificate = {same_dn_alt_cert}")
-                .replace(f"private_key = {root_key}", f"private_key = {same_dn_alt_key}"),
-                encoding="utf-8",
-            )
-            same_dn_alt_crl = root / "same-dn-alternate-root.crl"
-            run_openssl(
-                "ca", "-gencrl", "-config", str(same_dn_alt_config),
-                "-out", str(same_dn_alt_crl),
-            )
-            current_bundle.write_bytes(
-                current_root.read_bytes()
-                + same_dn_alt_crl.read_bytes()
-                + current_int.read_bytes()
-            )
-            accepted_same_dn_keys = verify_rfc3161_timestamp(
-                data, response_path, root_cert, int_cert,
-                historical_tsa_crl_file=historical_bundle,
-                current_tsa_crl_file=current_bundle,
-                require_tsa_revocation=True, now=now,
-            )
-            self.assertEqual(accepted_same_dn_keys["status"], "verified")
-            current_bundle.write_bytes(current_root.read_bytes() + current_int.read_bytes())
 
             # Revoke the intermediate, then issue a CRL from an alternate
             # CA certificate with the same key and an equivalent issuer name
