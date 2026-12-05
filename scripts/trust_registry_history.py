@@ -1129,7 +1129,7 @@ def verify_rfc3161_timestamp(
                         [
                             "openssl", "x509", "-in", str(cert_file), "-noout",
                             "-subject", "-issuer",
-                            "-ext", "subjectKeyIdentifier,authorityKeyIdentifier",
+                            "-ext", "subjectKeyIdentifier,authorityKeyIdentifier,crlDistributionPoints",
                             "-nameopt", "RFC2253",
                         ],
                         check=False, capture_output=True, text=True, timeout=20,
@@ -1143,6 +1143,14 @@ def verify_rfc3161_timestamp(
                     or not lines[1].startswith("issuer=")
                 ):
                     raise RegistryHistoryError("tsa_certificate_inspection_failed")
+                # This verifier supports direct, issuer-wide CRLs only. A
+                # certificate DP with cRLIssuer requires a matching delegated
+                # CRL issuer and an indirectCRL IDP; OpenSSL's -crl_check does
+                # not enforce that certificate-side relationship.
+                if re.search(r"(?im)^\s*CRL Issuer:\s*$", result.stdout):
+                    raise RegistryHistoryError(
+                        "rfc3161_delegated_crl_distribution_point_unsupported"
+                    )
 
                 def key_identifier(extension_name: str) -> str | None:
                     extension = re.search(
