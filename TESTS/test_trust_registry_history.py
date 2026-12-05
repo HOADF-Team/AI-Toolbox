@@ -1895,9 +1895,6 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 timezone.utc
             ).replace(microsecond=0)
 
-            current_crl = tsa.generate_crl(root / "current.crl")
-            audit_time = datetime.now(timezone.utc) + timedelta(seconds=2)
-
             def verify_historical_window(
                 name: str, last_update: datetime, next_update: datetime
             ) -> dict[str, str]:
@@ -1906,6 +1903,9 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     last_update=last_update.strftime("%y%m%d%H%M%SZ"),
                     next_update=next_update.strftime("%y%m%d%H%M%SZ"),
                 )
+                # The current CRL must be newer than its historical counterpart.
+                current_crl = tsa.generate_crl(root / f"current-{name}")
+                audit_time = datetime.now(timezone.utc) + timedelta(seconds=2)
                 return verify_rfc3161_timestamp(
                     data,
                     response,
