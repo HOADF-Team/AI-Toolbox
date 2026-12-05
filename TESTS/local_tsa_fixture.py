@@ -17,19 +17,27 @@ class LocalRfc3161TSA:
         root: Path,
         tsa_eku: str | None = "critical,timeStamping",
         tsa_crl_issuer: str | None = None,
+        tsa_crl_reasons: str | None = None,
     ) -> None:
         root.mkdir(parents=True, exist_ok=True)
         crl_distribution_point_config = ""
-        if tsa_crl_issuer is not None:
+        if tsa_crl_issuer is not None or tsa_crl_reasons is not None:
             crl_distribution_point_config = (
-                "crlDistributionPoints = tsa_crl_distribution_points\n"
-                "[ tsa_crl_distribution_points ]\n"
-                "fullname = URI:http://crl.example.test/delegated.crl\n"
-                "CRLissuer = dirName:tsa_crl_issuer\n"
-                "reasons = keyCompromise\n"
-                "[ tsa_crl_issuer ]\n"
-                f"CN = {tsa_crl_issuer}\n"
+                "crlDistributionPoints = tsa_crl_distribution_points\\n"
+                "[ tsa_crl_distribution_points ]\\n"
+                "fullname = URI:http://crl.example.test/issuer.crl\\n"
             )
+            if tsa_crl_issuer is not None:
+                crl_distribution_point_config += (
+                    "CRLissuer = dirName:tsa_crl_issuer\\n"
+                )
+            if tsa_crl_reasons is not None:
+                crl_distribution_point_config += f"reasons = {tsa_crl_reasons}\\n"
+            if tsa_crl_issuer is not None:
+                crl_distribution_point_config += (
+                    "[ tsa_crl_issuer ]\\n"
+                    f"CN = {tsa_crl_issuer}\\n"
+                )
         self.root = root
         self.ca_key = root / "tsa-root.key"
         self.ca_cert = root / "tsa-root.pem"
