@@ -2,7 +2,7 @@
 
 Last verified: 2026-12-05
 Repository: `HOADF-Team/AI-Toolbox`
-Baseline `main`: `017f0b60b22f9ed10455799bb3aff7e05a8a56cc`
+Baseline `main`: `3f2ffe355de9432067296add299f0403c7ce3599`
 
 > Scope: evidence-backed register for the TSA / RFC 3161 certificate-path validation and revocation scenarios, plus shared security-critical file-handling primitives reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
 
@@ -30,6 +30,8 @@ Baseline `main`: `017f0b60b22f9ed10455799bb3aff7e05a8a56cc`
 | PEM-CERTIFICATE-BLOCK-STRICT-001 | Certificate PEM inputs reject incomplete boundaries and invalid Base64 instead of silently ignoring malformed blocks | Negative / boundary / regression | `TESTS/test_trust_registry_history.py` | Reject unmatched BEGIN/END markers, empty certificate blocks, and invalid Base64 in embedded, external-chain, and trust-bundle certificate inputs | PR #310 full unit suite passed; post-merge Python quality (run `47378885840`), Security tools smoke tests (`47378885910`), Validate catalog (`47378886078`), and SBOM/build provenance (`47378885955`) all completed successfully on merge commit `6fcbd2a2` | `6fcbd2a2` / #310 | 2026-12-04 | PASSED |
 | FILE-ARCHIVE-SOCKET-001 | Archive tree enumeration must reject Unix-domain socket filesystem entries | Negative / boundary / regression | `TESTS/test_runtime_run_archive.py`, `scripts/runtime_run_archive.py` | Reject a socket entry with `archive_non_regular_file` before treating the archive tree as regular files | PR #314 regression test and full unit suite passed; post-merge Python quality (run `47476482097`), Security tools smoke tests (`47476482161`), and SBOM/build provenance (`47476482119`) all completed successfully on merge commit `017f0b60` | `017f0b60` / #314 | 2026-12-05 | PASSED |
 | FILE-READ-FIFO-001 | Descriptor-relative reader must reject named pipes without blocking before regular-file validation | Negative / boundary / regression | `TESTS/test_runtime_run_archive.py`, `scripts/safe_archive_io.py` | Open FIFO nonblocking, then reject it with `not_a_regular_file`; never wait for a FIFO peer | PR #312 full unit test suite passed; all four post-merge workflows on `bb8ccd1b` succeeded: Python quality (`47416388856`), Security tools smoke tests (`47416388750`), Validate catalog (`47416388858`), SBOM and build provenance (`47416388794`) | `bb8ccd1b` / #312 | 2026-12-05 | PASSED |
+
+| CRL-PSS-EXPLICIT-TAGS-001 | CRL RSASSA-PSS parameters must use explicit ASN.1 context tags for saltLength and trailerField | Positive / negative / boundary / regression | `TESTS/test_trust_registry_history.py`, `scripts/trust_registry_history.py` | Accept correctly encoded explicit `[2]` saltLength; reject primitive-tag encodings and malformed or unsupported trailer values | Fix and regression tests added; CI execution pending | `pending` / pending PR | 2026-12-05 | IN_PROGRESS |
 
 ## Open findings and uncovered work
 
