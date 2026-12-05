@@ -627,6 +627,21 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             verify_runtime_archive(self.destination)
 
 
+    def test_archive_scan_rejects_unix_socket_entries(self) -> None:
+        import socket
+        import runtime_run_archive
+
+        socket_path = self.source / "local.sock"
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+            try:
+                listener.bind(str(socket_path))
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"Unix-domain sockets are unavailable: {exc}")
+            with self.assertRaisesRegex(
+                RuntimeArchiveError, "archive_non_regular_file"
+            ):
+                runtime_run_archive._archive_files(self.source)
+
     def test_descriptor_reader_rejects_fifo_without_blocking(self) -> None:
         if not hasattr(os, "mkfifo") or not hasattr(os, "O_NONBLOCK"):
             self.skipTest("FIFO and nonblocking open flags are unavailable")
