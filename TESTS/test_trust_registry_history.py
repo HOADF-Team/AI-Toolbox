@@ -1888,9 +1888,9 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     for line in timestamp_details.stdout.splitlines()
                     if line.strip().startswith("Time stamp:")
                 ),
-                None,
+                "",
             )
-            self.assertIsNotNone(timestamp_text, timestamp_details.stdout)
+            self.assertTrue(timestamp_text, timestamp_details.stdout)
             generation_time = parsedate_to_datetime(timestamp_text).astimezone(
                 timezone.utc
             ).replace(microsecond=0)
