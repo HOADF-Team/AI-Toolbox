@@ -8,6 +8,10 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.x509.oid import NameOID
+
 
 class LocalRfc3161TSA:
     """One temporary local TSA that can issue tokens and CA-signed CRLs."""
@@ -417,6 +421,58 @@ class LocalRfc3161TSA:
             "tsa_name = yes\n"
             "ess_cert_id_chain = no\n",
             encoding="utf-8",
+        )
+
+    def configure_tsa_with_mixed_crl_distribution_points(
+        self, delegated_issuer: str
+    ) -> None:
+        """Reissue the TSA certificate with direct and delegated CRL DPs."""
+        certificate = x509.load_pem_x509_certificate(self.tsa_cert.read_bytes())
+        issuer_key = serialization.load_pem_private_key(
+            self.ca_key.read_bytes(), password=None
+        )
+        builder = (
+            x509.CertificateBuilder()
+            .subject_name(certificate.subject)
+            .issuer_name(certificate.issuer)
+            .public_key(certificate.public_key())
+            .serial_number(certificate.serial_number)
+            .not_valid_before(certificate.not_valid_before)
+            .not_valid_after(certificate.not_valid_after)
+        )
+        for extension in certificate.extensions:
+            if extension.oid != x509.ExtensionOID.CRL_DISTRIBUTION_POINTS:
+                builder = builder.add_extension(
+                    extension.value, critical=extension.critical
+                )
+        issuer_name = x509.Name([
+            x509.NameAttribute(NameOID.COMMON_NAME, delegated_issuer)
+        ])
+        distribution_points = [
+            x509.DistributionPoint(
+                full_name=[x509.UniformResourceIdentifier(
+                    "http://crl.example.test/direct.crl"
+                )],
+                relative_name=None,
+                reasons=None,
+                crl_issuer=None,
+            ),
+            x509.DistributionPoint(
+                full_name=[x509.UniformResourceIdentifier(
+                    "http://crl.example.test/delegated.crl"
+                )],
+                relative_name=None,
+                reasons=None,
+                crl_issuer=[x509.DirectoryName(issuer_name)],
+            ),
+        ]
+        builder = builder.add_extension(
+            x509.CRLDistributionPoints(distribution_points), critical=False
+        )
+        self.tsa_cert.write_bytes(
+            builder.sign(private_key=issuer_key, algorithm=hashes.SHA256()).public_bytes(
+                serialization.Encoding.PEM
+            )
         )
 
     def create_unrelated_tsa_certificate(self) -> Path:
