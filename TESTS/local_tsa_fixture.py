@@ -437,8 +437,8 @@ class LocalRfc3161TSA:
             .issuer_name(certificate.issuer)
             .public_key(certificate.public_key())
             .serial_number(certificate.serial_number)
-            .not_valid_before(certificate.not_valid_before)
-            .not_valid_after(certificate.not_valid_after)
+            .not_valid_before(certificate.not_valid_before_utc)
+            .not_valid_after(certificate.not_valid_after_utc)
         )
         for extension in certificate.extensions:
             if extension.oid != x509.ExtensionOID.CRL_DISTRIBUTION_POINTS:
