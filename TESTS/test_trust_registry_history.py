@@ -1896,11 +1896,26 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "-addext", "keyUsage=critical,keyCertSign,cRLSign",
                 "-addext", "subjectKeyIdentifier=hash",
             )
+            # Keep the alternate CA's database and counters independent. A CRL
+            # issued by its key must not inherit revocation entries from the
+            # original CA merely because both certificates share the same DN.
+            same_dn_alt_db = root / "same-dn-alternate-root-index.txt"
+            same_dn_alt_new = root / "same-dn-alternate-root-newcerts"
+            same_dn_alt_serial = root / "same-dn-alternate-root-serial"
+            same_dn_alt_crlnum = root / "same-dn-alternate-root-crlnum"
+            same_dn_alt_new.mkdir()
+            same_dn_alt_db.write_text("", encoding="ascii")
+            same_dn_alt_serial.write_text("3000\\n", encoding="ascii")
+            same_dn_alt_crlnum.write_text("3000\\n", encoding="ascii")
             same_dn_alt_config = root / "same-dn-alternate-root.cnf"
             same_dn_alt_config.write_text(
                 root_config.read_text(encoding="utf-8")
+                .replace(f"database = {root_db}", f"database = {same_dn_alt_db}")
+                .replace(f"new_certs_dir = {root_new}", f"new_certs_dir = {same_dn_alt_new}")
                 .replace(f"certificate = {root_cert}", f"certificate = {same_dn_alt_cert}")
-                .replace(f"private_key = {root_key}", f"private_key = {same_dn_alt_key}"),
+                .replace(f"private_key = {root_key}", f"private_key = {same_dn_alt_key}")
+                .replace(f"serial = {root_serial}", f"serial = {same_dn_alt_serial}")
+                .replace(f"crlnumber = {root_crlnum}", f"crlnumber = {same_dn_alt_crlnum}"),
                 encoding="utf-8",
             )
             same_dn_alt_crl = root / "same-dn-alternate-root.crl"
@@ -1908,6 +1923,25 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "ca", "-gencrl", "-config", str(same_dn_alt_config),
                 "-out", str(same_dn_alt_crl),
             )
+            # Verify the generated fixture really has the intended identity:
+            # equal issuer DNs but different CRL AKIs.
+            crl_details = []
+            for crl_path in (current_root, same_dn_alt_crl):
+                result = subprocess.run(
+                    ["openssl", "crl", "-in", str(crl_path), "-noout", "-text"],
+                    check=False, capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                lines = result.stdout.splitlines()
+                issuer_line = next(line.strip() for line in lines if line.strip().startswith("Issuer:"))
+                aki_header = next(
+                    index for index, line in enumerate(lines)
+                    if "X509v3 Authority Key Identifier" in line
+                )
+                aki_value = lines[aki_header + 1].strip()
+                crl_details.append((issuer_line, aki_value))
+            self.assertEqual(crl_details[0][0], crl_details[1][0])
+            self.assertNotEqual(crl_details[0][1], crl_details[1][1])
             current_bundle.write_bytes(
                 current_root.read_bytes()
                 + same_dn_alt_crl.read_bytes()
