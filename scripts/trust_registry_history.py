@@ -1120,7 +1120,10 @@ def verify_rfc3161_timestamp(
                 raise RegistryHistoryError("rfc3161_signer_chain_resolution_failed")
 
             def certificate_identity(
-                block: bytes, label: str
+                block: bytes,
+                label: str,
+                *,
+                check_crl_distribution_points: bool = True,
             ) -> tuple[str, str, str | None, str | None]:
                 cert_file = work / f"{label}-identity.pem"
                 cert_file.write_bytes(block + b"\n")
@@ -1147,7 +1150,9 @@ def verify_rfc3161_timestamp(
                 # certificate DP with cRLIssuer requires a matching delegated
                 # CRL issuer and an indirectCRL IDP; OpenSSL's -crl_check does
                 # not enforce that certificate-side relationship.
-                if re.search(r"(?im)^\s*CRL Issuer:\s*$", result.stdout):
+                if check_crl_distribution_points and re.search(
+                    r"(?im)^\s*CRL Issuer:\s*$", result.stdout
+                ):
                     raise RegistryHistoryError(
                         "rfc3161_delegated_crl_distribution_point_unsupported"
                     )
@@ -1173,7 +1178,11 @@ def verify_rfc3161_timestamp(
                 )
 
             trusted_identities = [
-                certificate_identity(block, f"trusted-root-{index}")
+                certificate_identity(
+                    block,
+                    f"trusted-root-{index}",
+                    check_crl_distribution_points=False,
+                )
                 for index, block in enumerate(root_blocks)
             ]
             candidate_identities = [
