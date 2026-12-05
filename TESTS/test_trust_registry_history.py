@@ -1143,6 +1143,32 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     now=datetime.now(timezone.utc),
                 )
 
+    def test_rfc3161_rejects_partial_reason_crl_distribution_point(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root, tsa_crl_reasons="keyCompromise")
+            data = b"partial CRL reason coverage must fail closed"
+            response = tsa.issue(data)
+            current_crl = tsa.generate_crl(root / "current.crl")
+
+            # A CRL Distribution Point restricted to keyCompromise cannot
+            # establish complete revocation status for all certificate reasons.
+            # The supplied issuer CRLs are valid but contain no revoked entries.
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "historical_tsa_revocation_or_crl_verification_failed",
+            ):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    tsa.ca_cert,
+                    tsa.tsa_cert,
+                    historical_tsa_crl_file=tsa.historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
     def test_rfc3161_timestamp_rejects_revoked_intermediate_ca(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
