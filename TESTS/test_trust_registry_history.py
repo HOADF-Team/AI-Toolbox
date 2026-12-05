@@ -1056,7 +1056,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
             # A strictly lower CRL number must be rejected independently of
             # the already-covered equal-number / changed-thisUpdate case.
-            crlnumber.write_text("999\n", encoding="ascii")
+            crlnumber.write_text("0FFF\n", encoding="ascii")
             run_openssl(
                 "ca", "-gencrl", "-config", str(ca_config),
                 "-out", str(current_crl),
