@@ -1054,6 +1054,60 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "-out", str(current_crl),
             )
 
+            # A strictly lower CRL number must be rejected independently of
+            # the already-covered equal-number / changed-thisUpdate case.
+            crlnumber.write_text("0FFF\n", encoding="ascii")
+            run_openssl(
+                "ca", "-gencrl", "-config", str(ca_config),
+                "-out", str(current_crl),
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError, "current_tsa_crl_number_rollback"
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, ca_cert, tsa_cert,
+                    historical_tsa_crl_file=historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
+            # A higher number does not legitimize a CRL whose thisUpdate
+            # moves backwards. Keep nextUpdate in the future so the failure
+            # is specifically the rollback comparison, not CRL staleness.
+            backdated_now = datetime.now(timezone.utc)
+            backdated_last_update = (
+                backdated_now - timedelta(minutes=1)
+            ).strftime("%Y%m%d%H%M%SZ")
+            future_next_update = (
+                backdated_now + timedelta(days=2)
+            ).strftime("%Y%m%d%H%M%SZ")
+            crlnumber.write_text("1001\n", encoding="ascii")
+            run_openssl(
+                "ca", "-gencrl", "-config", str(ca_config),
+                "-crl_lastupdate", backdated_last_update,
+                "-crl_nextupdate", future_next_update,
+                "-out", str(current_crl),
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError, "current_tsa_crl_number_rollback"
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, ca_cert, tsa_cert,
+                    historical_tsa_crl_file=historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
+            # Restore a fresh, monotonically numbered current CRL for the
+            # subsequent expiry and revocation checks in this integration test.
+            crlnumber.write_text("1002\n", encoding="ascii")
+            run_openssl(
+                "ca", "-gencrl", "-config", str(ca_config),
+                "-out", str(current_crl),
+            )
+
             # A correctly signed but expired current CRL must not be accepted.
             with self.assertRaisesRegex(
                 RegistryHistoryError,
