@@ -38,7 +38,7 @@ class SQLiteApprovalConsumptionStore:
         self.database_path = Path(database_path)
         if str(database_path) == ":memory:":
             raise ValueError("approval_store_requires_persistent_database")
-        if self.database_path.exists() and self.database_path.is_symlink():
+        if self.database_path.is_symlink():
             raise ValueError("approval_store_database_must_not_be_symlink")
         if not self.database_path.parent.exists() or not self.database_path.parent.is_dir():
             raise ValueError("approval_store_parent_directory_unavailable")
