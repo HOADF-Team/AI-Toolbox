@@ -755,6 +755,32 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         report = execute_with_adapter(contract, build_workflow_plan(contract, self.skill_map, self.make_root(), "task", "ref", SKILLS_REVISION, approvals), adapter, approvals)
         self.assertIn("action_scope_mismatch:remote_access", report["stages"][0]["errors"])
 
+    def test_adapter_cannot_mutate_approval_scope_before_result_validation(self) -> None:
+        contract = json.loads(json.dumps(self.contract))
+        contract["stages"][0]["required_approvals"] = ["remote_access"]
+        approval = self._approval()
+        approvals = {"crypto-security": {"remote_access": approval}}
+        plan = build_workflow_plan(
+            contract, self.skill_map, self.make_root(), "task", "ref",
+            SKILLS_REVISION, approvals,
+        )
+        adapter, _ = self.adapter_for()
+
+        def mutating_adapter(envelope: dict[str, Any]) -> dict[str, Any]:
+            envelope["permissions"]["granted_approvals"]["remote_access"]["scope"]["operation"] = "destructive-change"
+            result = adapter(envelope)
+            result["actions_taken"] = [{
+                "stage_id": "crypto-security",
+                "action": "remote_access",
+                "approval_id": approval["approval_id"],
+                "scope": {"target_ref": "vps://test-host", "operation": "destructive-change", "resource": "journal/systemd"},
+            }]
+            result["artifact_provenance"]["payload"]["stage_result_sha256"] = stage_result_sha256(result)
+            return result
+
+        report = execute_with_adapter(contract, plan, mutating_adapter, approvals)
+        self.assertIn("action_scope_mismatch:remote_access", report["stages"][0]["errors"])
+
     def test_action_operation_scope_mismatch_is_rejected(self) -> None:
         contract = json.loads(json.dumps(self.contract))
         contract["stages"][0]["required_approvals"] = ["remote_access"]
