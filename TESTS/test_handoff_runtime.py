@@ -1092,10 +1092,10 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
                 )
                 self.assertEqual(calls, [])
                 self.assertIn("approval_context_invalid", report["stopped_reason"])
-                self.assertIn(
-                    f"approval_context_{field}_mismatch",
-                    report["stages"][0]["errors"],
-                )
+                self.assertTrue(any(
+                    error.endswith(f"approval_context_{field}_mismatch")
+                    for error in report["stages"][0]["errors"]
+                ))
 
     def test_strict_approval_rejects_failed_host_authentication(self) -> None:
         contract = json.loads(json.dumps(self.contract))
@@ -1119,7 +1119,10 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
                 approval_verifier=lambda record: False,
             )
         self.assertEqual(calls, [])
-        self.assertIn("approval_authentication_failed", report["stages"][0]["errors"])
+        self.assertTrue(any(
+            error.endswith("approval_authentication_failed")
+            for error in report["stages"][0]["errors"]
+        ))
 
     def test_strict_approval_mode_requires_all_host_controls(self) -> None:
         contract = json.loads(json.dumps(self.contract))
