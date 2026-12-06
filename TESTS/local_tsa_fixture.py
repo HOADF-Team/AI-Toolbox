@@ -10,6 +10,7 @@ from pathlib import Path
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
 
@@ -151,6 +152,175 @@ class LocalRfc3161TSA:
             encoding="utf-8",
         )
         self.generate_crl(self.historical_crl)
+
+    def configure_one_octet_key_identifiers(self) -> tuple[Path, Path, Path]:
+        """Create same-DN trust anchors with distinct one-octet SKI/AKI values.
+
+        The TSA signer is issued by the first root. OpenSSL can distinguish the
+        roots using the one-octet key identifiers, while the application must
+        parse those identifiers to resolve the same-DN trust-anchor ambiguity.
+        """
+        from datetime import datetime, timedelta, timezone
+
+        from cryptography.x509.oid import ExtendedKeyUsageOID
+        root_key = serialization.load_pem_private_key(
+            self.ca_key.read_bytes(), password=None
+        )
+        original_root = x509.load_pem_x509_certificate(self.ca_cert.read_bytes())
+        tsa_key = serialization.load_pem_private_key(
+            self.tsa_key.read_bytes(), password=None
+        )
+        original_tsa = x509.load_pem_x509_certificate(self.tsa_cert.read_bytes())
+        now = datetime.now(timezone.utc)
+
+        root_a = (
+            x509.CertificateBuilder()
+            .subject_name(original_root.subject)
+            .issuer_name(original_root.subject)
+            .public_key(original_root.public_key())
+            .serial_number(original_root.serial_number)
+            .not_valid_before(now - timedelta(days=1))
+            .not_valid_after(now + timedelta(days=10))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+            .add_extension(
+                x509.KeyUsage(
+                    digital_signature=False, content_commitment=False,
+                    key_encipherment=False, data_encipherment=False,
+                    key_agreement=False, key_cert_sign=True, crl_sign=True,
+                    encipher_only=None, decipher_only=None,
+                ),
+                critical=True,
+            )
+            .add_extension(x509.SubjectKeyIdentifier(b"\x01"), critical=False)
+            .add_extension(
+                x509.AuthorityKeyIdentifier(b"\x01", None, None), critical=False
+            )
+            .sign(root_key, hashes.SHA256())
+        )
+        self.ca_cert.write_bytes(root_a.public_bytes(serialization.Encoding.PEM))
+
+        competing_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        competing_cert = (
+            x509.CertificateBuilder()
+            .subject_name(original_root.subject)
+            .issuer_name(original_root.subject)
+            .public_key(competing_key.public_key())
+            .serial_number(original_root.serial_number + 1)
+            .not_valid_before(now - timedelta(days=1))
+            .not_valid_after(now + timedelta(days=10))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+            .add_extension(
+                x509.KeyUsage(
+                    digital_signature=False, content_commitment=False,
+                    key_encipherment=False, data_encipherment=False,
+                    key_agreement=False, key_cert_sign=True, crl_sign=True,
+                    encipher_only=None, decipher_only=None,
+                ),
+                critical=True,
+            )
+            .add_extension(x509.SubjectKeyIdentifier(b"\x02"), critical=False)
+            .add_extension(
+                x509.AuthorityKeyIdentifier(b"\x02", None, None), critical=False
+            )
+            .sign(competing_key, hashes.SHA256())
+        )
+        competing_cert_path = self.root / "competing-root.pem"
+        competing_key_path = self.root / "competing-root.key"
+        competing_cert_path.write_bytes(
+            competing_cert.public_bytes(serialization.Encoding.PEM)
+        )
+        competing_key_path.write_bytes(
+            competing_key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.TraditionalOpenSSL,
+                serialization.NoEncryption(),
+            )
+        )
+
+        tsa_certificate = (
+            x509.CertificateBuilder()
+            .subject_name(original_tsa.subject)
+            .issuer_name(root_a.subject)
+            .public_key(original_tsa.public_key())
+            .serial_number(original_tsa.serial_number)
+            .not_valid_before(now - timedelta(days=1))
+            .not_valid_after(now + timedelta(days=5))
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(
+                x509.KeyUsage(
+                    digital_signature=True, content_commitment=True,
+                    key_encipherment=False, data_encipherment=False,
+                    key_agreement=False, key_cert_sign=False, crl_sign=False,
+                    encipher_only=None, decipher_only=None,
+                ),
+                critical=True,
+            )
+            .add_extension(
+                x509.ExtendedKeyUsage([ExtendedKeyUsageOID.TIME_STAMPING]),
+                critical=True,
+            )
+            .add_extension(x509.SubjectKeyIdentifier(b"\x03"), critical=False)
+            .add_extension(
+                x509.AuthorityKeyIdentifier(b"\x01", None, None), critical=False
+            )
+            .sign(root_key, hashes.SHA256())
+        )
+        self.tsa_cert.write_bytes(
+            tsa_certificate.public_bytes(serialization.Encoding.PEM)
+        )
+
+        trust_bundle = self.root / "one-octet-trust-bundle.pem"
+        trust_bundle.write_bytes(
+            self.ca_cert.read_bytes() + b"\n" + competing_cert_path.read_bytes()
+        )
+
+        historical_root_a = self.generate_crl(self.root / "root-a-historical.crl")
+        historical_root_b = self._generate_competing_root_crl(
+            competing_cert, competing_key, 1, b"\x02",
+            self.root / "root-b-historical.crl",
+        )
+        current_root_a = self.generate_crl(self.root / "root-a-current.crl")
+        current_root_b = self._generate_competing_root_crl(
+            competing_cert, competing_key, 2, b"\x02",
+            self.root / "root-b-current.crl",
+        )
+
+        historical_bundle = self.root / "one-octet-historical-crls.pem"
+        historical_bundle.write_bytes(
+            historical_root_a.read_bytes() + b"\n" + historical_root_b.read_bytes()
+        )
+        current_bundle = self.root / "one-octet-current-crls.pem"
+        current_bundle.write_bytes(
+            current_root_a.read_bytes() + b"\n" + current_root_b.read_bytes()
+        )
+        return trust_bundle, historical_bundle, current_bundle
+
+    @staticmethod
+    def _generate_competing_root_crl(
+        certificate: x509.Certificate,
+        private_key: rsa.RSAPrivateKey,
+        number: int,
+        key_identifier: bytes,
+        destination: Path,
+    ) -> Path:
+        """Generate an isolated CRL for the same-DN competing test root."""
+        from datetime import datetime, timedelta, timezone
+
+        now = datetime.now(timezone.utc)
+        crl = (
+            x509.CertificateRevocationListBuilder()
+            .issuer_name(certificate.subject)
+            .last_update(now - timedelta(minutes=1))
+            .next_update(now + timedelta(days=2))
+            .add_extension(
+                x509.AuthorityKeyIdentifier(key_identifier, None, None),
+                critical=False,
+            )
+            .add_extension(x509.CRLNumber(number), critical=False)
+            .sign(private_key, hashes.SHA256())
+        )
+        destination.write_bytes(crl.public_bytes(serialization.Encoding.PEM))
+        return destination
 
     @staticmethod
     def _run_openssl(*args: str) -> None:

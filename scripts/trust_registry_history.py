@@ -1165,7 +1165,7 @@ def verify_rfc3161_timestamp(
                     if extension is None:
                         return None
                     key_id = re.search(
-                        r"(?i)(?:keyid:)?([0-9a-f]{2}(?::[0-9a-f]{2})+)",
+                        r"(?i)(?:keyid:)?([0-9a-f]{2}(?::[0-9a-f]{2})*)",
                         extension.group(1),
                     )
                     return key_id.group(1).replace(":", "").lower() if key_id else None
