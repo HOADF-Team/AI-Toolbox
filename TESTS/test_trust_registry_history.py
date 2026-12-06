@@ -2367,7 +2367,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             data = b"one-octet AKI/SKI must disambiguate same-DN trust anchors"
             response = tsa.issue(data)
 
-            # Prove this is a standards-valid chain accepted by the exact
+            # Prove this well-formed chain is accepted by the exact
             # OpenSSL path resolver used by the application before exercising
             # the application's AKI -> SKI identity matching.
             path_check = subprocess.run(
