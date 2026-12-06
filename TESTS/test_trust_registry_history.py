@@ -879,6 +879,29 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             self.assertEqual(verify_timestamp.call_args.args[0], expected_signature)
             self.assertEqual(report["timestamp"]["status"], "verified")
 
+    def test_history_anchor_requires_tsa_revocation_crls_when_policy_enabled(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            records, anchor, public_key = self._signed_anchor(root)
+            response = root / "response.tsr"
+            ca_file = root / "trusted-ca.pem"
+            response.write_bytes(b"synthetic timestamp response")
+            ca_file.write_bytes(b"synthetic trusted CA")
+
+            with self.assertRaisesRegex(
+                RegistryHistoryError, "tsa_revocation_crls_required"
+            ):
+                verify_history_anchor(
+                    records,
+                    anchor,
+                    public_key,
+                    "external-anchor-2026",
+                    "security-key-lifecycle",
+                    timestamp_response=response,
+                    timestamp_ca_file=ca_file,
+                    require_tsa_revocation=True,
+                )
+
     def test_rfc3161_timestamp_checks_real_historical_and_current_crls(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
