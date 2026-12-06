@@ -1003,6 +1003,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
     def _replay_bound_approval(self, run_id: str, approval_id: str = "approval-replay-001") -> dict[str, Any]:
         approval = self._approval()
         approval.update({
+            "schema_version": "2.0",
             "issuer": "test-host",
             "issued_at": "2020-01-01T00:00:00Z",
             "context": {
@@ -1087,6 +1088,31 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             "approval_context_task_ref_mismatch",
             report["stages"][0]["errors"],
         )
+
+
+    def test_strict_approval_rejects_failed_host_authentication(self) -> None:
+        contract = json.loads(json.dumps(self.contract))
+        contract["stages"] = contract["stages"][:1]
+        approval = self._replay_bound_approval("run-auth-001")
+        approvals = {"crypto-security": {"remote_access": approval}}
+        plan = build_workflow_plan(
+            contract, self.skill_map, self.make_root(), "Replay test",
+            "scenario:approval-replay", SKILLS_REVISION, approvals,
+        )
+        adapter, calls = self.adapter_for(self.source_artifacts[:1])
+        with tempfile.TemporaryDirectory() as temp_dir:
+            report = execute_with_adapter(
+                contract, plan, adapter, approvals,
+                approval_store=SQLiteApprovalConsumptionStore(Path(temp_dir) / "ledger.sqlite3"),
+                execution_context={
+                    "run_id": "run-auth-001",
+                    "workflow_id": contract["workflow_id"],
+                    "task_ref": "scenario:approval-replay",
+                },
+                approval_verifier=lambda record: False,
+            )
+        self.assertEqual(calls, [])
+        self.assertIn("approval_authentication_failed", report["stages"][0]["errors"])
 
     def test_strict_approval_mode_requires_all_host_controls(self) -> None:
         contract = json.loads(json.dumps(self.contract))
