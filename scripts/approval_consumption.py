@@ -74,9 +74,6 @@ class SQLiteApprovalConsumptionStore:
             return
         if not isinstance(context, dict) or not context:
             raise ValueError("approval_consumption_context_required")
-        context_json = json.dumps(
-            context, sort_keys=True, separators=(",", ":"), ensure_ascii=True
-        )
         consumed_at = datetime.now(timezone.utc).isoformat()
         rows: list[tuple[str, str, str, str]] = []
         seen: set[str] = set()
