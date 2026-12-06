@@ -192,9 +192,9 @@ class LocalRfc3161TSA:
                 ),
                 critical=True,
             )
-            .add_extension(x509.SubjectKeyIdentifier(b"\\x01"), critical=False)
+            .add_extension(x509.SubjectKeyIdentifier(b"\x01"), critical=False)
             .add_extension(
-                x509.AuthorityKeyIdentifier(b"\\x01", None, None), critical=False
+                x509.AuthorityKeyIdentifier(b"\x01", None, None), critical=False
             )
             .sign(root_key, hashes.SHA256())
         )
@@ -219,9 +219,9 @@ class LocalRfc3161TSA:
                 ),
                 critical=True,
             )
-            .add_extension(x509.SubjectKeyIdentifier(b"\\x02"), critical=False)
+            .add_extension(x509.SubjectKeyIdentifier(b"\x02"), critical=False)
             .add_extension(
-                x509.AuthorityKeyIdentifier(b"\\x02", None, None), critical=False
+                x509.AuthorityKeyIdentifier(b"\x02", None, None), critical=False
             )
             .sign(competing_key, hashes.SHA256())
         )
@@ -260,9 +260,9 @@ class LocalRfc3161TSA:
                 x509.ExtendedKeyUsage([ExtendedKeyUsageOID.TIME_STAMPING]),
                 critical=True,
             )
-            .add_extension(x509.SubjectKeyIdentifier(b"\\x03"), critical=False)
+            .add_extension(x509.SubjectKeyIdentifier(b"\x03"), critical=False)
             .add_extension(
-                x509.AuthorityKeyIdentifier(b"\\x01", None, None), critical=False
+                x509.AuthorityKeyIdentifier(b"\x01", None, None), critical=False
             )
             .sign(root_key, hashes.SHA256())
         )
@@ -272,27 +272,27 @@ class LocalRfc3161TSA:
 
         trust_bundle = self.root / "one-octet-trust-bundle.pem"
         trust_bundle.write_bytes(
-            self.ca_cert.read_bytes() + b"\\n" + competing_cert_path.read_bytes()
+            self.ca_cert.read_bytes() + b"\n" + competing_cert_path.read_bytes()
         )
 
         historical_root_a = self.generate_crl(self.root / "root-a-historical.crl")
         historical_root_b = self._generate_competing_root_crl(
-            competing_cert, competing_key, 1, b"\\x02",
+            competing_cert, competing_key, 1, b"\x02",
             self.root / "root-b-historical.crl",
         )
         current_root_a = self.generate_crl(self.root / "root-a-current.crl")
         current_root_b = self._generate_competing_root_crl(
-            competing_cert, competing_key, 2, b"\\x02",
+            competing_cert, competing_key, 2, b"\x02",
             self.root / "root-b-current.crl",
         )
 
         historical_bundle = self.root / "one-octet-historical-crls.pem"
         historical_bundle.write_bytes(
-            historical_root_a.read_bytes() + b"\\n" + historical_root_b.read_bytes()
+            historical_root_a.read_bytes() + b"\n" + historical_root_b.read_bytes()
         )
         current_bundle = self.root / "one-octet-current-crls.pem"
         current_bundle.write_bytes(
-            current_root_a.read_bytes() + b"\\n" + current_root_b.read_bytes()
+            current_root_a.read_bytes() + b"\n" + current_root_b.read_bytes()
         )
         return trust_bundle, historical_bundle, current_bundle
 
