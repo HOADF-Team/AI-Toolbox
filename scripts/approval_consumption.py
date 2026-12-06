@@ -52,7 +52,8 @@ class SQLiteApprovalConsumptionStore:
         return connection
 
     def _initialize(self) -> None:
-        with self._connect() as connection:
+        connection = self._connect()
+        try:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS consumed_approvals (
@@ -63,6 +64,8 @@ class SQLiteApprovalConsumptionStore:
                 )
                 """
             )
+        finally:
+            connection.close()
 
     def consume_many(
         self, approvals: Sequence[dict[str, Any]], context: dict[str, str]
@@ -89,7 +92,15 @@ class SQLiteApprovalConsumptionStore:
             if not isinstance(expires_at, str) or not expires_at.strip():
                 raise ValueError("approval_expiry_missing")
             seen.add(approval_id)
-            rows.append((approval_id, context_json, expires_at, consumed_at))
+            record_context = {
+                **context,
+                "stage_id": str(approval.get("stage_id", "")),
+                "action": str(approval.get("action", "")),
+            }
+            record_context_json = json.dumps(
+                record_context, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+            )
+            rows.append((approval_id, record_context_json, expires_at, consumed_at))
 
         connection = self._connect()
         try:
