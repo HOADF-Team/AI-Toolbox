@@ -902,6 +902,22 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     require_tsa_revocation=True,
                 )
 
+    def test_history_anchor_requires_trusted_timestamp_when_revocation_is_mandatory(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            records, anchor, public_key = self._signed_anchor(Path(temp_dir))
+
+            with self.assertRaisesRegex(
+                RegistryHistoryError, "tsa_revocation_requires_trusted_timestamp"
+            ):
+                verify_history_anchor(
+                    records,
+                    anchor,
+                    public_key,
+                    "external-anchor-2026",
+                    "security-key-lifecycle",
+                    require_tsa_revocation=True,
+                )
+
     def test_rfc3161_timestamp_checks_real_historical_and_current_crls(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
