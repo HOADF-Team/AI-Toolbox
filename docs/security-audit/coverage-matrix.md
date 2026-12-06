@@ -2,7 +2,7 @@
 
 Last verified: 2026-12-06
 Repository: `HOADF-Team/AI-Toolbox`
-Baseline `main`: `4e027b03753e5b4bf3af036a4e326683d4de1788`
+Baseline `main`: `41ced5d8243e3226dce0a635a57bf2caefdabdbc`
 
 > Scope: evidence-backed register for the TSA / RFC 3161 certificate-path validation and revocation scenarios, plus shared security-critical file-handling primitives reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
 
@@ -40,6 +40,7 @@ Baseline `main`: `4e027b03753e5b4bf3af036a4e326683d4de1788`
 | FILE-ARCHIVE-SOCKET-001 | Archive tree enumeration must reject Unix-domain socket filesystem entries | Negative / boundary / regression | `TESTS/test_runtime_run_archive.py`, `scripts/runtime_run_archive.py` | Reject a socket entry with `archive_non_regular_file` before treating the archive tree as regular files | PR #314 regression test and full unit suite passed; post-merge Python quality (run `47476482097`), Security tools smoke tests (`47476482161`), and SBOM/build provenance (`47476482119`) all completed successfully on merge commit `017f0b60` | `017f0b60` / #314 | 2026-12-05 | PASSED |
 | FILE-READ-FIFO-001 | Descriptor-relative reader must reject named pipes without blocking before regular-file validation | Negative / boundary / regression | `TESTS/test_runtime_run_archive.py`, `scripts/safe_archive_io.py` | Open FIFO nonblocking, then reject it with `not_a_regular_file`; never wait for a FIFO peer | PR #312 full unit test suite passed; all four post-merge workflows on `bb8ccd1b` succeeded: Python quality (`47416388856`), Security tools smoke tests (`47416388750`), Validate catalog (`47416388858`), SBOM and build provenance (`47416388794`) | `bb8ccd1b` / #312 | 2026-12-05 | PASSED |
 
+| HANDOFF-APPROVAL-SCOPE-MUTATION-001 | Approval scope exposed to an adapter must not mutate the host approval snapshot used to validate reported actions | Negative / integration / regression | `TESTS/test_handoff_runtime.py::RuntimeAdapterProtocolTests.test_adapter_cannot_mutate_approval_scope_before_result_validation`, `scripts/handoff_runtime.py` | Reject an adapter-reported destructive operation when the original approval only authorized read-only diagnostics, even if the adapter mutates its envelope copy | Regression added on current main baseline; validation pending | `45019327` / #338 | 2026-12-06 | IN_PROGRESS |
 | CRL-PSS-EXPLICIT-TAGS-001 | CRL RSASSA-PSS parameters must use explicit ASN.1 context tags for saltLength and trailerField | Positive / negative / boundary / regression | `TESTS/test_trust_registry_history.py`, `scripts/trust_registry_history.py` | Accept correctly encoded explicit `[2]` saltLength; reject primitive-tag encodings and malformed or unsupported trailer values | Tests and full unit suite passed; post-merge CI passed (Python quality, Security tools, Validate catalog, SBOM/provenance) | `2d09e530af81c6b8e2ce2ca47bb8e03d14832c44` / PR #316 | 2026-12-05 | PASSED |
 
 ## Open findings and uncovered work
