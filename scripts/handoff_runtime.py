@@ -83,6 +83,8 @@ def _strict_approval_context_errors(
     if not isinstance(approval, dict):
         return ["approval_record_not_object"]
     errors: list[str] = []
+    if approval.get("schema_version") != "2.0":
+        errors.append("approval_schema_version_unsupported")
     issuer = approval.get("issuer")
     if not isinstance(issuer, str) or not issuer.strip():
         errors.append("approval_issuer_missing")
@@ -777,7 +779,17 @@ def execute_with_adapter(
     return {
         "schema_version": "1.0",
         "workflow_id": contract.get("workflow_id", "unnamed"),
-        "status": "completed" if complete else ("blocked" if stopped_reason and ("approval_required" in stopped_reason or "stage_blocked" in stopped_reason) else "incomplete"),
+        "status": "completed" if complete else (
+            "blocked"
+            if stopped_reason and any(
+                marker in stopped_reason
+                for marker in (
+                    "approval_required", "approval_context_", "approval_replay_",
+                    "approval_store_", "stage_blocked",
+                )
+            )
+            else "incomplete"
+        ),
         "stages": stage_reports,
         "artifacts": artifacts,
         "handoff_validation": chain_report,
