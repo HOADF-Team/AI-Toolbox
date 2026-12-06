@@ -5,6 +5,10 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 
 from approval_consumption import ApprovalReplayError, SQLiteApprovalConsumptionStore
 
