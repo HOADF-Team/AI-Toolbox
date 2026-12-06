@@ -481,6 +481,8 @@ def execute_with_adapter(
         approval_store is None or execution_context is None or approval_verifier is None
     ):
         stopped_reason = "approval_replay_protection_requires_store_context_and_verifier"
+    elif replay_protection_requested and not isinstance(execution_context, dict):
+        stopped_reason = "approval_execution_context_invalid"
     elif replay_protection_requested:
         required_context_keys = ("run_id", "workflow_id", "task_ref")
         if any(
@@ -785,7 +787,7 @@ def execute_with_adapter(
                 marker in stopped_reason
                 for marker in (
                     "approval_required", "approval_context_", "approval_replay_",
-                    "approval_store_", "stage_blocked",
+                    "approval_store_", "approval_execution_", "stage_blocked",
                 )
             )
             else "incomplete"
