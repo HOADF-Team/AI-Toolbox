@@ -10,6 +10,7 @@ from pathlib import Path
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
 
@@ -162,8 +163,6 @@ class LocalRfc3161TSA:
         from datetime import datetime, timedelta, timezone
 
         from cryptography.x509.oid import ExtendedKeyUsageOID
-        from cryptography.hazmat.primitives.asymmetric import rsa
-
         root_key = serialization.load_pem_private_key(
             self.ca_key.read_bytes(), password=None
         )
@@ -299,7 +298,7 @@ class LocalRfc3161TSA:
     @staticmethod
     def _generate_competing_root_crl(
         certificate: x509.Certificate,
-        private_key,
+        private_key: rsa.RSAPrivateKey,
         number: int,
         key_identifier: bytes,
         destination: Path,
