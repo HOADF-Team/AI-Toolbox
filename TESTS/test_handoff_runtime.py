@@ -21,7 +21,7 @@ from local_tsa_fixture import LocalRfc3161TSA  # noqa: E402
 from artifact_signing import create_integrity_bundle  # noqa: E402
 from trust_registry import public_key_fingerprint  # noqa: E402
 from handoff_runtime import RuntimeProtocolError, build_workflow_plan, execute_with_adapter, stage_result_sha256  # noqa: E402
-from approval_consumption import SQLiteApprovalConsumptionStore  # noqa: E402
+from approval_consumption import ApprovalReplayError, SQLiteApprovalConsumptionStore  # noqa: E402
 from artifact_resolver import InMemoryArtifactResolver  # noqa: E402
 
 
@@ -1019,7 +1019,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
 
     def test_strict_approval_rejects_reuse_across_runs(self) -> None:
         contract = json.loads(json.dumps(self.contract))
-        contract["stages"] = contract["stages"][:1]
+        contract["stages"][0]["required_approvals"] = ["remote_access"]
         approval = self._replay_bound_approval("run-approval-001")
         approvals = {"crypto-security": {"remote_access": approval}}
         plan = build_workflow_plan(
@@ -1031,7 +1031,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             "workflow_id": contract["workflow_id"],
             "task_ref": "scenario:approval-replay",
         }
-        adapter, calls = self.adapter_for(self.source_artifacts[:1])
+        adapter, calls = self.adapter_for()
         with tempfile.TemporaryDirectory() as temp_dir:
             database = Path(temp_dir) / "approval-ledger.sqlite3"
             store = SQLiteApprovalConsumptionStore(database)
@@ -1040,7 +1040,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
                 approval_store=store, execution_context=context,
                 approval_verifier=lambda record: record.get("issuer") == "test-host",
             )
-            self.assertEqual(calls, ["crypto-security"])
+            self.assertEqual(len(calls), 4)
             self.assertEqual(first["status"], "completed", first)
 
             replay = self._replay_bound_approval("run-approval-002")
@@ -1050,7 +1050,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
                 "scenario:approval-replay", SKILLS_REVISION, replay_approvals,
             )
             replay_context = {**context, "run_id": "run-approval-002"}
-            replay_adapter, replay_calls = self.adapter_for(self.source_artifacts[:1])
+            replay_adapter, replay_calls = self.adapter_for()
             second_store = SQLiteApprovalConsumptionStore(database)
             second = execute_with_adapter(
                 contract, replay_plan, replay_adapter, replay_approvals,
@@ -1062,7 +1062,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
 
     def test_strict_approval_rejects_context_mismatch_before_adapter(self) -> None:
         contract = json.loads(json.dumps(self.contract))
-        contract["stages"] = contract["stages"][:1]
+        contract["stages"][0]["required_approvals"] = ["remote_access"]
         expected = {
             "run_id": "run-context-001",
             "workflow_id": contract["workflow_id"],
@@ -1079,7 +1079,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
                     contract, self.skill_map, self.make_root(), "Replay test",
                     expected["task_ref"], SKILLS_REVISION, approvals,
                 )
-                adapter, calls = self.adapter_for(self.source_artifacts[:1])
+                adapter, calls = self.adapter_for()
                 report = execute_with_adapter(
                     contract, plan, adapter, approvals,
                     approval_store=SQLiteApprovalConsumptionStore(Path(temp_dir) / "ledger.sqlite3"),
@@ -1099,14 +1099,14 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
 
     def test_strict_approval_rejects_failed_host_authentication(self) -> None:
         contract = json.loads(json.dumps(self.contract))
-        contract["stages"] = contract["stages"][:1]
+        contract["stages"][0]["required_approvals"] = ["remote_access"]
         approval = self._replay_bound_approval("run-auth-001")
         approvals = {"crypto-security": {"remote_access": approval}}
         plan = build_workflow_plan(
             contract, self.skill_map, self.make_root(), "Replay test",
             "scenario:approval-replay", SKILLS_REVISION, approvals,
         )
-        adapter, calls = self.adapter_for(self.source_artifacts[:1])
+        adapter, calls = self.adapter_for()
         with tempfile.TemporaryDirectory() as temp_dir:
             report = execute_with_adapter(
                 contract, plan, adapter, approvals,
@@ -1123,12 +1123,12 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
 
     def test_strict_approval_mode_requires_all_host_controls(self) -> None:
         contract = json.loads(json.dumps(self.contract))
-        contract["stages"] = contract["stages"][:1]
+        contract["stages"][0]["required_approvals"] = ["remote_access"]
         plan = build_workflow_plan(
             contract, self.skill_map, self.make_root(), "Replay test",
             "scenario:approval-replay", SKILLS_REVISION,
         )
-        adapter, calls = self.adapter_for(self.source_artifacts[:1])
+        adapter, calls = self.adapter_for()
         report = execute_with_adapter(
             contract, plan, adapter,
             execution_context={
