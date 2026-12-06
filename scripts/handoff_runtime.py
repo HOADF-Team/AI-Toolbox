@@ -483,7 +483,7 @@ def execute_with_adapter(
         stopped_reason = "approval_replay_protection_requires_store_context_and_verifier"
     elif replay_protection_requested and not isinstance(execution_context, dict):
         stopped_reason = "approval_execution_context_invalid"
-    elif replay_protection_requested:
+    elif replay_protection_requested and isinstance(execution_context, dict):
         required_context_keys = ("run_id", "workflow_id", "task_ref")
         if any(
             not isinstance(execution_context.get(key), str)
