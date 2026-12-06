@@ -21,7 +21,7 @@ from local_tsa_fixture import LocalRfc3161TSA  # noqa: E402
 from artifact_signing import create_integrity_bundle  # noqa: E402
 from trust_registry import public_key_fingerprint  # noqa: E402
 from handoff_runtime import RuntimeProtocolError, build_workflow_plan, execute_with_adapter, stage_result_sha256  # noqa: E402
-from approval_consumption import ApprovalReplayError, SQLiteApprovalConsumptionStore  # noqa: E402
+from approval_consumption import SQLiteApprovalConsumptionStore  # noqa: E402
 from artifact_resolver import InMemoryArtifactResolver  # noqa: E402
 
 
@@ -1060,35 +1060,42 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             self.assertEqual(replay_calls, [])
             self.assertIn("approval_replay_detected", second["stopped_reason"])
 
-    def test_strict_approval_rejects_wrong_task_context_before_adapter(self) -> None:
+    def test_strict_approval_rejects_context_mismatch_before_adapter(self) -> None:
         contract = json.loads(json.dumps(self.contract))
         contract["stages"] = contract["stages"][:1]
-        approval = self._replay_bound_approval("run-task-001")
-        approval["context"]["task_ref"] = "scenario:another-task"
-        approvals = {"crypto-security": {"remote_access": approval}}
-        plan = build_workflow_plan(
-            contract, self.skill_map, self.make_root(), "Replay test",
-            "scenario:approval-replay", SKILLS_REVISION, approvals,
-        )
-        adapter, calls = self.adapter_for(self.source_artifacts[:1])
-        with tempfile.TemporaryDirectory() as temp_dir:
-            report = execute_with_adapter(
-                contract, plan, adapter, approvals,
-                approval_store=SQLiteApprovalConsumptionStore(Path(temp_dir) / "ledger.sqlite3"),
-                execution_context={
-                    "run_id": "run-task-001",
-                    "workflow_id": contract["workflow_id"],
-                    "task_ref": "scenario:approval-replay",
-                },
-                approval_verifier=lambda record: True,
-            )
-        self.assertEqual(calls, [])
-        self.assertIn("approval_context_invalid", report["stopped_reason"])
-        self.assertIn(
-            "approval_context_task_ref_mismatch",
-            report["stages"][0]["errors"],
-        )
-
+        expected = {
+            "run_id": "run-context-001",
+            "workflow_id": contract["workflow_id"],
+            "task_ref": "scenario:approval-replay",
+            "stage_id": "crypto-security",
+            "action": "remote_access",
+        }
+        for field in expected:
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as temp_dir:
+                approval = self._replay_bound_approval(expected["run_id"])
+                approval["context"][field] = "mismatched-value"
+                approvals = {"crypto-security": {"remote_access": approval}}
+                plan = build_workflow_plan(
+                    contract, self.skill_map, self.make_root(), "Replay test",
+                    expected["task_ref"], SKILLS_REVISION, approvals,
+                )
+                adapter, calls = self.adapter_for(self.source_artifacts[:1])
+                report = execute_with_adapter(
+                    contract, plan, adapter, approvals,
+                    approval_store=SQLiteApprovalConsumptionStore(Path(temp_dir) / "ledger.sqlite3"),
+                    execution_context={
+                        "run_id": expected["run_id"],
+                        "workflow_id": expected["workflow_id"],
+                        "task_ref": expected["task_ref"],
+                    },
+                    approval_verifier=lambda record: True,
+                )
+                self.assertEqual(calls, [])
+                self.assertIn("approval_context_invalid", report["stopped_reason"])
+                self.assertIn(
+                    f"approval_context_{field}_mismatch",
+                    report["stages"][0]["errors"],
+                )
 
     def test_strict_approval_rejects_failed_host_authentication(self) -> None:
         contract = json.loads(json.dumps(self.contract))
