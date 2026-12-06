@@ -47,6 +47,29 @@ class SQLiteApprovalConsumptionTests(unittest.TestCase):
                 results = list(pool.map(consume, stores))
             self.assertCountEqual(results, ["consumed", "replay"])
 
+    def test_batch_consumption_rolls_back_when_any_id_was_used(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = Path(temp_dir) / "atomic-ledger.sqlite3"
+            store = SQLiteApprovalConsumptionStore(database)
+            context = {"run_id": "run-atomic", "workflow_id": "workflow-a", "task_ref": "task-a"}
+            already_used = {
+                "approval_id": "approval-used",
+                "stage_id": "stage-a",
+                "action": "remote_access",
+                "expires_at": "2099-12-31T23:59:59Z",
+            }
+            new_id = {
+                "approval_id": "approval-new",
+                "stage_id": "stage-a",
+                "action": "configure",
+                "expires_at": "2099-12-31T23:59:59Z",
+            }
+            store.consume_many([already_used], context)
+            with self.assertRaises(ApprovalReplayError):
+                store.consume_many([new_id, already_used], context)
+            # The first insert in the failed batch must have rolled back.
+            store.consume_many([new_id], context)
+
     def test_memory_database_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "persistent_database"):
             SQLiteApprovalConsumptionStore(":memory:")
