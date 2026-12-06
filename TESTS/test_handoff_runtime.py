@@ -21,6 +21,7 @@ from local_tsa_fixture import LocalRfc3161TSA  # noqa: E402
 from artifact_signing import create_integrity_bundle  # noqa: E402
 from trust_registry import public_key_fingerprint  # noqa: E402
 from handoff_runtime import RuntimeProtocolError, build_workflow_plan, execute_with_adapter, stage_result_sha256  # noqa: E402
+from approval_consumption import ApprovalReplayError, SQLiteApprovalConsumptionStore  # noqa: E402
 from artifact_resolver import InMemoryArtifactResolver  # noqa: E402
 
 
@@ -997,6 +998,168 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         )
         self.assertEqual(report["stopped_reason"], "content_binding_requires_integrity_policy")
 
+
+
+    def _replay_bound_approval(self, run_id: str, approval_id: str = "approval-replay-001") -> dict[str, Any]:
+        approval = self._approval()
+        approval.update({
+            "schema_version": "2.0",
+            "issuer": "test-host",
+            "issued_at": "2020-01-01T00:00:00Z",
+            "context": {
+                "run_id": run_id,
+                "workflow_id": self.contract["workflow_id"],
+                "task_ref": "scenario:approval-replay",
+                "stage_id": "crypto-security",
+                "action": "remote_access",
+            },
+        })
+        approval["approval_id"] = approval_id
+        return approval
+
+    def test_strict_approval_rejects_reuse_across_runs(self) -> None:
+        contract = json.loads(json.dumps(self.contract))
+        contract["stages"][0]["required_approvals"] = ["remote_access"]
+        approval = self._replay_bound_approval("run-approval-001")
+        approvals = {"crypto-security": {"remote_access": approval}}
+        plan = build_workflow_plan(
+            contract, self.skill_map, self.make_root(), "Replay test",
+            "scenario:approval-replay", SKILLS_REVISION, approvals,
+        )
+        context = {
+            "run_id": "run-approval-001",
+            "workflow_id": contract["workflow_id"],
+            "task_ref": "scenario:approval-replay",
+        }
+        adapter, calls = self.adapter_for()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = Path(temp_dir) / "approval-ledger.sqlite3"
+            store = SQLiteApprovalConsumptionStore(database)
+            first = execute_with_adapter(
+                contract, plan, adapter, approvals,
+                approval_store=store, execution_context=context,
+                approval_verifier=lambda record: record.get("issuer") == "test-host",
+            )
+            self.assertEqual(len(calls), 4)
+            self.assertEqual(first["status"], "completed", first)
+
+            replay = self._replay_bound_approval("run-approval-002")
+            replay_approvals = {"crypto-security": {"remote_access": replay}}
+            replay_plan = build_workflow_plan(
+                contract, self.skill_map, self.make_root(), "Replay test",
+                "scenario:approval-replay", SKILLS_REVISION, replay_approvals,
+            )
+            replay_context = {**context, "run_id": "run-approval-002"}
+            replay_adapter, replay_calls = self.adapter_for()
+            second_store = SQLiteApprovalConsumptionStore(database)
+            second = execute_with_adapter(
+                contract, replay_plan, replay_adapter, replay_approvals,
+                approval_store=second_store, execution_context=replay_context,
+                approval_verifier=lambda record: record.get("issuer") == "test-host",
+            )
+            self.assertEqual(replay_calls, [])
+            self.assertIn("approval_replay_detected", second["stopped_reason"])
+
+    def test_strict_approval_rejects_context_mismatch_before_adapter(self) -> None:
+        contract = json.loads(json.dumps(self.contract))
+        contract["stages"][0]["required_approvals"] = ["remote_access"]
+        expected = {
+            "run_id": "run-context-001",
+            "workflow_id": contract["workflow_id"],
+            "task_ref": "scenario:approval-replay",
+            "stage_id": "crypto-security",
+            "action": "remote_access",
+        }
+        for field in expected:
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as temp_dir:
+                approval = self._replay_bound_approval(expected["run_id"])
+                approval["context"][field] = "mismatched-value"
+                approvals = {"crypto-security": {"remote_access": approval}}
+                plan = build_workflow_plan(
+                    contract, self.skill_map, self.make_root(), "Replay test",
+                    expected["task_ref"], SKILLS_REVISION, approvals,
+                )
+                adapter, calls = self.adapter_for()
+                report = execute_with_adapter(
+                    contract, plan, adapter, approvals,
+                    approval_store=SQLiteApprovalConsumptionStore(Path(temp_dir) / "ledger.sqlite3"),
+                    execution_context={
+                        "run_id": expected["run_id"],
+                        "workflow_id": expected["workflow_id"],
+                        "task_ref": expected["task_ref"],
+                    },
+                    approval_verifier=lambda record: True,
+                )
+                self.assertEqual(calls, [])
+                self.assertIn("approval_context_invalid", report["stopped_reason"])
+                self.assertTrue(any(
+                    error.endswith(f"approval_context_{field}_mismatch")
+                    for error in report["stages"][0]["errors"]
+                ))
+
+    def test_strict_approval_rejects_failed_host_authentication(self) -> None:
+        contract = json.loads(json.dumps(self.contract))
+        contract["stages"][0]["required_approvals"] = ["remote_access"]
+        approval = self._replay_bound_approval("run-auth-001")
+        approvals = {"crypto-security": {"remote_access": approval}}
+        plan = build_workflow_plan(
+            contract, self.skill_map, self.make_root(), "Replay test",
+            "scenario:approval-replay", SKILLS_REVISION, approvals,
+        )
+        adapter, calls = self.adapter_for()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            report = execute_with_adapter(
+                contract, plan, adapter, approvals,
+                approval_store=SQLiteApprovalConsumptionStore(Path(temp_dir) / "ledger.sqlite3"),
+                execution_context={
+                    "run_id": "run-auth-001",
+                    "workflow_id": contract["workflow_id"],
+                    "task_ref": "scenario:approval-replay",
+                },
+                approval_verifier=lambda record: False,
+            )
+        self.assertEqual(calls, [])
+        self.assertTrue(any(
+            error.endswith("approval_authentication_failed")
+            for error in report["stages"][0]["errors"]
+        ))
+
+    def test_strict_approval_mode_requires_all_host_controls(self) -> None:
+        contract = json.loads(json.dumps(self.contract))
+        contract["stages"][0]["required_approvals"] = ["remote_access"]
+        plan = build_workflow_plan(
+            contract, self.skill_map, self.make_root(), "Replay test",
+            "scenario:approval-replay", SKILLS_REVISION,
+        )
+        adapter, calls = self.adapter_for()
+        report = execute_with_adapter(
+            contract, plan, adapter,
+            execution_context={
+                "run_id": "run-incomplete",
+                "workflow_id": contract["workflow_id"],
+                "task_ref": "scenario:approval-replay",
+            },
+        )
+        self.assertEqual(calls, [])
+        self.assertEqual(
+            report["stopped_reason"],
+            "approval_replay_protection_requires_store_context_and_verifier",
+        )
+
+    def test_sqlite_approval_ledger_persists_consumption_after_reopen(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = Path(temp_dir) / "ledger.sqlite3"
+            approval = self._replay_bound_approval("run-persistent-001")
+            context = {
+                "run_id": "run-persistent-001",
+                "workflow_id": self.contract["workflow_id"],
+                "task_ref": "scenario:approval-replay",
+                "stage_id": "crypto-security",
+            }
+            SQLiteApprovalConsumptionStore(database).consume_many([approval], context)
+            reopened = SQLiteApprovalConsumptionStore(database)
+            with self.assertRaises(ApprovalReplayError):
+                reopened.consume_many([approval], context)
 
 if __name__ == "__main__":
     unittest.main()

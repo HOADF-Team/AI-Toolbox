@@ -12,6 +12,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from approval_consumption import (
+    ApprovalConsumptionStore,
+    ApprovalReplayError,
+)
+
 from artifact_integrity import (
     IntegrityVerificationError,
     canonical_json_bytes,
@@ -65,6 +70,47 @@ def _approval_errors(stage_id: str, action_id: str, approval: Any) -> list[str]:
                 errors.append("approval_expired")
         except ValueError:
             errors.append("approval_expiry_invalid")
+    return errors
+
+
+
+def _strict_approval_context_errors(
+    approval: Any,
+    expected_context: dict[str, str],
+    verifier: Callable[[dict[str, Any]], bool],
+) -> list[str]:
+    """Validate v2 execution binding and delegate authenticity to the trusted host."""
+    if not isinstance(approval, dict):
+        return ["approval_record_not_object"]
+    errors: list[str] = []
+    if approval.get("schema_version") != "2.0":
+        errors.append("approval_schema_version_unsupported")
+    issuer = approval.get("issuer")
+    if not isinstance(issuer, str) or not issuer.strip():
+        errors.append("approval_issuer_missing")
+    issued_at = approval.get("issued_at")
+    try:
+        if not isinstance(issued_at, str) or not issued_at.strip():
+            raise ValueError("issued_at missing")
+        issued = datetime.fromisoformat(issued_at.replace("Z", "+00:00"))
+        if issued.tzinfo is None or issued.utcoffset() is None:
+            raise ValueError("timezone required")
+        if issued > datetime.now(timezone.utc):
+            errors.append("approval_issued_in_future")
+    except ValueError:
+        errors.append("approval_issued_at_invalid")
+    bound_context = approval.get("context")
+    if not isinstance(bound_context, dict):
+        errors.append("approval_context_missing")
+    else:
+        for key, expected in expected_context.items():
+            if bound_context.get(key) != expected:
+                errors.append(f"approval_context_{key}_mismatch")
+    try:
+        if verifier(deepcopy(approval)) is not True:
+            errors.append("approval_authentication_failed")
+    except Exception:
+        errors.append("approval_authentication_failed")
     return errors
 
 
@@ -405,8 +451,11 @@ def execute_with_adapter(
     integrity_policy: dict[str, Any] | None = None,
     artifact_resolver: ArtifactResolver | None = None,
     root_input_content_binding: dict[str, Any] | None = None,
+    approval_store: ApprovalConsumptionStore | None = None,
+    execution_context: dict[str, str] | None = None,
+    approval_verifier: Callable[[dict[str, Any]], bool] | None = None,
 ) -> dict[str, Any]:
-    """Run an injected adapter; optional host policies verify signatures and exact artifact bytes."""
+    """Run an adapter; optional host policies enforce approval authentication and replay protection."""
     raw_contract_stages = contract.get("stages")
     contract_stages: list[Any] = (
         raw_contract_stages if isinstance(raw_contract_stages, list) else []
@@ -425,6 +474,32 @@ def execute_with_adapter(
     stopped_reason: str | None = None
     previous_content_binding: dict[str, Any] | None = None
     content_binding_enabled = artifact_resolver is not None or root_input_content_binding is not None
+    replay_protection_requested = any(
+        value is not None for value in (approval_store, execution_context, approval_verifier)
+    )
+    if replay_protection_requested and (
+        approval_store is None or execution_context is None or approval_verifier is None
+    ):
+        stopped_reason = "approval_replay_protection_requires_store_context_and_verifier"
+    elif replay_protection_requested and not isinstance(execution_context, dict):
+        stopped_reason = "approval_execution_context_invalid"
+    elif replay_protection_requested and isinstance(execution_context, dict):
+        required_context_keys = ("run_id", "workflow_id", "task_ref")
+        if any(
+            not isinstance(execution_context.get(key), str)
+            or not execution_context[key].strip()
+            for key in required_context_keys
+        ):
+            stopped_reason = "approval_execution_context_invalid"
+        elif execution_context["workflow_id"] != str(contract.get("workflow_id", "unnamed")):
+            stopped_reason = "approval_execution_workflow_mismatch"
+        elif (
+            not plan
+            or not isinstance(plan[0].get("envelope"), dict)
+            or not isinstance(plan[0]["envelope"].get("task"), dict)
+            or plan[0]["envelope"]["task"].get("ref") != execution_context["task_ref"]
+        ):
+            stopped_reason = "approval_execution_task_mismatch"
     if integrity_policy is not None and not isinstance(integrity_policy, dict):
         stopped_reason = "invalid_integrity_policy"
     elif isinstance(integrity_policy, dict) and (
@@ -591,6 +666,50 @@ def execute_with_adapter(
         if missing:
             stopped_reason = f"approval_required:{stage_id}:{','.join(missing)}"
             break
+        if replay_protection_requested:
+            assert execution_context is not None
+            assert approval_verifier is not None
+            assert approval_store is not None
+            stage_context = {
+                "run_id": execution_context["run_id"],
+                "workflow_id": execution_context["workflow_id"],
+                "task_ref": execution_context["task_ref"],
+                "stage_id": stage_id,
+            }
+            context_failures = {
+                action: _strict_approval_context_errors(
+                    stage_approvals[action], {**stage_context, "action": action},
+                    approval_verifier,
+                )
+                for action in requested
+            }
+            invalid_context = {
+                action: errors for action, errors in context_failures.items() if errors
+            }
+            if invalid_context:
+                stopped_reason = f"approval_context_invalid:{stage_id}"
+                stage_reports.append({
+                    "stage_id": stage_id,
+                    "status": "blocked",
+                    "errors": [
+                        f"action_approval:{action}:{error}"
+                        for action, errors in invalid_context.items()
+                        for error in errors
+                    ],
+                })
+                break
+            try:
+                approval_store.consume_many(
+                    [stage_approvals[action] for action in requested],
+                    stage_context,
+                )
+            except ApprovalReplayError:
+                stopped_reason = f"approval_replay_detected:{stage_id}"
+                break
+            except Exception:
+                # A failed or unavailable ledger must never permit adapter execution.
+                stopped_reason = f"approval_store_unavailable:{stage_id}"
+                break
         try:
             result = adapter(envelope)
         except Exception as exc:
@@ -662,7 +781,17 @@ def execute_with_adapter(
     return {
         "schema_version": "1.0",
         "workflow_id": contract.get("workflow_id", "unnamed"),
-        "status": "completed" if complete else ("blocked" if stopped_reason and ("approval_required" in stopped_reason or "stage_blocked" in stopped_reason) else "incomplete"),
+        "status": "completed" if complete else (
+            "blocked"
+            if stopped_reason and any(
+                marker in stopped_reason
+                for marker in (
+                    "approval_required", "approval_context_", "approval_replay_",
+                    "approval_store_", "approval_execution_", "stage_blocked",
+                )
+            )
+            else "incomplete"
+        ),
         "stages": stage_reports,
         "artifacts": artifacts,
         "handoff_validation": chain_report,
