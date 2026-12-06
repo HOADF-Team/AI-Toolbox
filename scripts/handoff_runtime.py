@@ -6,6 +6,7 @@ LLM, loads Skill instructions as executable code, installs tools, or performs si
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import deepcopy
 import base64
 from datetime import datetime, timezone
 from pathlib import Path
@@ -550,8 +551,11 @@ def execute_with_adapter(
         if not isinstance(supplied_approvals, dict):
             stopped_reason = f"invalid_approval_records:{stage_id}"
             break
+        # Keep the host's approval snapshot separate from all objects exposed
+        # to the adapter. The adapter receives mutable Python dictionaries and
+        # must not be able to widen the scope later checked against its result.
         stage_approvals = {
-            action: supplied_approvals[action]
+            action: deepcopy(supplied_approvals[action])
             for action in requested
             if action in supplied_approvals
         }
@@ -567,7 +571,7 @@ def execute_with_adapter(
         envelope["stage"] = dict(supplied_stage)
         envelope["permissions"] = {
             "requested_approvals": list(requested),
-            "granted_approvals": stage_approvals,
+            "granted_approvals": deepcopy(stage_approvals),
             "missing_approvals": missing,
         }
         if artifacts:
