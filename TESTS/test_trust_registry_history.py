@@ -1496,6 +1496,39 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             )
             self.assertEqual(cross_accepted["status"], "verified")
 
+            # Each supplied cross-signed intermediate candidate must have its
+            # own issuer CRL in both time windows. Omitting only the cross-root
+            # CRL must fail even though the original path remains fully covered.
+            historical_without_cross_issuer_crl = root / "cross-historical-missing-issuer-crl.pem"
+            historical_without_cross_issuer_crl.write_bytes(
+                historical_root.read_bytes() + historical_int.read_bytes()
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "historical_tsa_revocation_or_crl_verification_failed",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, cross_trust_file, cross_chain_file,
+                    historical_tsa_crl_file=historical_without_cross_issuer_crl,
+                    current_tsa_crl_file=cross_current_bundle,
+                    require_tsa_revocation=True, now=now,
+                )
+
+            current_without_cross_issuer_crl = root / "cross-current-missing-issuer-crl.pem"
+            current_without_cross_issuer_crl.write_bytes(
+                current_root.read_bytes() + current_int.read_bytes()
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
+            ):
+                verify_rfc3161_timestamp(
+                    data, response_path, cross_trust_file, cross_chain_file,
+                    historical_tsa_crl_file=cross_historical_bundle,
+                    current_tsa_crl_file=current_without_cross_issuer_crl,
+                    require_tsa_revocation=True, now=now,
+                )
+
             # Revoke only the cross-signed intermediate. The TSA token still
             # chains through the original intermediate, but verification must
             # reject the supplied alternate path because its own CRL reports
