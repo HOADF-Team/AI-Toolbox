@@ -775,6 +775,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
                 "approval_id": approval["approval_id"],
                 "scope": {"target_ref": "vps://test-host", "operation": "destructive-change", "resource": "journal/systemd"},
             }]
+            result["artifact_provenance"]["payload"]["stage_result_sha256"] = stage_result_sha256(result)
             return result
 
         report = execute_with_adapter(contract, plan, mutating_adapter, approvals)
