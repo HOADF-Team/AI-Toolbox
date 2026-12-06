@@ -1004,7 +1004,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         approval = self._approval()
         approval.update({
             "issuer": "test-host",
-            "issued_at": "2026-12-06T10:00:00Z",
+            "issued_at": "2020-01-01T00:00:00Z",
             "context": {
                 "run_id": run_id,
                 "workflow_id": self.contract["workflow_id"],
