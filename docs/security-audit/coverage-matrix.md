@@ -2,12 +2,14 @@
 
 Last verified: 2026-12-07
 Repository: `HOADF-Team/AI-Toolbox`
-Baseline `main`: `df109993ee2c78c28c1effcafb52e6cfb04ea245`
+Baseline `main`: `99f60de1003563ecc0d87580bd37c28004a64fe1`
 
 > Scope: evidence-backed register for the TSA / RFC 3161 certificate-path validation and revocation scenarios, plus shared security-critical file-handling primitives reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
 
 | ID | Component / condition | Type | Test | Expected result | Actual result / evidence | Commit / PR | Date | Status |
 |---|---|---|---|---|---|---|---|---|
+| CRL-UNKNOWN-CRITICAL-EXTENSION-001 | Unknown critical extension on a CRL must cause fail-closed rejection by the RFC 3161 revocation verifier | Negative / integration / regression | `TESTS/test_trust_registry_history.py::TrustRegistryHistoryTests.test_rfc3161_rejects_unknown_critical_crl_extension` | Reject a correctly signed CRL containing an unrecognized critical CRL-level extension at OpenSSL CRL verification, with the expected diagnostic | Both tests passed in the full 715-test suite; OpenSSL emitted the unhandled-critical-extension diagnostic for the targeted CRL verification path | `73bd838b614a5e54136b86870dee0c5c8711a0a9` / #359 | 2026-12-07 | PASSED |
+| CRL-UNKNOWN-CRITICAL-ENTRY-EXTENSION-001 | Unknown critical extension on the matching revoked-certificate CRL entry must cause fail-closed rejection | Negative / integration / regression | `TESTS/test_trust_registry_history.py::TrustRegistryHistoryTests.test_rfc3161_rejects_unknown_critical_crl_entry_extension` | Reject a correctly signed CRL whose entry for the TSA certificate contains an unrecognized critical extension, at OpenSSL CRL verification | Both tests passed in the full 715-test suite; OpenSSL emitted the unhandled-critical-extension diagnostic for the targeted CRL verification path | `73bd838b614a5e54136b86870dee0c5c8711a0a9` / #359 | 2026-12-07 | PASSED |
 | TSA-PURPOSE-001 | RFC 3161 TSA certificate purpose is explicitly enforced | Negative / integration | `TESTS/test_trust_registry_history.py` | Reject a signer chain that does not satisfy timestamping purpose | Post-merge Python quality and security workflows succeeded | `7fb4b39f` / #278 | 2026-12-04 | PASSED |
 | TSA-EKU-003 | TSA certificate without timestamping EKU is rejected | Negative / integration | `TESTS/test_trust_registry_history.py`, `TESTS/local_tsa_fixture.py` | Reject a TSA certificate missing the required EKU | Post-merge Python quality and security workflows succeeded | `091b1702` / #279 | 2026-12-04 | PASSED |
 | TSA-EKU-002 | TSA EKU profile must not include unrelated purposes | Negative / integration | `TESTS/test_trust_registry_history.py` | Reject non-compliant EKU combinations | Post-merge Python quality and security workflows succeeded | `4020108b` / #280 | 2026-12-04 | PASSED |
@@ -62,6 +64,7 @@ Baseline `main`: `df109993ee2c78c28c1effcafb52e6cfb04ea245`
 
 ## Open findings and uncovered work
 
+- **Unknown critical CRL extensions:** implementation relies on OpenSSL's default critical-extension handling (`-ignore_critical` is not enabled). Both end-to-end negative tests passed in CI; the full unit suite confirmed fail-closed rejection for CRL-level and matching CRL-entry unknown critical extensions.
 
 - **OCSP assessment (2026-12-07):** no OCSP request/response validation or OCSP-specific verifier path was found in the dedicated PKI modules `scripts/trust_registry.py` and `scripts/trust_registry_history.py`; the latter implements TSA revocation through CRLs. No OCSP scenario is marked `PASSED`. Treat OCSP support as **not implemented in the inspected verifier path / not tested**, not as a verified security guarantee. A future OCSP feature would need separate tests for responder authorization (including delegated responders), response signature and CertID matching, `thisUpdate`/`nextUpdate`, nonce policy, stale/unknown/revoked statuses, and fail-closed behavior.
 
