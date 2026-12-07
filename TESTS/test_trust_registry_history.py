@@ -984,7 +984,6 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             tsa = LocalRfc3161TSA(root)
             data = b"TSA signer must be valid at authenticated genTime"
             issued_at = datetime.now(timezone.utc)
-            response = tsa.issue(data)
             alternate = tsa.reissue_certificate_with_validity(
                 tsa.tsa_cert,
                 tsa.ca_key,
@@ -992,7 +991,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 issued_at + timedelta(hours=1),
                 issued_at + timedelta(days=2),
             )
-            tsa.replace_embedded_tsa_certificate(response, alternate)
+            # Install the controlled certificate before token issuance so the
+            # CMS ESSCertID hashes the same certificate that is embedded.
+            tsa.tsa_cert.write_bytes(alternate.read_bytes())
+            response = tsa.issue(data)
             self._assert_rfc3161_not_yet_valid_rejected(
                 data, response, tsa.ca_cert, audit_time=issued_at + timedelta(minutes=10)
             )
@@ -1003,7 +1005,6 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             tsa = LocalRfc3161TSA(root)
             data = b"historical TSA validity is evaluated at genTime"
             issued_at = datetime.now(timezone.utc)
-            response = tsa.issue(data)
             alternate = tsa.reissue_certificate_with_validity(
                 tsa.tsa_cert,
                 tsa.ca_key,
@@ -1011,7 +1012,9 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 issued_at - timedelta(days=1),
                 issued_at + timedelta(hours=1),
             )
-            tsa.replace_embedded_tsa_certificate(response, alternate)
+            # Keep the CMS ESSCertID bound to the certificate used for signing.
+            tsa.tsa_cert.write_bytes(alternate.read_bytes())
+            response = tsa.issue(data)
             report = verify_rfc3161_timestamp(
                 data,
                 response,
