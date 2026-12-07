@@ -226,16 +226,16 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             tbs_without_next_update, padding.PKCS1v15(), hashes.SHA256()
         )
         algorithm_identifier = der[tbs_end:algorithm_end]
-        unsigned_bit_string = encode_tlv(0x03, b"\\x00" + signature)
+        unsigned_bit_string = encode_tlv(0x03, b"\x00" + signature)
         crl_without_next_update = encode_tlv(
             0x30, tbs_without_next_update + algorithm_identifier + unsigned_bit_string
         )
         encoded = base64.b64encode(crl_without_next_update).decode("ascii")
         pem_lines = [encoded[index:index + 64] for index in range(0, len(encoded), 64)]
         destination.write_text(
-            "-----BEGIN X509 CRL-----\\n"
-            + "\\n".join(pem_lines)
-            + "\\n-----END X509 CRL-----\\n",
+            "-----BEGIN X509 CRL-----\n"
+            + "\n".join(pem_lines)
+            + "\n-----END X509 CRL-----\n",
             encoding="ascii",
         )
         return destination
