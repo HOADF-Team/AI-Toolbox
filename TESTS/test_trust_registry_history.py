@@ -1023,6 +1023,49 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             )
             self.assertEqual(report["status"], "verified")
 
+    def test_rfc3161_rejects_root_ca_not_yet_valid_at_gen_time(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"trusted root CA must be valid at authenticated genTime"
+            issued_at = datetime.now(timezone.utc)
+            alternate = tsa.reissue_certificate_with_validity(
+                tsa.ca_cert,
+                tsa.ca_key,
+                root / "root-not-yet-valid.pem",
+                issued_at + timedelta(hours=1),
+                issued_at + timedelta(days=2),
+            )
+            tsa.ca_cert.write_bytes(alternate.read_bytes())
+            response = tsa.issue(data)
+            self._assert_rfc3161_not_yet_valid_rejected(
+                data, response, tsa.ca_cert,
+                audit_time=issued_at + timedelta(minutes=10),
+            )
+
+    def test_rfc3161_accepts_root_ca_valid_at_gen_time_after_audit_time_expiry(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"historical trust root validity is evaluated at genTime"
+            issued_at = datetime.now(timezone.utc)
+            alternate = tsa.reissue_certificate_with_validity(
+                tsa.ca_cert,
+                tsa.ca_key,
+                root / "root-expired-at-audit.pem",
+                issued_at - timedelta(days=1),
+                issued_at + timedelta(hours=1),
+            )
+            tsa.ca_cert.write_bytes(alternate.read_bytes())
+            response = tsa.issue(data)
+            report = verify_rfc3161_timestamp(
+                data,
+                response,
+                tsa.ca_cert,
+                now=issued_at + timedelta(hours=2),
+            )
+            self.assertEqual(report["status"], "verified")
+
     def test_rfc3161_rejects_intermediate_not_yet_valid_at_gen_time(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
