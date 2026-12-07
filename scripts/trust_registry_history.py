@@ -1353,6 +1353,11 @@ def verify_rfc3161_timestamp(
                             continue
                         field, value = line.split("=", 1)
                         if field in {"lastUpdate", "nextUpdate"}:
+                            if value.strip().upper() == "NONE":
+                                # OpenSSL renders an omitted optional nextUpdate as NONE.
+                                # Treat it as absent so the required-window check reports
+                                # the precise reason instead of a generic date parse error.
+                                continue
                             try:
                                 parsed_date = parsedate_to_datetime(value.strip())
                             except (TypeError, ValueError, OverflowError) as exc:
