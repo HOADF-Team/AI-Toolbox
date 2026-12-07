@@ -2465,6 +2465,54 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "historical_and_current_crl_verified_for_tsa_and_intermediates",
             )
 
+    def test_rfc3161_rejects_same_dn_trust_anchor_ambiguity_without_tsa_aki(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            trust_bundle, historical_crls, current_crls = (
+                tsa.configure_one_octet_key_identifiers(include_tsa_aki=False)
+            )
+            data = b"missing TSA AKI must not permit ambiguous same-DN issuer selection"
+            response = tsa.issue(data)
+
+            # The certificate signature lets OpenSSL build the valid path to
+            # root A even though both trusted roots have the same Subject DN.
+            # The application has no AKI -> SKI link to identify that root,
+            # so it must reject the ambiguous local resolution rather than
+            # selecting a trust anchor by DN alone.
+            path_check = subprocess.run(
+                [
+                    "openssl", "verify", "-show_chain", "-nameopt", "RFC2253",
+                    "-CAfile", str(trust_bundle),
+                    "-untrusted", str(tsa.tsa_cert),
+                    "-purpose", "timestampsign", "-policy_check",
+                    "-attime", str(int(datetime.now(timezone.utc).timestamp())),
+                    str(tsa.tsa_cert),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            self.assertEqual(
+                path_check.returncode, 0,
+                path_check.stdout + path_check.stderr,
+            )
+
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "rfc3161_signer_chain_resolution_failed",
+            ):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    trust_bundle,
+                    historical_tsa_crl_file=historical_crls,
+                    current_tsa_crl_file=current_crls,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
     def test_rfc3161_revocation_ignores_same_name_different_key_cms_certificate(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
