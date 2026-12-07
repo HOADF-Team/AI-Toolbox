@@ -153,7 +153,9 @@ class LocalRfc3161TSA:
         )
         self.generate_crl(self.historical_crl)
 
-    def configure_one_octet_key_identifiers(self) -> tuple[Path, Path, Path]:
+    def configure_one_octet_key_identifiers(
+        self, *, include_tsa_aki: bool = True
+    ) -> tuple[Path, Path, Path]:
         """Create same-DN trust anchors with distinct one-octet SKI/AKI values.
 
         The TSA signer is issued by the first root. OpenSSL can distinguish the
@@ -237,7 +239,7 @@ class LocalRfc3161TSA:
             )
         )
 
-        tsa_certificate = (
+        tsa_builder = (
             x509.CertificateBuilder()
             .subject_name(original_tsa.subject)
             .issuer_name(root_a.subject)
@@ -260,11 +262,12 @@ class LocalRfc3161TSA:
                 critical=True,
             )
             .add_extension(x509.SubjectKeyIdentifier(b"\x03"), critical=False)
-            .add_extension(
+        )
+        if include_tsa_aki:
+            tsa_builder = tsa_builder.add_extension(
                 x509.AuthorityKeyIdentifier(b"\x01", None, None), critical=False
             )
-            .sign(root_key, hashes.SHA256())
-        )
+        tsa_certificate = tsa_builder.sign(root_key, hashes.SHA256())
         self.tsa_cert.write_bytes(
             tsa_certificate.public_bytes(serialization.Encoding.PEM)
         )
