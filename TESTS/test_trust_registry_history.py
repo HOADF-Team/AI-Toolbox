@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.x509.oid import ObjectIdentifier
 from unittest.mock import patch
 
@@ -147,6 +148,97 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_rfc3161_rejects_unknown_critical_crl_entry_extension(self) -> None:
         self._assert_unknown_critical_crl_rejected(entry_extension=True)
+
+    def _write_crl_without_next_update(
+        self, tsa: LocalRfc3161TSA, destination: Path
+    ) -> Path:
+        """Create a correctly signed CRL with its optional nextUpdate omitted."""
+        now = datetime.now(timezone.utc)
+        ca_certificate = x509.load_pem_x509_certificate(tsa.ca_cert.read_bytes())
+        ca_private_key = serialization.load_pem_private_key(
+            tsa.ca_key.read_bytes(), password=None
+        )
+        crl = (
+            x509.CertificateRevocationListBuilder()
+            .issuer_name(ca_certificate.subject)
+            .last_update(now - timedelta(minutes=5))
+            .next_update(now + timedelta(days=2))
+            .add_extension(
+                x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                    ca_certificate.public_key()
+                ),
+                critical=False,
+            )
+            .add_extension(x509.CRLNumber(2001), critical=False)
+            .sign(private_key=ca_private_key, algorithm=hashes.SHA256())
+        )
+        der = crl.public_bytes(serialization.Encoding.DER)
+
+        def read_tlv(data: bytes, offset: int) -> tuple[int, int, int]:
+            if offset < 0 or offset + 2 > len(data):
+                raise AssertionError("truncated generated CRL DER")
+            tag = data[offset]
+            cursor = offset + 1
+            first_length = data[cursor]
+            cursor += 1
+            if first_length < 0x80:
+                length = first_length
+            else:
+                length_octets = first_length & 0x7F
+                if length_octets == 0 or cursor + length_octets > len(data):
+                    raise AssertionError("invalid generated CRL DER length")
+                length = int.from_bytes(data[cursor:cursor + length_octets], "big")
+                cursor += length_octets
+            end = cursor + length
+            if end > len(data):
+                raise AssertionError("truncated generated CRL DER value")
+            return tag, cursor, end
+
+        def encode_tlv(tag: int, content: bytes) -> bytes:
+            length = len(content)
+            if length < 0x80:
+                encoded_length = bytes((length,))
+            else:
+                length_bytes = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(length_bytes),)) + length_bytes
+            return bytes((tag,)) + encoded_length + content
+
+        outer_tag, outer_start, outer_end = read_tlv(der, 0)
+        self.assertEqual((outer_tag, outer_end), (0x30, len(der)))
+        tbs_tag, tbs_start, tbs_end = read_tlv(der, outer_start)
+        algorithm_tag, _, algorithm_end = read_tlv(der, tbs_end)
+        self.assertEqual(tbs_tag, 0x30)
+        self.assertEqual(algorithm_tag, 0x30)
+
+        fields = []
+        cursor = tbs_start
+        while cursor < tbs_end:
+            _, _, field_end = read_tlv(der, cursor)
+            fields.append(der[cursor:field_end])
+            cursor = field_end
+        self.assertGreaterEqual(len(fields), 6)
+        self.assertIn(fields[4][0], (0x17, 0x18), "nextUpdate must be the optional fifth field")
+
+        # TBSCertList.nextUpdate is optional. Remove only that field and re-sign
+        # the exact modified TBSCertList so the verifier receives a valid CRL.
+        tbs_without_next_update = encode_tlv(0x30, b"".join(fields[:4] + fields[5:]))
+        signature = ca_private_key.sign(
+            tbs_without_next_update, padding.PKCS1v15(), hashes.SHA256()
+        )
+        algorithm_identifier = der[tbs_end:algorithm_end]
+        unsigned_bit_string = encode_tlv(0x03, b"\x00" + signature)
+        crl_without_next_update = encode_tlv(
+            0x30, tbs_without_next_update + algorithm_identifier + unsigned_bit_string
+        )
+        encoded = base64.b64encode(crl_without_next_update).decode("ascii")
+        pem_lines = [encoded[index:index + 64] for index in range(0, len(encoded), 64)]
+        destination.write_text(
+            "-----BEGIN X509 CRL-----\n"
+            + "\n".join(pem_lines)
+            + "\n-----END X509 CRL-----\n",
+            encoding="ascii",
+        )
+        return destination
 
     def event(self, event_id, action, key_id="signing-key-2026", **extra):
         return {
@@ -2424,6 +2516,57 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     tsa.tsa_cert,
                     historical_tsa_crl_file=tsa.historical_crl,
                     current_tsa_crl_file=malformed_current_crl,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
+    def test_rfc3161_rejects_historical_crl_without_next_update(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"historical CRL without nextUpdate must fail closed"
+            response = tsa.issue(data)
+            historical_crl = self._write_crl_without_next_update(
+                tsa, root / "historical-no-next-update.crl"
+            )
+            current_crl = tsa.generate_crl(root / "current-valid.crl")
+
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "historical_tsa_crl_validity_window_missing",
+            ):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    tsa.ca_cert,
+                    tsa.tsa_cert,
+                    historical_tsa_crl_file=historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
+    def test_rfc3161_rejects_current_crl_without_next_update(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"current CRL without nextUpdate must fail closed"
+            response = tsa.issue(data)
+            current_crl = self._write_crl_without_next_update(
+                tsa, root / "current-no-next-update.crl"
+            )
+
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_crl_validity_window_missing",
+            ):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    tsa.ca_cert,
+                    tsa.tsa_cert,
+                    historical_tsa_crl_file=tsa.historical_crl,
+                    current_tsa_crl_file=current_crl,
                     require_tsa_revocation=True,
                     now=datetime.now(timezone.utc),
                 )
