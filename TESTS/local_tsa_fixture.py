@@ -451,6 +451,53 @@ class LocalRfc3161TSA:
         )
         return alternate_certificate
 
+    def reissue_certificate_with_validity(
+        self,
+        certificate_path: Path,
+        issuer_key_path: Path,
+        destination: Path,
+        not_before,
+        not_after,
+    ) -> Path:
+        """Reissue a certificate with controlled UTC validity and unchanged identity/key."""
+        from datetime import datetime, timezone
+
+        certificate = x509.load_pem_x509_certificate(certificate_path.read_bytes())
+        if (
+            not isinstance(not_before, datetime)
+            or not isinstance(not_after, datetime)
+            or not_before.tzinfo is None
+            or not_after.tzinfo is None
+            or not_before.utcoffset() is None
+            or not_after.utcoffset() is None
+        ):
+            raise ValueError("certificate validity bounds must be timezone-aware")
+        start = not_before.astimezone(timezone.utc).replace(tzinfo=None)
+        end = not_after.astimezone(timezone.utc).replace(tzinfo=None)
+        if start >= end:
+            raise ValueError("certificate notBefore must precede notAfter")
+        issuer_key = serialization.load_pem_private_key(
+            issuer_key_path.read_bytes(), password=None
+        )
+        builder = (
+            x509.CertificateBuilder()
+            .subject_name(certificate.subject)
+            .issuer_name(certificate.issuer)
+            .public_key(certificate.public_key())
+            .serial_number(certificate.serial_number)
+            .not_valid_before(start)
+            .not_valid_after(end)
+        )
+        for extension in certificate.extensions:
+            builder = builder.add_extension(
+                extension.value, critical=extension.critical
+            )
+        replacement = builder.sign(issuer_key, hashes.SHA256())
+        destination.write_bytes(
+            replacement.public_bytes(serialization.Encoding.PEM)
+        )
+        return destination
+
     def replace_embedded_tsa_certificate(
         self, response: Path, alternate_certificate: Path
     ) -> None:

@@ -940,6 +940,135 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     require_tsa_revocation=True,
                 )
 
+    def _assert_rfc3161_not_yet_valid_rejected(
+        self,
+        data: bytes,
+        response: Path,
+        trusted_ca: Path,
+        untrusted_chain: Path | None = None,
+        audit_time: datetime | None = None,
+    ) -> None:
+        real_run = trust_registry_history._run_bounded_process
+        verifier_stderr: list[str] = []
+
+        def capture_verifier(command, *args, **kwargs):
+            result = real_run(command, *args, **kwargs)
+            if command[:3] == ["openssl", "ts", "-verify"]:
+                verifier_stderr.append(result.stderr or "")
+            return result
+
+        with patch(
+            "trust_registry_history._run_bounded_process",
+            side_effect=capture_verifier,
+        ):
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "rfc3161_signature_or_trust_verification_failed",
+            ):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    trusted_ca,
+                    untrusted_chain_file=untrusted_chain,
+                    now=audit_time or datetime.now(timezone.utc),
+                )
+        self.assertTrue(verifier_stderr, "OpenSSL timestamp verifier was not reached")
+        self.assertRegex(
+            "\n".join(verifier_stderr).lower(),
+            r"not yet valid|certificate is not yet valid",
+        )
+
+    def test_rfc3161_rejects_tsa_certificate_not_yet_valid_at_gen_time(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"TSA signer must be valid at authenticated genTime"
+            issued_at = datetime.now(timezone.utc)
+            response = tsa.issue(data)
+            alternate = tsa.reissue_certificate_with_validity(
+                tsa.tsa_cert,
+                tsa.ca_key,
+                root / "tsa-not-yet-valid.pem",
+                issued_at + timedelta(hours=1),
+                issued_at + timedelta(days=2),
+            )
+            tsa.replace_embedded_tsa_certificate(response, alternate)
+            self._assert_rfc3161_not_yet_valid_rejected(
+                data, response, tsa.ca_cert, audit_time=issued_at + timedelta(minutes=10)
+            )
+
+    def test_rfc3161_accepts_tsa_valid_at_gen_time_after_audit_time_expiry(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"historical TSA validity is evaluated at genTime"
+            issued_at = datetime.now(timezone.utc)
+            response = tsa.issue(data)
+            alternate = tsa.reissue_certificate_with_validity(
+                tsa.tsa_cert,
+                tsa.ca_key,
+                root / "tsa-expired-at-audit.pem",
+                issued_at - timedelta(days=1),
+                issued_at + timedelta(hours=1),
+            )
+            tsa.replace_embedded_tsa_certificate(response, alternate)
+            report = verify_rfc3161_timestamp(
+                data,
+                response,
+                tsa.ca_cert,
+                now=issued_at + timedelta(hours=2),
+            )
+            self.assertEqual(report["status"], "verified")
+
+    def test_rfc3161_rejects_intermediate_not_yet_valid_at_gen_time(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            issued_at = datetime.now(timezone.utc)
+            intermediate = tsa.issue_intermediate_ca("not-yet-valid-intermediate")
+            intermediate = tsa.reissue_certificate_with_validity(
+                intermediate,
+                tsa.ca_key,
+                root / "intermediate-not-yet-valid.pem",
+                issued_at + timedelta(hours=1),
+                issued_at + timedelta(days=2),
+            )
+            tsa.configure_tsa_through_intermediate(intermediate, "DNS:tsa.example.test")
+            data = b"intermediate CA must be valid at authenticated genTime"
+            response = tsa.issue(data)
+            self._assert_rfc3161_not_yet_valid_rejected(
+                data,
+                response,
+                tsa.ca_cert,
+                untrusted_chain=intermediate,
+                audit_time=issued_at + timedelta(minutes=10),
+            )
+
+    def test_rfc3161_accepts_intermediate_valid_at_gen_time_after_audit_time_expiry(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            issued_at = datetime.now(timezone.utc)
+            intermediate = tsa.issue_intermediate_ca("historical-intermediate")
+            intermediate = tsa.reissue_certificate_with_validity(
+                intermediate,
+                tsa.ca_key,
+                root / "intermediate-expired-at-audit.pem",
+                issued_at - timedelta(days=1),
+                issued_at + timedelta(hours=1),
+            )
+            tsa.configure_tsa_through_intermediate(intermediate, "DNS:tsa.example.test")
+            data = b"historical intermediate validity is evaluated at genTime"
+            response = tsa.issue(data)
+            report = verify_rfc3161_timestamp(
+                data,
+                response,
+                tsa.ca_cert,
+                untrusted_chain_file=intermediate,
+                now=issued_at + timedelta(hours=2),
+            )
+            self.assertEqual(report["status"], "verified")
+
     def test_rfc3161_timestamp_checks_real_historical_and_current_crls(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
