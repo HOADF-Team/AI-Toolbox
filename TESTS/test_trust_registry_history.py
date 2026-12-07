@@ -82,20 +82,20 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         max_arc = trust_registry_history.MAX_DER_OID_ARC_BYTES
 
         # Exact configured limits remain accepted.
-        accepted_content = b"\\x2a" + (b"\\x01" * (max_content - 1))
+        accepted_content = b"\x2a" + (b"\x01" * (max_content - 1))
         self.assertTrue(
             _decode_der_oid(accepted_content, 0, len(accepted_content)).startswith("1.2.")
         )
-        accepted_arc = b"\\x2a" + (b"\\x81" * (max_arc - 1)) + b"\\x01"
+        accepted_arc = b"\x2a" + (b"\x81" * (max_arc - 1)) + b"\x01"
         self.assertTrue(
             _decode_der_oid(accepted_arc, 0, len(accepted_arc)).startswith("1.2.")
         )
 
-        oversized_content = b"\\x2a" + (b"\\x01" * max_content)
+        oversized_content = b"\x2a" + (b"\x01" * max_content)
         with self.assertRaisesRegex(ValueError, "OBJECT IDENTIFIER exceeds size limit"):
             _decode_der_oid(oversized_content, 0, len(oversized_content))
 
-        oversized_arc = b"\\x2a" + (b"\\x81" * max_arc) + b"\\x01"
+        oversized_arc = b"\x2a" + (b"\x81" * max_arc) + b"\x01"
         with self.assertRaisesRegex(ValueError, "OBJECT IDENTIFIER arc exceeds size limit"):
             _decode_der_oid(oversized_arc, 0, len(oversized_arc))
 
