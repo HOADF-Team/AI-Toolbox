@@ -2,7 +2,7 @@
 
 Last verified: 2026-12-07
 Repository: `HOADF-Team/AI-Toolbox`
-Baseline `main`: `0716818abf30eb255c4f13f5462dc7a3987aabe8`
+Baseline `main`: `e1c323af3ef3015aca61c9c93a3831f2d6096101`
 
 > Scope: evidence-backed register for the TSA / RFC 3161 certificate-path validation and revocation scenarios, plus shared security-critical file-handling primitives reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
 
@@ -60,6 +60,8 @@ Baseline `main`: `0716818abf30eb255c4f13f5462dc7a3987aabe8`
 
 ## Open findings and uncovered work
 
+
+- **OCSP assessment (2026-12-07):** no OCSP request/response validation or OCSP-specific verifier path was found in the dedicated PKI modules `scripts/trust_registry.py` and `scripts/trust_registry_history.py`; the latter implements TSA revocation through CRLs. No OCSP scenario is marked `PASSED`. Treat OCSP support as **not implemented in the inspected verifier path / not tested**, not as a verified security guarantee. A future OCSP feature would need separate tests for responder authorization (including delegated responders), response signature and CertID matching, `thisUpdate`/`nextUpdate`, nonce policy, stale/unknown/revoked statuses, and fail-closed behavior.
 
 - Other PKI areas (OCSP, malformed DER/PEM variants, and broader application authentication/authorization) remain unassessed in this scoped register. Certificate Policies / Policy Constraints and DNS Name Constraints have dedicated regression tests; their implementation PRs and recorded CI checks succeeded.
 - Recheck current `main`, open PRs and CI before every new change.
