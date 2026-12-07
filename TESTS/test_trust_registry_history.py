@@ -2489,6 +2489,15 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     generation_time,
                 )
 
+            # The instant immediately before nextUpdate remains inside the
+            # half-open validity window and must still be accepted.
+            accepted_before_next_update = verify_historical_window(
+                "historical-before-next-update.crl",
+                generation_time - timedelta(seconds=60),
+                generation_time + timedelta(seconds=1),
+            )
+            self.assertEqual(accepted_before_next_update["status"], "verified")
+
     def test_rfc3161_timestamp_end_to_end_with_ephemeral_local_tsa(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
