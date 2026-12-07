@@ -2375,7 +2375,9 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             future_current_crl = tsa.generate_crl(
                 root / "current-not-yet-valid.crl",
                 last_update=future_start.strftime("%y%m%d%H%M%SZ"),
-                next_update=(future_start + timedelta(days=1)).strftime("%y%m%d%H%M%SZ"),
+                next_update=(
+                    future_start + timedelta(days=1)
+                ).strftime("%y%m%d%H%M%SZ"),
             )
             with self.assertRaisesRegex(
                 RegistryHistoryError,
