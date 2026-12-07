@@ -512,6 +512,15 @@ def execute_with_adapter(
         # The registry-backed and host-pinned modes are distinct trust models.
         # Reject mixed configuration instead of silently choosing one.
         stopped_reason = "conflicting_integrity_policy_modes"
+    elif (
+        replay_protection_requested
+        and isinstance(execution_context, dict)
+        and isinstance(integrity_policy, dict)
+        and integrity_policy.get("require_execution_context") is True
+        and integrity_policy.get("run_id") != execution_context.get("run_id")
+    ):
+        # Approval and signed-artifact controls must describe the same workflow run.
+        stopped_reason = "approval_integrity_run_context_mismatch"
     if stopped_reason is None and isinstance(integrity_policy, dict):
         require_tsa_revocation = integrity_policy.get("require_tsa_revocation", False)
         historical_crl_path = integrity_policy.get("historical_tsa_crl_file")
