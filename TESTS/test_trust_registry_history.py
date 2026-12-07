@@ -10,6 +10,9 @@ import time
 import tempfile
 import unittest
 from pathlib import Path
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.x509.oid import ObjectIdentifier
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +47,106 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         _validate_crl_required_extensions(
             "        Version 2 (0x1)\n" + text, "test"
         )
+
+    def _write_unknown_critical_crl(
+        self,
+        tsa: LocalRfc3161TSA,
+        destination: Path,
+        *,
+        entry_extension: bool,
+    ) -> Path:
+        """Create a valid CA-signed CRL with one unknown critical extension."""
+        now = datetime.now(timezone.utc)
+        ca_certificate = x509.load_pem_x509_certificate(tsa.ca_cert.read_bytes())
+        ca_private_key = serialization.load_pem_private_key(
+            tsa.ca_key.read_bytes(), password=None
+        )
+        builder = (
+            x509.CertificateRevocationListBuilder()
+            .issuer_name(ca_certificate.subject)
+            .last_update(now - timedelta(minutes=5))
+            .next_update(now + timedelta(days=2))
+            .add_extension(
+                x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                    ca_certificate.public_key()
+                ),
+                critical=False,
+            )
+            .add_extension(x509.CRLNumber(2001), critical=False)
+        )
+        unknown_oid = ObjectIdentifier("1.2.3.4.999.1")
+        unknown_extension = x509.UnrecognizedExtension(unknown_oid, b"\\x05\\x00")
+        if entry_extension:
+            tsa_certificate = x509.load_pem_x509_certificate(tsa.tsa_cert.read_bytes())
+            revoked = (
+                x509.RevokedCertificateBuilder()
+                .serial_number(tsa_certificate.serial_number)
+                .revocation_date(now - timedelta(minutes=2))
+                .add_extension(unknown_extension, critical=True)
+                .build()
+            )
+            builder = builder.add_revoked_certificate(revoked)
+        else:
+            builder = builder.add_extension(unknown_extension, critical=True)
+        crl = builder.sign(private_key=ca_private_key, algorithm=hashes.SHA256())
+        destination.write_bytes(crl.public_bytes(serialization.Encoding.PEM))
+        return destination
+
+    def _assert_unknown_critical_crl_rejected(
+        self, *, entry_extension: bool
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"unknown critical CRL extensions must fail closed"
+            response = tsa.issue(data)
+            historical_crl = self._write_unknown_critical_crl(
+                tsa, root / "historical-unknown-critical.crl",
+                entry_extension=entry_extension,
+            )
+            current_crl = root / "current-unknown-critical.crl"
+            current_crl.write_bytes(historical_crl.read_bytes())
+
+            real_run = trust_registry_history._run_bounded_process
+            verifier_stderr: list[str] = []
+
+            def capture_crl_verifier(command, *args, **kwargs):
+                result = real_run(command, *args, **kwargs)
+                if command[:2] == ["openssl", "verify"] and "-CRLfile" in command:
+                    verifier_stderr.append(result.stderr or "")
+                return result
+
+            with patch(
+                "trust_registry_history._run_bounded_process",
+                side_effect=capture_crl_verifier,
+            ):
+                with self.assertRaisesRegex(
+                    RegistryHistoryError,
+                    "historical_tsa_revocation_or_crl_verification_failed",
+                ):
+                    verify_rfc3161_timestamp(
+                        data,
+                        response,
+                        tsa.ca_cert,
+                        historical_tsa_crl_file=historical_crl,
+                        current_tsa_crl_file=current_crl,
+                        require_tsa_revocation=True,
+                        now=datetime.now(timezone.utc),
+                    )
+            self.assertTrue(
+                verifier_stderr,
+                "OpenSSL CRL verification was not reached",
+            )
+            self.assertRegex(
+                "\\n".join(verifier_stderr).lower(),
+                r"unhandled critical.*extension|unhandled critical extension",
+            )
+
+    def test_rfc3161_rejects_unknown_critical_crl_extension(self) -> None:
+        self._assert_unknown_critical_crl_rejected(entry_extension=False)
+
+    def test_rfc3161_rejects_unknown_critical_crl_entry_extension(self) -> None:
+        self._assert_unknown_critical_crl_rejected(entry_extension=True)
 
     def event(self, event_id, action, key_id="signing-key-2026", **extra):
         return {
