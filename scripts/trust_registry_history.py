@@ -26,6 +26,9 @@ MAX_TSA_TRUST_FILE_BYTES = 16 * 1024 * 1024
 MAX_TSA_CHAIN_BYTES = 32 * 1024 * 1024
 MAX_TSA_CERTIFICATE_BLOCKS = 64
 MAX_TSA_CRL_BLOCKS = 32
+# Bound attacker-controlled ASN.1 OID work before building arbitrary-precision integers.
+MAX_DER_OID_CONTENT_BYTES = 256
+MAX_DER_OID_ARC_BYTES = 32
 
 
 def _extract_pem_blocks(data: bytes, label: str, error_code: str) -> list[bytes]:
@@ -129,13 +132,19 @@ def _read_der_tlv(data: bytes, offset: int) -> tuple[int, int, int]:
 
 
 def _decode_der_oid(data: bytes, start: int, end: int) -> str:
-    """Decode one minimally encoded DER OBJECT IDENTIFIER content value."""
+    """Decode one minimally encoded DER OBJECT IDENTIFIER within strict work bounds."""
     if start >= end:
         raise ValueError("empty OBJECT IDENTIFIER")
+    if end - start > MAX_DER_OID_CONTENT_BYTES:
+        raise ValueError("OBJECT IDENTIFIER exceeds size limit")
     values: list[int] = []
     value = 0
+    arc_octets = 0
     at_arc_start = True
     for octet in data[start:end]:
+        arc_octets += 1
+        if arc_octets > MAX_DER_OID_ARC_BYTES:
+            raise ValueError("OBJECT IDENTIFIER arc exceeds size limit")
         if at_arc_start and octet == 0x80:
             raise ValueError("non-minimal OBJECT IDENTIFIER arc")
         value = (value << 7) | (octet & 0x7F)
@@ -144,6 +153,7 @@ def _decode_der_oid(data: bytes, start: int, end: int) -> str:
             continue
         values.append(value)
         value = 0
+        arc_octets = 0
         at_arc_start = True
     if not at_arc_start:
         raise ValueError("truncated OBJECT IDENTIFIER arc")
