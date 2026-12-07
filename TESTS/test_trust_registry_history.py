@@ -75,7 +75,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             .add_extension(x509.CRLNumber(2001), critical=False)
         )
         unknown_oid = ObjectIdentifier("1.2.3.4.999.1")
-        unknown_extension = x509.UnrecognizedExtension(unknown_oid, b"\\x05\\x00")
+        unknown_extension = x509.UnrecognizedExtension(unknown_oid, b"\x05\x00")
         if entry_extension:
             tsa_certificate = x509.load_pem_x509_certificate(tsa.tsa_cert.read_bytes())
             revoked = (
@@ -138,7 +138,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "OpenSSL CRL verification was not reached",
             )
             self.assertRegex(
-                "\\n".join(verifier_stderr).lower(),
+                "\n".join(verifier_stderr).lower(),
                 r"unhandled critical.*extension|unhandled critical extension",
             )
 
