@@ -2367,6 +2367,33 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             )
             self.assertEqual(accepted["status"], "verified")
 
+            # A correctly signed current CRL must not be used before thisUpdate,
+            # even when nextUpdate is still in the future.
+            future_start = (
+                datetime.now(timezone.utc) + timedelta(minutes=1)
+            ).replace(microsecond=0)
+            future_current_crl = tsa.generate_crl(
+                root / "current-not-yet-valid.crl",
+                last_update=future_start.strftime("%y%m%d%H%M%SZ"),
+                next_update=(
+                    future_start + timedelta(days=1)
+                ).strftime("%y%m%d%H%M%SZ"),
+            )
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_crl_stale_or_not_yet_valid",
+            ):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    tsa.ca_cert,
+                    tsa.tsa_cert,
+                    historical_tsa_crl_file=tsa.historical_crl,
+                    current_tsa_crl_file=future_current_crl,
+                    require_tsa_revocation=True,
+                    now=future_start - timedelta(seconds=1),
+                )
+
             # nextUpdate is exclusive: the same CRL is stale at that exact instant.
             with self.assertRaisesRegex(
                 RegistryHistoryError,
