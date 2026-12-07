@@ -1017,6 +1017,44 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         approval["approval_id"] = approval_id
         return approval
 
+    def test_strict_approval_and_integrity_policy_must_share_run_id(self) -> None:
+        contract = json.loads(json.dumps(self.contract))
+        contract["stages"][0]["required_approvals"] = ["remote_access"]
+        run_id = "run-shared-context-001"
+        approval = self._replay_bound_approval(run_id)
+        approvals = {"crypto-security": {"remote_access": approval}}
+        plan = build_workflow_plan(
+            contract, self.skill_map, self.make_root(), "Run binding test",
+            "scenario:approval-replay", SKILLS_REVISION, approvals,
+        )
+        adapter, calls = self.adapter_for()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            report = execute_with_adapter(
+                contract, plan, adapter, approvals,
+                integrity_policy={
+                    "trusted_public_key": "/tmp/mock-public-key.pem",
+                    "trusted_key_id": "test-key",
+                    "evidence_root": "/tmp/mock-evidence",
+                    "require_execution_context": True,
+                    "run_id": "different-integrity-run-001",
+                },
+                approval_store=SQLiteApprovalConsumptionStore(
+                    Path(temp_dir) / "ledger.sqlite3"
+                ),
+                execution_context={
+                    "run_id": run_id,
+                    "workflow_id": contract["workflow_id"],
+                    "task_ref": "scenario:approval-replay",
+                },
+                approval_verifier=lambda record: True,
+            )
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual(
+            report["stopped_reason"],
+            "approval_integrity_run_context_mismatch",
+        )
+        self.assertEqual(calls, [])
+
     def test_strict_approval_rejects_reuse_across_runs(self) -> None:
         contract = json.loads(json.dumps(self.contract))
         contract["stages"][0]["required_approvals"] = ["remote_access"]
