@@ -206,7 +206,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             openssl_verify_calls: list[list[str]] = []
 
             def capture_verify_calls(command, *args, **kwargs):
-                if command[:2] == ["openssl", "verify"]:
+                if command[:2] == ["openssl", "verify"] and "-CRLfile" in command:
                     openssl_verify_calls.append(command)
                 return real_run(command, *args, **kwargs)
 
