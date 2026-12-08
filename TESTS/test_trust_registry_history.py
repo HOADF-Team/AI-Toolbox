@@ -582,7 +582,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "OpenSSL historical CRL verification was not reached",
             )
             self.assertRegex(
-                "\n".join(historical_crl_stderr).lower(),
+                "\\n".join(historical_crl_stderr).lower(),
                 r"key usage does not include crl signing",
             )
 
