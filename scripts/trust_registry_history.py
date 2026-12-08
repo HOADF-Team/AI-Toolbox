@@ -1156,6 +1156,29 @@ def verify_rfc3161_timestamp(
                     or not lines[1].startswith("issuer=")
                 ):
                     raise RegistryHistoryError("tsa_certificate_inspection_failed")
+                # OpenSSL 3.5.5 path building compares present AKI fields
+                # independently and does not enforce RFC 5280's required
+                # authorityCertIssuer / authorityCertSerialNumber pairing.
+                # Inspect the decoded extension before using its keyIdentifier
+                # for the application's issuer-candidate resolution.
+                aki_extension = re.search(
+                    r"(?m)^X509v3 Authority Key Identifier:[ \t]*\r?\n"
+                    r"((?:^[ \t]+.*(?:\r?\n|$))*)",
+                    result.stdout,
+                )
+                if aki_extension is not None:
+                    aki_text = aki_extension.group(1)
+                    issuer_present = re.search(
+                        r"(?im)^\s*(?:DirName|DNS|email|URI|IP Address|Registered ID|othername|X400Address|EDI Party Name)\s*:",
+                        aki_text,
+                    ) is not None
+                    serial_present = re.search(
+                        r"(?im)^\s*serial\s*:", aki_text
+                    ) is not None
+                    if issuer_present != serial_present:
+                        raise RegistryHistoryError(
+                            "tsa_certificate_aki_issuer_serial_unpaired"
+                        )
                 # This verifier supports direct, issuer-wide CRLs only. A
                 # certificate DP with cRLIssuer requires a matching delegated
                 # CRL issuer and an indirectCRL IDP; OpenSSL's -crl_check does
