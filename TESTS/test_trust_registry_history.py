@@ -3377,7 +3377,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                                 aki_extension = item
                             extension_values.append(item)
                             ext_cursor = item_end
-                        self.assertIsNotNone(aki_extension, "original TSA certificate has no AKI")
+                        if aki_extension is None:
+                            raise AssertionError("original TSA certificate has no AKI")
                         extension_values.append(aki_extension)
                         new_extension_sequence = encode_tlv(0x30, b"".join(extension_values))
                         raw_field = encode_tlv(0xA3, new_extension_sequence)
