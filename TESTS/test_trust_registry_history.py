@@ -3284,6 +3284,193 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     "malformed certificate AKI must be rejected before CRL verification",
                 )
 
+    def _assert_malformed_certificate_aki_rejected(self, case: str) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            ca_private_key = serialization.load_pem_private_key(
+                tsa.ca_key.read_bytes(), password=None
+            )
+            original = x509.load_pem_x509_certificate(tsa.tsa_cert.read_bytes())
+
+            def encode_tlv(tag: int, value: bytes) -> bytes:
+                if len(value) < 0x80:
+                    length = bytes([len(value)])
+                else:
+                    encoded = len(value).to_bytes((len(value).bit_length() + 7) // 8, "big")
+                    length = bytes([0x80 | len(encoded)]) + encoded
+                return bytes([tag]) + length + value
+
+            def read_tlv(data: bytes, offset: int) -> tuple[int, int, int]:
+                if offset < 0 or offset + 2 > len(data):
+                    raise AssertionError("truncated DER TLV")
+                tag = data[offset]
+                first_length = data[offset + 1]
+                cursor = offset + 2
+                if first_length < 0x80:
+                    length = first_length
+                else:
+                    length_octets = first_length & 0x7F
+                    if length_octets == 0 or cursor + length_octets > len(data):
+                        raise AssertionError("invalid DER length")
+                    length = int.from_bytes(data[cursor:cursor + length_octets], "big")
+                    cursor += length_octets
+                end = cursor + length
+                if end > len(data):
+                    raise AssertionError("DER value exceeds input")
+                return tag, cursor, end
+
+            if case == "malformed_der":
+                builder = (
+                    x509.CertificateBuilder()
+                    .subject_name(original.subject)
+                    .issuer_name(original.issuer)
+                    .public_key(original.public_key())
+                    .serial_number(original.serial_number)
+                    .not_valid_before(original.not_valid_before_utc)
+                    .not_valid_after(original.not_valid_after_utc)
+                )
+                for extension in original.extensions:
+                    if extension.oid.dotted_string != "2.5.29.35":
+                        builder = builder.add_extension(
+                            extension.value, critical=extension.critical
+                        )
+                malformed_certificate = (
+                    builder.add_extension(
+                        x509.UnrecognizedExtension(
+                            ObjectIdentifier("2.5.29.35"), b"\x30\x03\x82\x01"
+                        ),
+                        critical=False,
+                    )
+                    .sign(ca_private_key, hashes.SHA256())
+                )
+                certificate_der = malformed_certificate.public_bytes(
+                    serialization.Encoding.DER
+                )
+            elif case == "duplicate_extension":
+                original_der = original.public_bytes(serialization.Encoding.DER)
+                outer_tag, outer_content, outer_end = read_tlv(original_der, 0)
+                self.assertEqual(outer_tag, 0x30)
+                self.assertEqual(outer_end, len(original_der))
+                tbs_tag, tbs_content, tbs_end = read_tlv(original_der, outer_content)
+                self.assertEqual(tbs_tag, 0x30)
+                tbs_fields: list[bytes] = []
+                cursor = tbs_content
+                replaced_extensions = False
+                while cursor < tbs_end:
+                    field_tag, field_content, field_end = read_tlv(original_der, cursor)
+                    raw_field = original_der[cursor:field_end]
+                    if field_tag == 0xA3:
+                        ext_tag, ext_content, ext_end = read_tlv(original_der, field_content)
+                        self.assertEqual(ext_tag, 0x30)
+                        self.assertEqual(ext_end, field_end)
+                        extension_values: list[bytes] = []
+                        ext_cursor = ext_content
+                        aki_extension: bytes | None = None
+                        while ext_cursor < ext_end:
+                            _, _, item_end = read_tlv(original_der, ext_cursor)
+                            item = original_der[ext_cursor:item_end]
+                            item_tag, item_content, _ = read_tlv(item, 0)
+                            self.assertEqual(item_tag, 0x30)
+                            oid_tag, _, oid_end = read_tlv(item, item_content)
+                            if oid_tag == 0x06 and item[item_content:oid_end] == bytes.fromhex("0603551d23"):
+                                aki_extension = item
+                            extension_values.append(item)
+                            ext_cursor = item_end
+                        self.assertIsNotNone(aki_extension, "original TSA certificate has no AKI")
+                        extension_values.append(aki_extension)
+                        new_extension_sequence = encode_tlv(0x30, b"".join(extension_values))
+                        raw_field = encode_tlv(0xA3, new_extension_sequence)
+                        replaced_extensions = True
+                    tbs_fields.append(raw_field)
+                    cursor = field_end
+                self.assertTrue(replaced_extensions, "TBSCertificate has no extensions")
+                new_tbs = encode_tlv(0x30, b"".join(tbs_fields))
+                signature_algorithm_start = tbs_end
+                signature_algorithm_tag, _, signature_algorithm_end = read_tlv(
+                    original_der, signature_algorithm_start
+                )
+                self.assertEqual(signature_algorithm_tag, 0x30)
+                signature_algorithm = original_der[
+                    signature_algorithm_start:signature_algorithm_end
+                ]
+                signature = ca_private_key.sign(
+                    new_tbs, padding.PKCS1v15(), hashes.SHA256()
+                )
+                signature_bit_string = encode_tlv(0x03, b"\x00" + signature)
+                certificate_der = encode_tlv(
+                    0x30, new_tbs + signature_algorithm + signature_bit_string
+                )
+            else:
+                raise AssertionError(f"unknown malformed AKI case: {case}")
+
+            certificate_pem = (
+                b"-----BEGIN CERTIFICATE-----\n"
+                + base64.encodebytes(certificate_der)
+                + b"-----END CERTIFICATE-----\n"
+            )
+            tsa.tsa_cert.write_bytes(certificate_pem)
+
+            historical_crl = tsa.generate_crl(root / f"historical-{case}.crl")
+            current_crl = tsa.generate_crl(root / f"current-{case}.crl")
+            data = f"reject certificate AKI {case}".encode("ascii")
+            response = tsa.issue(data)
+            token_verification_results = []
+            path_validation_results = []
+            crl_verification_results = []
+            real_run = trust_registry_history._run_bounded_process
+
+            def capture_verification(command, *args, **kwargs):
+                result = real_run(command, *args, **kwargs)
+                if command[:3] == ["openssl", "ts", "-verify"]:
+                    token_verification_results.append(result)
+                if command[:2] == ["openssl", "verify"] and "-show_chain" in command:
+                    path_validation_results.append(result)
+                if command[:2] == ["openssl", "verify"] and "-CRLfile" in command:
+                    crl_verification_results.append(result)
+                return result
+
+            with patch(
+                "trust_registry_history._run_bounded_process",
+                side_effect=capture_verification,
+            ):
+                with self.assertRaisesRegex(
+                    RegistryHistoryError,
+                    "rfc3161_signature_or_trust_verification_failed",
+                ):
+                    verify_rfc3161_timestamp(
+                        data,
+                        response,
+                        tsa.ca_cert,
+                        historical_tsa_crl_file=historical_crl,
+                        current_tsa_crl_file=current_crl,
+                        require_tsa_revocation=True,
+                        now=datetime.now(timezone.utc),
+                    )
+
+            self.assertEqual(
+                len(token_verification_results), 1,
+                "OpenSSL RFC 3161 signature/trust verification should run exactly once",
+            )
+            self.assertNotEqual(
+                token_verification_results[0].returncode, 0,
+                "OpenSSL must reject the certificate with malformed/duplicate AKI",
+            )
+            self.assertFalse(
+                path_validation_results,
+                "separate chain resolution must not run after token trust rejection",
+            )
+            self.assertFalse(
+                crl_verification_results,
+                "CRL verification must not run after certificate trust rejection",
+            )
+
+    def test_rfc3161_rejects_malformed_der_certificate_aki(self) -> None:
+        self._assert_malformed_certificate_aki_rejected("malformed_der")
+
+    def test_rfc3161_rejects_duplicate_certificate_aki_extension(self) -> None:
+        self._assert_malformed_certificate_aki_rejected("duplicate_extension")
+
     def test_rfc3161_resolves_one_octet_aki_ski_with_same_dn_trust_anchors(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
