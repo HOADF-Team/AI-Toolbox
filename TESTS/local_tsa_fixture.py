@@ -154,13 +154,16 @@ class LocalRfc3161TSA:
         self.generate_crl(self.historical_crl)
 
     def configure_one_octet_key_identifiers(
-        self, *, include_tsa_aki: bool = True
+        self,
+        *,
+        include_tsa_aki: bool = True,
+        competing_root_same_serial: bool = False,
+        tsa_aki_dns_only: bool = False,
     ) -> tuple[Path, Path, Path]:
         """Create same-DN trust anchors with distinct one-octet SKI/AKI values.
 
-        The TSA signer is issued by the first root. OpenSSL can distinguish the
-        roots using the one-octet key identifiers, while the application must
-        parse those identifiers to resolve the same-DN trust-anchor ambiguity.
+        Optional collision parameters model an issuer-serial collision and a
+        DNS-only authorityCertIssuer without a keyIdentifier.
         """
         from datetime import datetime, timedelta, timezone
 
@@ -207,7 +210,11 @@ class LocalRfc3161TSA:
             .subject_name(original_root.subject)
             .issuer_name(original_root.subject)
             .public_key(competing_key.public_key())
-            .serial_number(original_root.serial_number + 1)
+            .serial_number(
+                original_root.serial_number
+                if competing_root_same_serial
+                else original_root.serial_number + 1
+            )
             .not_valid_before(now - timedelta(days=1))
             .not_valid_after(now + timedelta(days=10))
             .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
@@ -263,7 +270,16 @@ class LocalRfc3161TSA:
             )
             .add_extension(x509.SubjectKeyIdentifier(b"\x03"), critical=False)
         )
-        if include_tsa_aki:
+        if tsa_aki_dns_only:
+            tsa_builder = tsa_builder.add_extension(
+                x509.AuthorityKeyIdentifier(
+                    None,
+                    [x509.DNSName("ca.example.test")],
+                    original_root.serial_number,
+                ),
+                critical=False,
+            )
+        elif include_tsa_aki:
             tsa_builder = tsa_builder.add_extension(
                 x509.AuthorityKeyIdentifier(b"\x01", None, None), critical=False
             )
