@@ -1162,18 +1162,18 @@ def verify_rfc3161_timestamp(
                 # Inspect the decoded extension before using its keyIdentifier
                 # for the application's issuer-candidate resolution.
                 aki_extension = re.search(
-                    r"(?m)^X509v3 Authority Key Identifier:[ \\t]*\\r?\\n"
-                    r"((?:^[ \\t]+.*(?:\\r?\\n|$))*)",
+                    r"(?m)^X509v3 Authority Key Identifier:[ \t]*\r?\n"
+                    r"((?:^[ \t]+.*(?:\r?\n|$))*)",
                     result.stdout,
                 )
                 if aki_extension is not None:
                     aki_text = aki_extension.group(1)
                     issuer_present = re.search(
-                        r"(?im)^\\s*(?:DirName|DNS|email|URI|IP Address|Registered ID|othername|X400Address|EDI Party Name)\\s*:",
+                        r"(?im)^\s*(?:DirName|DNS|email|URI|IP Address|Registered ID|othername|X400Address|EDI Party Name)\s*:",
                         aki_text,
                     ) is not None
                     serial_present = re.search(
-                        r"(?im)^\\s*serial\\s*:", aki_text
+                        r"(?im)^\s*serial\s*:", aki_text
                     ) is not None
                     if issuer_present != serial_present:
                         raise RegistryHistoryError(
