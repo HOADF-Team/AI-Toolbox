@@ -162,7 +162,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
     ) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
-            tsa = LocalRfc3161TSA(root)
+            tsa = LocalRfc3161TSA(root, tsa_crl_reasons="keyCompromise")
             data = b"malformed and duplicate certificate CRL DP extensions must fail closed"
             response = tsa.issue(data)
             original = x509.load_pem_x509_certificate(tsa.tsa_cert.read_bytes())
@@ -176,7 +176,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             response.write_bytes(response_bytes)
             current_crl = tsa.generate_crl(root / "current.crl")
 
-            with self.assertRaises(RegistryHistoryError):
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "rfc3161_signer_chain_resolution_failed|tsa_certificate_inspection_failed|tsa_certificate_duplicate_crl_distribution_points",
+            ):
                 verify_rfc3161_timestamp(
                     data,
                     response,
