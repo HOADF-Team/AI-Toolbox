@@ -3186,7 +3186,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     )
                 else:
                     malformed_aki_der = encode_tlv(
-                        0x30, encode_tlv(0x82, b"\\x01")
+                        0x30, encode_tlv(0x82, b"\x01")
                     )
                 builder = (
                     x509.CertificateBuilder()
