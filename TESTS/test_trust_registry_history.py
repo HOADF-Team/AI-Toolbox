@@ -582,7 +582,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "OpenSSL historical CRL verification was not reached",
             )
             self.assertRegex(
-                "\\n".join(historical_crl_stderr).lower(),
+                "\n".join(historical_crl_stderr).lower(),
                 r"key usage does not include crl signing",
             )
 
@@ -669,7 +669,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         signature = private_key.sign(
             rebuilt_tbs, padding.PKCS1v15(), hashes.SHA256()
         )
-        signature_bit_string = encode_tlv(0x03, b"\\x00" + signature)
+        signature_bit_string = encode_tlv(0x03, b"\x00" + signature)
         return encode_tlv(
             0x30, rebuilt_tbs + outer_fields[1] + signature_bit_string
         )
@@ -720,9 +720,9 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             )
             encoded = base64.b64encode(malformed_der)
             pem = (
-                b"-----BEGIN X509 CRL-----\\n"
-                + b"\\n".join(encoded[i:i + 64] for i in range(0, len(encoded), 64))
-                + b"\\n-----END X509 CRL-----\\n"
+                b"-----BEGIN X509 CRL-----\n"
+                + b"\n".join(encoded[i:i + 64] for i in range(0, len(encoded), 64))
+                + b"\n-----END X509 CRL-----\n"
             )
             historical_crl = root / "historical-nonpositive-serial.crl"
             current_crl = root / "current-nonpositive-serial.crl"
@@ -743,12 +743,12 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     def test_rfc3161_rejects_zero_serial_in_crl_revoked_entry(self) -> None:
         self._assert_rfc3161_rejects_nonpositive_crl_serial(
-            b"\\x00", "historical_tsa_crl_revoked_serial_invalid"
+            b"\x00", "historical_tsa_crl_revoked_serial_invalid"
         )
 
     def test_rfc3161_rejects_negative_serial_in_crl_revoked_entry(self) -> None:
         self._assert_rfc3161_rejects_nonpositive_crl_serial(
-            b"\\x80", "historical_tsa_crl_revoked_serial_invalid"
+            b"\x80", "historical_tsa_crl_revoked_serial_invalid"
         )
 
     def test_rfc3161_rejects_duplicate_serial_remove_from_crl_before_openssl(self) -> None:
