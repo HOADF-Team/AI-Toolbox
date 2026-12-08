@@ -44,6 +44,159 @@ from trust_registry_history import (  # noqa: E402
 
 
 class TrustRegistryHistoryTests(unittest.TestCase):
+    @staticmethod
+    def _mutate_tsa_crl_distribution_points_certificate(
+        tsa: LocalRfc3161TSA, *, duplicate_extension: bool
+    ) -> bytes:
+        """Return a correctly CA-signed TSA certificate with a malformed or duplicate CRL DP."""
+        original = x509.load_pem_x509_certificate(tsa.tsa_cert.read_bytes())
+        der = original.public_bytes(serialization.Encoding.DER)
+
+        def read_tlv(data: bytes, offset: int) -> tuple[int, int, int]:
+            if offset < 0 or offset + 2 > len(data):
+                raise AssertionError("truncated certificate DER")
+            tag = data[offset]
+            if tag & 0x1F == 0x1F:
+                raise AssertionError("unexpected high-tag-number DER")
+            cursor = offset + 1
+            first_length = data[cursor]
+            cursor += 1
+            if first_length < 0x80:
+                length = first_length
+            else:
+                count = first_length & 0x7F
+                if count == 0 or count > 4 or cursor + count > len(data):
+                    raise AssertionError("invalid certificate DER length")
+                length = int.from_bytes(data[cursor:cursor + count], "big")
+                cursor += count
+            end = cursor + length
+            if end > len(data):
+                raise AssertionError("truncated certificate DER value")
+            return tag, cursor, end
+
+        def encode_tlv(tag: int, value: bytes) -> bytes:
+            length = len(value)
+            if length < 0x80:
+                encoded_length = bytes((length,))
+            else:
+                raw_length = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(raw_length),)) + raw_length
+            return bytes((tag,)) + encoded_length + value
+
+        def children(data: bytes, start: int, end: int) -> list[bytes]:
+            values: list[bytes] = []
+            offset = start
+            while offset < end:
+                _, _, item_end = read_tlv(data, offset)
+                values.append(data[offset:item_end])
+                offset = item_end
+            if offset != end:
+                raise AssertionError("misaligned certificate DER children")
+            return values
+
+        outer_tag, outer_start, outer_end = read_tlv(der, 0)
+        if outer_tag != 0x30 or outer_end != len(der):
+            raise AssertionError("invalid Certificate sequence")
+        outer_fields = children(der, outer_start, outer_end)
+        if len(outer_fields) != 3:
+            raise AssertionError("unexpected Certificate field count")
+        tbs = outer_fields[0]
+        tbs_tag, tbs_start, tbs_end = read_tlv(tbs, 0)
+        if tbs_tag != 0x30 or tbs_end != len(tbs):
+            raise AssertionError("invalid TBSCertificate sequence")
+        tbs_fields = children(tbs, tbs_start, tbs_end)
+
+        extension_index = next(
+            (index for index, field in enumerate(tbs_fields) if field[0] == 0xA3),
+            None,
+        )
+        if extension_index is None:
+            raise AssertionError("TSA certificate has no extensions")
+        explicit = tbs_fields[extension_index]
+        _, explicit_start, explicit_end = read_tlv(explicit, 0)
+        extension_sequence = explicit[explicit_start:explicit_end]
+        sequence_tag, sequence_start, sequence_end = read_tlv(extension_sequence, 0)
+        if sequence_tag != 0x30 or sequence_end != len(extension_sequence):
+            raise AssertionError("invalid Extensions sequence")
+        extensions = children(extension_sequence, sequence_start, sequence_end)
+        crl_dp_oid = b"\x06\x03\x55\x1d\x1f"
+        matches = [
+            index for index, extension in enumerate(extensions)
+            if extension.startswith(b"\x30") and crl_dp_oid in extension[:12]
+        ]
+        if len(matches) != 1:
+            raise AssertionError("expected exactly one CRL Distribution Points extension")
+        target = extensions[matches[0]]
+
+        if duplicate_extension:
+            extensions.append(target)
+        else:
+            ext_tag, ext_start, ext_end = read_tlv(target, 0)
+            if ext_tag != 0x30 or ext_end != len(target):
+                raise AssertionError("invalid Extension sequence")
+            ext_fields = children(target, ext_start, ext_end)
+            if len(ext_fields) not in (2, 3) or not ext_fields[0].startswith(crl_dp_oid):
+                raise AssertionError("unexpected CRL Distribution Points Extension")
+            ext_fields[-1] = encode_tlv(0x04, b"\x30\x80")
+            extensions[matches[0]] = encode_tlv(0x30, b"".join(ext_fields))
+
+        rebuilt_extensions = encode_tlv(0x30, b"".join(extensions))
+        rebuilt_explicit = encode_tlv(0xA3, rebuilt_extensions)
+        tbs_fields[extension_index] = rebuilt_explicit
+        rebuilt_tbs = encode_tlv(0x30, b"".join(tbs_fields))
+
+        ca_key = serialization.load_pem_private_key(
+            tsa.ca_key.read_bytes(), password=None
+        )
+        signature = ca_key.sign(
+            rebuilt_tbs, padding.PKCS1v15(), hashes.SHA256()
+        )
+        rebuilt_certificate = encode_tlv(
+            0x30,
+            rebuilt_tbs + outer_fields[1] + encode_tlv(0x03, b"\x00" + signature),
+        )
+        return rebuilt_certificate
+
+    def _assert_tsa_crl_distribution_points_certificate_rejected(
+        self, *, duplicate_extension: bool
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"malformed and duplicate certificate CRL DP extensions must fail closed"
+            response = tsa.issue(data)
+            original = x509.load_pem_x509_certificate(tsa.tsa_cert.read_bytes())
+            original_der = original.public_bytes(serialization.Encoding.DER)
+            mutated_der = self._mutate_tsa_crl_distribution_points_certificate(
+                tsa, duplicate_extension=duplicate_extension
+            )
+            response_bytes = LocalRfc3161TSA._replace_der_certificate(
+                response.read_bytes(), original_der, mutated_der
+            )
+            response.write_bytes(response_bytes)
+            current_crl = tsa.generate_crl(root / "current.crl")
+
+            with self.assertRaises(RegistryHistoryError):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    tsa.ca_cert,
+                    tsa.tsa_cert,
+                    historical_tsa_crl_file=tsa.historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
+    def test_rfc3161_rejects_malformed_certificate_crl_distribution_points_der(self) -> None:
+        self._assert_tsa_crl_distribution_points_certificate_rejected(
+            duplicate_extension=False
+        )
+
+    def test_rfc3161_rejects_duplicate_certificate_crl_distribution_points_oid(self) -> None:
+        self._assert_tsa_crl_distribution_points_certificate_rejected(
+            duplicate_extension=True
+        )
     def _validate_test_crl_extensions(self, text: str) -> None:
         _validate_crl_required_extensions(
             "        Version 2 (0x1)\n" + text, "test"
