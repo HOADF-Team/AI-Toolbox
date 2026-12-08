@@ -3521,7 +3521,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     tsa_aki_dns_only=True,
                 )
             )
-            data = b"DNS-only AKI and colliding issuer serial must not select a root by bundle order"
+            data = (
+                b"DNS-only AKI and colliding issuer serial must not select a root "
+                b"by bundle order"
+            )
             response = tsa.issue(data)
 
             # The AKI has authorityCertIssuer=DNS and the matching serial, but
