@@ -380,6 +380,18 @@ def _validate_crl_required_extensions(text: str, label: str) -> tuple[str, int]:
         len(lines),
     )
     aki_body = lines[aki_headers[0] + 1:aki_end]
+    # RFC 5280 requires authorityCertIssuer and authorityCertSerialNumber
+    # to be present together when either optional field is included.
+    aki_body_text = "\n".join(aki_body)
+    issuer_present = re.search(
+        r"(?im)^\s*(?:DirName|DNS|email|URI|IP Address|Registered ID|othername|X400Address|EDI Party Name)\s*:",
+        aki_body_text,
+    ) is not None
+    serial_present = re.search(r"(?im)^\s*serial\s*:", aki_body_text) is not None
+    if issuer_present != serial_present:
+        raise RegistryHistoryError(
+            f"{label}_crl_authority_key_identifier_invalid"
+        )
     # OpenSSL renders CRL AKI keyIdentifier as colon-separated octets (without
     # the "keyid:" prefix used for certificate AKI in some text outputs).
     key_ids = [
