@@ -234,6 +234,104 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     now=now,
                 )
 
+    def test_rfc3161_current_crl_rejects_unknown_reason_code(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"unknown CRL reason codes must not make a revoked TSA valid"
+            response = tsa.issue(data)
+            now = datetime.now(timezone.utc)
+            tsa_certificate = x509.load_pem_x509_certificate(
+                tsa.tsa_cert.read_bytes()
+            )
+            ca_certificate = x509.load_pem_x509_certificate(
+                tsa.ca_cert.read_bytes()
+            )
+            ca_private_key = serialization.load_pem_private_key(
+                tsa.ca_key.read_bytes(), password=None
+            )
+            historical_crl = x509.load_pem_x509_crl(
+                tsa.historical_crl.read_bytes()
+            )
+            historical_crl_number = historical_crl.extensions.get_extension_for_class(
+                x509.CRLNumber
+            ).value.crl_number
+            # CRLReason is an ASN.1 ENUMERATED extension. Value 11 is not
+            # assigned by RFC 5280; OpenSSL must not interpret it as
+            # removeFromCRL or otherwise treat the matching serial as valid.
+            unknown_reason = x509.UnrecognizedExtension(
+                ObjectIdentifier("2.5.29.21"), b"\x0a\x01\x0b"
+            )
+            revoked_entry = (
+                x509.RevokedCertificateBuilder()
+                .serial_number(tsa_certificate.serial_number)
+                .revocation_date(now - timedelta(minutes=2))
+                .add_extension(unknown_reason, critical=False)
+                .build()
+            )
+            current_crl = (
+                x509.CertificateRevocationListBuilder()
+                .issuer_name(ca_certificate.subject)
+                .last_update(now)
+                .next_update(now + timedelta(days=2))
+                .add_extension(
+                    x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                        ca_certificate.public_key()
+                    ),
+                    critical=False,
+                )
+                .add_extension(
+                    x509.CRLNumber(historical_crl_number + 1), critical=False
+                )
+                .add_revoked_certificate(revoked_entry)
+                .sign(private_key=ca_private_key, algorithm=hashes.SHA256())
+            )
+            current_crl_path = root / "current-unknown-reason-code.crl"
+            current_crl_path.write_bytes(
+                current_crl.public_bytes(serialization.Encoding.PEM)
+            )
+
+            real_run = trust_registry_history._run_bounded_process
+            current_crl_stderr: list[str] = []
+
+            def capture_current_crl_verifier(command, *args, **kwargs):
+                result = real_run(command, *args, **kwargs)
+                if (
+                    command[:2] == ["openssl", "verify"]
+                    and "-CRLfile" in command
+                    and "-no_check_time" in command
+                ):
+                    current_crl_stderr.append(result.stderr or "")
+                return result
+
+            with patch(
+                "trust_registry_history._run_bounded_process",
+                side_effect=capture_current_crl_verifier,
+            ):
+                with self.assertRaisesRegex(
+                    RegistryHistoryError,
+                    "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
+                ):
+                    verify_rfc3161_timestamp(
+                        data,
+                        response,
+                        tsa.ca_cert,
+                        tsa.tsa_cert,
+                        historical_tsa_crl_file=tsa.historical_crl,
+                        current_tsa_crl_file=current_crl_path,
+                        require_tsa_revocation=True,
+                        now=now,
+                    )
+
+            self.assertTrue(
+                current_crl_stderr,
+                "OpenSSL current-CRL verification was not reached",
+            )
+            self.assertRegex(
+                "\n".join(current_crl_stderr).lower(),
+                r"error 23 .*certificate revoked",
+            )
+
     def test_rfc3161_rejects_duplicate_serial_remove_from_crl_before_openssl(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
