@@ -384,7 +384,7 @@ def _validate_crl_required_extensions(text: str, label: str) -> tuple[str, int]:
     # to be present together when either optional field is included.
     aki_body_text = "\n".join(aki_body)
     issuer_present = re.search(
-        r"(?im)^\s*(?:DirName|DNS|email|URI|IP Address|Registered ID|othername|X400Address|EDI Party Name)\s*:",
+        r"(?im)^\s*(?:DirName|DNS|email|URI|IP Address|Registered ID|othername|X400Name|EdiPartyName)\s*:",
         aki_body_text,
     ) is not None
     serial_present = re.search(r"(?im)^\s*serial\s*:", aki_body_text) is not None
@@ -1181,7 +1181,7 @@ def verify_rfc3161_timestamp(
                 if aki_extension is not None:
                     aki_text = aki_extension.group(1)
                     issuer_present = re.search(
-                        r"(?im)^\s*(?:DirName|DNS|email|URI|IP Address|Registered ID|othername|X400Address|EDI Party Name)\s*:",
+                        r"(?im)^\s*(?:DirName|DNS|email|URI|IP Address|Registered ID|othername|X400Name|EdiPartyName)\s*:",
                         aki_text,
                     ) is not None
                     serial_present = re.search(
