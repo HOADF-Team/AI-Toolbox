@@ -324,47 +324,46 @@ def _validate_crl_revoked_serial_numbers(der: bytes, label: str) -> None:
         if tbs_tag != 0x30 or tbs_end > outer_end:
             raise ValueError("invalid TBSCertList sequence")
 
+        def read_tbs_field(offset: int) -> tuple[int, int, int]:
+            field_tag, field_start, field_end = _read_der_tlv(der, offset)
+            if field_end > tbs_end:
+                raise ValueError("TBSCertList field exceeds its sequence")
+            return field_tag, field_start, field_end
+
         offset = tbs_start
-        tag, _, field_end = _read_der_tlv(der, offset)
+        tag, _, field_end = read_tbs_field(offset)
         if tag == 0x02:  # optional version
             offset = field_end
 
-        # signature, issuer, and thisUpdate are mandatory and precede nextUpdate
-        # and revokedCertificates in TBSCertList.
-        for expected_tag in (0x30, 0x30, 0x17, 0x18):
-            tag, _, field_end = _read_der_tlv(der, offset)
-            if expected_tag == 0x17 and tag == 0x18:
-                offset = field_end
-                break
+        # signature, issuer, and thisUpdate are mandatory.
+        for expected_tag in (0x30, 0x30):
+            tag, _, field_end = read_tbs_field(offset)
             if tag != expected_tag:
-                if expected_tag == 0x17 and tag == 0x18:
-                    offset = field_end
-                    break
                 raise ValueError("invalid TBSCertList field order")
             offset = field_end
-            if expected_tag in (0x17, 0x18):
-                break
+        tag, _, field_end = read_tbs_field(offset)
+        if tag not in (0x17, 0x18):
+            raise ValueError("missing TBSCertList thisUpdate")
+        offset = field_end
 
-        # nextUpdate is optional. If present, it is followed by the optional
-        # revokedCertificates SEQUENCE.
-        tag, _, field_end = _read_der_tlv(der, offset)
+        # nextUpdate is optional and precedes revokedCertificates.
+        tag, _, field_end = read_tbs_field(offset)
         if tag in (0x17, 0x18):
             offset = field_end
-            tag, _, field_end = _read_der_tlv(der, offset)
+            tag, _, field_end = read_tbs_field(offset)
         if tag != 0x30:
             return
 
-        entries_end = field_end
-        entry_offset = offset + (field_end - offset - (field_end - offset))
-        # Re-read the SEQUENCE bounds to keep offsets explicit.
         _, entries_start, entries_end = _read_der_tlv(der, offset)
+        if entries_end > tbs_end:
+            raise ValueError("revokedCertificates exceeds TBSCertList")
         entry_offset = entries_start
         while entry_offset < entries_end:
             entry_tag, entry_start, entry_end = _read_der_tlv(der, entry_offset)
-            if entry_tag != 0x30:
+            if entry_tag != 0x30 or entry_end > entries_end:
                 raise ValueError("invalid revoked-certificate entry")
             serial_tag, serial_start, serial_end = _read_der_tlv(der, entry_start)
-            if serial_tag != 0x02:
+            if serial_tag != 0x02 or serial_end > entry_end:
                 raise ValueError("missing revoked-certificate serial")
             serial = der[serial_start:serial_end]
             if (
@@ -376,14 +375,12 @@ def _validate_crl_revoked_serial_numbers(der: bytes, label: str) -> None:
                 raise RegistryHistoryError(f"{label}_crl_revoked_serial_invalid")
 
             date_tag, _, date_end = _read_der_tlv(der, serial_end)
-            if date_tag not in (0x17, 0x18):
+            if date_tag not in (0x17, 0x18) or date_end > entry_end:
                 raise ValueError("missing revoked-certificate revocationDate")
             if date_end < entry_end:
                 extensions_tag, _, extensions_end = _read_der_tlv(der, date_end)
                 if extensions_tag != 0x30 or extensions_end != entry_end:
                     raise ValueError("invalid revoked-certificate entry extensions")
-            elif date_end != entry_end:
-                raise ValueError("trailing revoked-certificate entry data")
             entry_offset = entry_end
         if entry_offset != entries_end:
             raise ValueError("misaligned revoked-certificate entries")
