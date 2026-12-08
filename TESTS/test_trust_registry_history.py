@@ -254,7 +254,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             # assigned by RFC 5280; OpenSSL must not interpret it as
             # removeFromCRL or otherwise treat the matching serial as valid.
             unknown_reason = x509.UnrecognizedExtension(
-                ObjectIdentifier("2.5.29.21"), b"\\x0a\\x01\\x0b"
+                ObjectIdentifier("2.5.29.21"), b"\x0a\x01\x0b"
             )
             revoked_entry = (
                 x509.RevokedCertificateBuilder()
@@ -320,7 +320,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "OpenSSL current-CRL verification was not reached",
             )
             self.assertRegex(
-                "\\n".join(current_crl_stderr).lower(),
+                "\n".join(current_crl_stderr).lower(),
                 r"error 23 .*certificate revoked",
             )
 
