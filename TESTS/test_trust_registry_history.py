@@ -1197,8 +1197,9 @@ class TrustRegistryHistoryTests(unittest.TestCase):
     def test_crl_required_extensions_recognizes_supported_aki_issuer_general_names(
         self,
     ) -> None:
-        # These labels are the actual OpenSSL 3.5.5 text forms produced for
-        # GeneralName values supported by cryptography's X.509 API.
+        # These labels match OpenSSL 3.5.5 output from correctly signed CRLs.
+        # X400Address and EDIPartyName were DER-encoded directly because
+        # cryptography's public X.509 API does not expose those GeneralName types.
         issuer_names = (
             "DirName:/CN=AKI Test CA",
             "DNS:ca.example.test",
@@ -1207,6 +1208,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             "IP Address:192.0.2.9",
             "Registered ID:1.2.3.4.5",
             "othername: 1.2.3.4.6:foo",
+            "X400Name:<unsupported>",
+            "EdiPartyName:<unsupported>",
         )
         for issuer_name in issuer_names:
             with self.subTest(issuer_name=issuer_name):
