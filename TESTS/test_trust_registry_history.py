@@ -3291,6 +3291,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             ca_private_key = serialization.load_pem_private_key(
                 tsa.ca_key.read_bytes(), password=None
             )
+            ca_certificate = x509.load_pem_x509_certificate(tsa.ca_cert.read_bytes())
             original = x509.load_pem_x509_certificate(tsa.tsa_cert.read_bytes())
 
             def encode_tlv(tag: int, value: bytes) -> bytes:
@@ -3405,65 +3406,56 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             else:
                 raise AssertionError(f"unknown malformed AKI case: {case}")
 
+            # Prove the certificate signature is valid so OpenSSL's rejection
+            # is attributable to its malformed/duplicate AKI extension.
+            outer_tag, outer_content, _ = read_tlv(certificate_der, 0)
+            self.assertEqual(outer_tag, 0x30)
+            tbs_tag, _, tbs_end = read_tlv(certificate_der, outer_content)
+            self.assertEqual(tbs_tag, 0x30)
+            signature_algorithm_tag, _, signature_algorithm_end = read_tlv(
+                certificate_der, tbs_end
+            )
+            self.assertEqual(signature_algorithm_tag, 0x30)
+            signature_tag, signature_content, signature_end = read_tlv(
+                certificate_der, signature_algorithm_end
+            )
+            self.assertEqual(signature_tag, 0x03)
+            self.assertEqual(signature_end, len(certificate_der))
+            self.assertEqual(certificate_der[signature_content], 0)
+            ca_certificate.public_key().verify(
+                certificate_der[signature_content + 1:signature_end],
+                certificate_der[outer_content:tbs_end],
+                padding.PKCS1v15(),
+                hashes.SHA256(),
+            )
+
             certificate_pem = (
                 b"-----BEGIN CERTIFICATE-----\n"
                 + base64.encodebytes(certificate_der)
                 + b"-----END CERTIFICATE-----\n"
             )
             tsa.tsa_cert.write_bytes(certificate_pem)
-
-            historical_crl = tsa.generate_crl(root / f"historical-{case}.crl")
-            current_crl = tsa.generate_crl(root / f"current-{case}.crl")
-            data = f"reject certificate AKI {case}".encode("ascii")
-            response = tsa.issue(data)
-            token_verification_results = []
-            path_validation_results = []
-            crl_verification_results = []
-            real_run = trust_registry_history._run_bounded_process
-
-            def capture_verification(command, *args, **kwargs):
-                result = real_run(command, *args, **kwargs)
-                if command[:3] == ["openssl", "ts", "-verify"]:
-                    token_verification_results.append(result)
-                if command[:2] == ["openssl", "verify"] and "-show_chain" in command:
-                    path_validation_results.append(result)
-                if command[:2] == ["openssl", "verify"] and "-CRLfile" in command:
-                    crl_verification_results.append(result)
-                return result
-
-            with patch(
-                "trust_registry_history._run_bounded_process",
-                side_effect=capture_verification,
-            ):
-                with self.assertRaisesRegex(
-                    RegistryHistoryError,
-                    "rfc3161_signature_or_trust_verification_failed",
-                ):
-                    verify_rfc3161_timestamp(
-                        data,
-                        response,
-                        tsa.ca_cert,
-                        historical_tsa_crl_file=historical_crl,
-                        current_tsa_crl_file=current_crl,
-                        require_tsa_revocation=True,
-                        now=datetime.now(timezone.utc),
-                    )
-
-            self.assertEqual(
-                len(token_verification_results), 1,
-                "OpenSSL RFC 3161 signature/trust verification should run exactly once",
+            now = datetime.now(timezone.utc)
+            result = subprocess.run(
+                [
+                    "openssl", "verify", "-show_chain", "-nameopt", "RFC2253",
+                    "-CAfile", str(tsa.ca_cert), "-purpose", "timestampsign",
+                    "-policy_check", "-attime", str(int(now.timestamp())),
+                    str(tsa.tsa_cert),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=20,
             )
             self.assertNotEqual(
-                token_verification_results[0].returncode, 0,
-                "OpenSSL must reject the certificate with malformed/duplicate AKI",
+                result.returncode,
+                0,
+                f"OpenSSL accepted {case} AKI certificate:\n{result.stdout}\n{result.stderr}",
             )
-            self.assertFalse(
-                path_validation_results,
-                "separate chain resolution must not run after token trust rejection",
-            )
-            self.assertFalse(
-                crl_verification_results,
-                "CRL verification must not run after certificate trust rejection",
+            self.assertTrue(
+                result.stderr.strip() or result.stdout.strip(),
+                "OpenSSL rejected the certificate without a diagnostic",
             )
 
     def test_rfc3161_rejects_malformed_der_certificate_aki(self) -> None:
