@@ -87,7 +87,7 @@ class ArchivalVerificationTests(unittest.TestCase):
             encoding="utf-8",
         )
 
-    def sign(self, envelope=None, execution_context=None):
+    def sign(self, envelope=None, execution_context=None, ttl_seconds=300):
         return create_integrity_bundle(
             envelope=envelope or self.envelope,
             key_id="archive-key-2026",
@@ -97,7 +97,7 @@ class ArchivalVerificationTests(unittest.TestCase):
             evidence_root=self.evidence_root,
             evidence_paths={"evidence:scan": "scan.txt"},
             execution_context=execution_context,
-            ttl_seconds=300,
+            ttl_seconds=ttl_seconds,
         )
 
     def verify(
@@ -166,6 +166,37 @@ class ArchivalVerificationTests(unittest.TestCase):
         })
         with self.assertRaisesRegex(ValueError, "historical_signature_after_key_retirement"):
             self.verify()
+
+    def test_archive_timestamp_does_not_impose_execution_context_ttl_policy(self) -> None:
+        context = {
+            "run_id": "archived-run-long-ttl",
+            "workflow_id": "security-review-four-skill-chain",
+            "stage_id": "crypto-security",
+            "skill_id": "crypto-security",
+            "input_ref": "fixture:input",
+        }
+        bundle = self.sign(execution_context=context, ttl_seconds=1200)
+        execution_context = bundle["statement"]["execution_context"]
+        issued_at = datetime.fromisoformat(
+            execution_context["issued_at"].replace("Z", "+00:00")
+        )
+        timestamp = {
+            "status": "verified",
+            "gen_time": (issued_at + timedelta(seconds=600)).isoformat(),
+            "verification": "openssl_ts_verify_with_host_supplied_ca",
+        }
+        response, ca_bundle = self._timestamp_files()
+        with patch("archival_verification.verify_rfc3161_timestamp", return_value=timestamp):
+            report = self.verify(
+                bundle=bundle,
+                timestamp_response=response,
+                timestamp_ca_file=ca_bundle,
+                require_trusted_timestamp=True,
+            )
+        self.assertEqual(report["status"], "archived_verified")
+        self.assertEqual(
+            report["trusted_timestamp"]["gen_time"], timestamp["gen_time"]
+        )
 
     def test_archived_signature_with_run_context_uses_signed_issue_time(self) -> None:
         context = {
