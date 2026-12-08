@@ -3511,6 +3511,84 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "historical_and_current_crl_verified_for_tsa_and_intermediates",
             )
 
+    def test_rfc3161_rejects_dns_only_aki_with_same_dn_and_serial_trust_anchors(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            trust_bundle, historical_crls, current_crls = (
+                tsa.configure_one_octet_key_identifiers(
+                    competing_root_same_serial=True,
+                    tsa_aki_dns_only=True,
+                )
+            )
+            data = (
+                b"DNS-only AKI and colliding issuer serial must not select a root "
+                b"by bundle order"
+            )
+            response = tsa.issue(data)
+
+            # The AKI has authorityCertIssuer=DNS and the matching serial, but
+            # no keyIdentifier. OpenSSL accepts the real issuer when it is
+            # listed first; reversing the same-DN/same-serial roots makes
+            # OpenSSL select the other key and reject the child signature.
+            path_command = [
+                "openssl", "verify", "-show_chain", "-nameopt", "RFC2253",
+                "-CAfile", str(trust_bundle),
+                "-untrusted", str(tsa.tsa_cert),
+                "-purpose", "timestampsign", "-policy_check",
+                "-attime", str(int(datetime.now(timezone.utc).timestamp())),
+                str(tsa.tsa_cert),
+            ]
+            path_check = subprocess.run(
+                path_command,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            self.assertEqual(
+                path_check.returncode, 0,
+                path_check.stdout + path_check.stderr,
+            )
+
+            reverse_bundle = root / "reverse-trust-bundle.pem"
+            reverse_bundle.write_bytes(
+                (root / "competing-root.pem").read_bytes()
+                + b"\n"
+                + tsa.ca_cert.read_bytes()
+            )
+            reverse_command = path_command.copy()
+            reverse_command[reverse_command.index(str(trust_bundle))] = str(reverse_bundle)
+            reverse_check = subprocess.run(
+                reverse_command,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            self.assertNotEqual(
+                reverse_check.returncode, 0,
+                "OpenSSL unexpectedly accepted the colliding issuer path with "
+                "the competing CA first",
+            )
+
+            # The application must not inherit OpenSSL's order-dependent
+            # issuer choice: without AKI keyIdentifier, both trusted roots
+            # match the path Subject DN, so local resolution must fail closed.
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "rfc3161_signer_chain_resolution_failed",
+            ):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    trust_bundle,
+                    historical_tsa_crl_file=historical_crls,
+                    current_tsa_crl_file=current_crls,
+                    require_tsa_revocation=True,
+                    now=datetime.now(timezone.utc),
+                )
+
     def test_rfc3161_rejects_same_dn_trust_anchor_ambiguity_without_tsa_aki(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
