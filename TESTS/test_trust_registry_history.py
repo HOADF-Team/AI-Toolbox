@@ -1211,21 +1211,21 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         for issuer_name in issuer_names:
             with self.subTest(issuer_name=issuer_name):
                 paired = (
-                    "        X509v3 Authority Key Identifier:\\n"
-                    "            keyid:01:02:03\\n"
-                    f"            {issuer_name}\\n"
-                    "            serial:2A\\n"
-                    "        X509v3 CRL Number:\\n"
-                    "            1\\n"
+                    "        X509v3 Authority Key Identifier:\n"
+                    "            keyid:01:02:03\n"
+                    f"            {issuer_name}\n"
+                    "            serial:2A\n"
+                    "        X509v3 CRL Number:\n"
+                    "            1\n"
                 )
                 self._validate_test_crl_extensions(paired)
 
                 unpaired = (
-                    "        X509v3 Authority Key Identifier:\\n"
-                    "            keyid:01:02:03\\n"
-                    f"            {issuer_name}\\n"
-                    "        X509v3 CRL Number:\\n"
-                    "            1\\n"
+                    "        X509v3 Authority Key Identifier:\n"
+                    "            keyid:01:02:03\n"
+                    f"            {issuer_name}\n"
+                    "        X509v3 CRL Number:\n"
+                    "            1\n"
                 )
                 with self.assertRaisesRegex(
                     RegistryHistoryError,
@@ -2446,8 +2446,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             no_ca_crlnum = root / "no-ca-crlnum"
             no_ca_new.mkdir()
             no_ca_db.write_text("", encoding="ascii")
-            no_ca_serial.write_text("1000\\n", encoding="ascii")
-            no_ca_crlnum.write_text("5000\\n", encoding="ascii")
+            no_ca_serial.write_text("1000\n", encoding="ascii")
+            no_ca_crlnum.write_text("5000\n", encoding="ascii")
             no_ca_config = root / "no-ca-intermediate.cnf"
             no_ca_config.write_text(
                 no_crlsign_config.read_text(encoding="utf-8")
