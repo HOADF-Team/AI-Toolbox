@@ -3165,15 +3165,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         def encode_tlv(tag: int, value: bytes) -> bytes:
             return bytes([tag]) + encode_length(len(value)) + value
 
-        malformed_cases = (
-            ("issuer_without_serial", encode_tlv(
-                0x30, encode_tlv(0xA1, encode_tlv(0x82, b"ca.example.test"))
-            )),
-            ("serial_without_issuer", encode_tlv(
-                0x30, encode_tlv(0x82, b"\x01")
-            )),
-        )
-        for case, malformed_aki_der in malformed_cases:
+        malformed_cases = ("issuer_without_serial", "serial_without_issuer")
+        for case in malformed_cases:
             with self.subTest(case=case), tempfile.TemporaryDirectory() as temp_dir:
                 root = Path(temp_dir)
                 tsa = LocalRfc3161TSA(root)
@@ -3181,6 +3174,20 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     tsa.ca_key.read_bytes(), password=None
                 )
                 original = x509.load_pem_x509_certificate(tsa.tsa_cert.read_bytes())
+                if case == "issuer_without_serial":
+                    # GeneralNames [1] contains a directoryName [4] holding
+                    # the actual issuer DN, not an unrelated DNS GeneralName.
+                    malformed_aki_der = encode_tlv(
+                        0x30,
+                        encode_tlv(
+                            0xA1,
+                            encode_tlv(0xA4, original.issuer.public_bytes()),
+                        ),
+                    )
+                else:
+                    malformed_aki_der = encode_tlv(
+                        0x30, encode_tlv(0x82, b"\\x01")
+                    )
                 builder = (
                     x509.CertificateBuilder()
                     .subject_name(original.subject)
@@ -3209,33 +3216,53 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 data = f"reject malformed AKI pair: {case}".encode("ascii")
                 response = tsa.issue(data)
                 trust_verification_results = []
+                path_validation_results = []
                 real_run = trust_registry_history._run_bounded_process
 
                 def capture_trust_verification(command, *args, **kwargs):
                     result = real_run(command, *args, **kwargs)
+                    if command[:2] == ["openssl", "verify"] and "-show_chain" in command:
+                        path_validation_results.append(result)
                     if command[:3] == ["openssl", "ts", "-verify"]:
                         trust_verification_results.append(result)
                     return result
 
+                expected_error = (
+                    "tsa_certificate_aki_issuer_serial_unpaired"
+                    if case == "issuer_without_serial"
+                    else "rfc3161_signature_or_trust_verification_failed"
+                )
                 with patch(
                     "trust_registry_history._run_bounded_process",
                     side_effect=capture_trust_verification,
                 ):
-                    with self.assertRaisesRegex(
-                        RegistryHistoryError,
-                        "rfc3161_signature_or_trust_verification_failed",
-                    ):
+                    with self.assertRaisesRegex(RegistryHistoryError, expected_error):
                         verify_rfc3161_timestamp(data, response, tsa.ca_cert)
 
-                self.assertTrue(
-                    trust_verification_results,
-                    "OpenSSL RFC 3161 trust verification was not reached",
-                )
-                self.assertNotEqual(
-                    trust_verification_results[0].returncode,
-                    0,
-                    "OpenSSL accepted a certificate with an unpaired AKI field",
-                )
+                if case == "issuer_without_serial":
+                    self.assertTrue(
+                        path_validation_results,
+                        "OpenSSL certificate path validation was not reached",
+                    )
+                    self.assertEqual(
+                        path_validation_results[0].returncode,
+                        0,
+                        "OpenSSL should accept this malformed pair before the application guard",
+                    )
+                    self.assertFalse(
+                        trust_verification_results,
+                        "application AKI validation should reject before token verification",
+                    )
+                else:
+                    self.assertTrue(
+                        trust_verification_results,
+                        "OpenSSL RFC 3161 trust verification was not reached",
+                    )
+                    self.assertNotEqual(
+                        trust_verification_results[0].returncode,
+                        0,
+                        "OpenSSL accepted a certificate with an unpaired AKI field",
+                    )
 
     def test_rfc3161_resolves_one_octet_aki_ski_with_same_dn_trust_anchors(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
