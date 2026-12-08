@@ -137,6 +137,34 @@ class TrustRegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(TrustRegistryError, "public_key_path_must_be_relative"):
             self.resolve()
 
+    def test_public_key_file_and_parent_symlinks_are_rejected(self) -> None:
+        outside = self.root / "outside"
+        outside.mkdir()
+        outside_key = outside / "approved.pub"
+        outside_key.write_bytes(self.public_key.read_bytes())
+
+        final_link = self.key_root / "approved-link.pub"
+        nested_link = self.key_root / "nested"
+        try:
+            final_link.symlink_to(outside_key)
+            nested_link.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable on this platform")
+
+        cases = (
+            ("approved-link.pub", "final key-file symlink"),
+            ("nested/approved.pub", "intermediate directory symlink"),
+        )
+        for relative_path, description in cases:
+            with self.subTest(path=description):
+                self.write_registry([{
+                    **self.entry, "public_key_file": relative_path,
+                }])
+                with self.assertRaisesRegex(
+                    TrustRegistryError, "public_key_symlink_not_allowed"
+                ):
+                    self.resolve()
+
     def test_changed_public_key_is_rejected(self) -> None:
         other_private = self.root / "other-private.pem"
         other_public = self.key_root / "other.pub"
