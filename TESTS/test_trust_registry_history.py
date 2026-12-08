@@ -250,6 +250,12 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             ca_private_key = serialization.load_pem_private_key(
                 tsa.ca_key.read_bytes(), password=None
             )
+            historical_crl = x509.load_pem_x509_crl(
+                tsa.historical_crl.read_bytes()
+            )
+            historical_crl_number = historical_crl.extensions.get_extension_for_class(
+                x509.CRLNumber
+            ).value.crl_number
             # CRLReason is an ASN.1 ENUMERATED extension. Value 11 is not
             # assigned by RFC 5280; OpenSSL must not interpret it as
             # removeFromCRL or otherwise treat the matching serial as valid.
@@ -266,7 +272,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             current_crl = (
                 x509.CertificateRevocationListBuilder()
                 .issuer_name(ca_certificate.subject)
-                .last_update(now - timedelta(minutes=1))
+                .last_update(now)
                 .next_update(now + timedelta(days=2))
                 .add_extension(
                     x509.AuthorityKeyIdentifier.from_issuer_public_key(
@@ -274,7 +280,9 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     ),
                     critical=False,
                 )
-                .add_extension(x509.CRLNumber(5001), critical=False)
+                .add_extension(
+                    x509.CRLNumber(historical_crl_number + 1), critical=False
+                )
                 .add_revoked_certificate(revoked_entry)
                 .sign(private_key=ca_private_key, algorithm=hashes.SHA256())
             )
