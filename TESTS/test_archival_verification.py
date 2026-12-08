@@ -481,6 +481,58 @@ class ArchivalVerificationTests(unittest.TestCase):
         ):
             self.verify(require_history=True)
 
+    def test_authenticated_history_rejects_current_registry_policy_drift(self) -> None:
+        active_entry = {**self.entry, "status": "active"}
+        active_entry.pop("retired_at", None)
+        snapshot = {"registry_version": "1.0", "keys": [active_entry]}
+        digest = registry_snapshot_sha256(snapshot)
+        record = build_history_record({
+            "event_id": "archive-key-added",
+            "action": "key_added",
+            "key_id": "archive-key-2026",
+            "effective_at": "2026-01-01T00:00:00Z",
+            "registry_sha256": digest,
+        }, 1)
+        records = [record]
+        checkpoint = build_history_checkpoint(records)
+        snapshots = {digest: snapshot}
+
+        # The archive's mutable current registry widens the producer allowlist,
+        # while the externally authenticated history still binds the original entry.
+        self.write_registry({
+            **active_entry,
+            "allowed_producers": ["unauthorized-producer"],
+        })
+        envelope = {
+            **self.envelope,
+            "producer": {**self.envelope["producer"], "id": "unauthorized-producer"},
+        }
+        bundle = self.sign(envelope=envelope)
+        response, ca_bundle = self._timestamp_files()
+        timestamp = {
+            "status": "verified",
+            "gen_time": "2026-06-02T12:00:00+00:00",
+            "verification": "openssl_ts_verify_with_host_supplied_ca",
+        }
+        with patch(
+            "archival_verification.verify_rfc3161_timestamp",
+            return_value=timestamp,
+        ):
+            with self.assertRaisesRegex(
+                ValueError, "registry_history_current_snapshot_mismatch"
+            ):
+                self.verify(
+                    envelope=envelope,
+                    bundle=bundle,
+                    history_records=records,
+                    history_checkpoint=checkpoint,
+                    require_history=True,
+                    registry_snapshots=snapshots,
+                    timestamp_response=response,
+                    timestamp_ca_file=ca_bundle,
+                    require_trusted_timestamp=True,
+                )
+
     def test_retired_key_passes_with_matching_authenticated_history(self) -> None:
         records, checkpoint, snapshots = self.valid_history()
         report = self.verify(
@@ -607,6 +659,7 @@ class ArchivalVerificationTests(unittest.TestCase):
         records = [added, rotated]
         snapshots = {added_digest: added_snapshot, rotation_digest: rotation_snapshot}
         checkpoint = build_history_checkpoint(records)
+        self.registry_path.write_text(json.dumps(rotation_snapshot), encoding="utf-8")
         report = self.verify(
             history_records=records,
             history_checkpoint=checkpoint,

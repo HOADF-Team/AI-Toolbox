@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from artifact_integrity import canonical_json_bytes
 from strict_json import StrictJSONError, loads_strict
 from safe_archive_io import SafeFileError, read_regular_file
 from bounded_process import ProcessOutputLimitError, run_bounded_process
@@ -191,6 +192,7 @@ def resolve_trusted_key(
         "trusted_public_key_base64": base64.b64encode(public_key_bytes).decode("ascii"),
         "trusted_key_id": key_id,
         "public_key_sha256": actual_fingerprint,
+        "registry_sha256": hashlib.sha256(canonical_json_bytes(registry)).hexdigest(),
         "status": status,
         "verification_mode": verification_mode,
         "valid_from": not_before.isoformat(),

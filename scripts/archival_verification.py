@@ -153,6 +153,7 @@ def verify_archived_bundle(
         history_report = verify_registry_history(
             history_records, history_checkpoint, registry_snapshots
         )
+        history_events = history_report["events"]
         key_id = resolved["trusted_key_id"]
         key_events = [
             event for event in history_report["events"]
@@ -209,6 +210,13 @@ def verify_archived_bundle(
                     raise RegistryHistoryError("historical_key_retirement_snapshot_not_retired")
                 if snapshot_entry.get("retired_at") != event["effective_at"]:
                     raise RegistryHistoryError("historical_key_retirement_snapshot_time_mismatch")
+        # The registry used for authorization must be byte-for-byte equivalent
+        # at the canonical-data level to the last snapshot bound by authenticated history.
+        if (
+            history_events
+            and resolved["registry_sha256"] != history_events[-1]["registry_sha256"]
+        ):
+            raise RegistryHistoryError("registry_history_current_snapshot_mismatch")
     report["status"] = "archived_verified"
     report["trust_resolution"] = resolved
     report["history_verification"] = history_report
