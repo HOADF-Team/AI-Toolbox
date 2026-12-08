@@ -200,6 +200,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         self._assert_tsa_crl_distribution_points_certificate_rejected(
             duplicate_extension=True
         )
+
     def _validate_test_crl_extensions(self, text: str) -> None:
         _validate_crl_required_extensions(
             "        Version 2 (0x1)\n" + text, "test"
