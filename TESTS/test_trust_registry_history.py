@@ -1168,6 +1168,31 @@ class TrustRegistryHistoryTests(unittest.TestCase):
         ):
             self._validate_test_crl_extensions(text)
 
+    def test_crl_required_extensions_reject_unpaired_aki_issuer_and_serial(self) -> None:
+        cases = {
+            "issuer_without_serial": (
+                "            keyid:01:02:03\\n"
+                "            DirName:/CN=AKI Test CA\\n"
+            ),
+            "serial_without_issuer": (
+                "            keyid:01:02:03\\n"
+                "            serial:2A\\n"
+            ),
+        }
+        for name, aki_body in cases.items():
+            with self.subTest(name=name):
+                text = (
+                    "        X509v3 Authority Key Identifier:\\n"
+                    + aki_body
+                    + "        X509v3 CRL Number:\\n"
+                    "            1\\n"
+                )
+                with self.assertRaisesRegex(
+                    RegistryHistoryError,
+                    "test_crl_authority_key_identifier_invalid",
+                ):
+                    self._validate_test_crl_extensions(text)
+
     def test_bounded_file_reader_rejects_oversized_temporary_output(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "oversized.pem"
