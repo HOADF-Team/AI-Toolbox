@@ -3189,7 +3189,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                         max(1, (issuer_serial.bit_length() + 7) // 8), "big"
                     )
                     if serial_bytes[0] & 0x80:
-                        serial_bytes = b"\\x00" + serial_bytes
+                        serial_bytes = b"\x00" + serial_bytes
                     malformed_aki_der = encode_tlv(
                         0x30, encode_tlv(0x82, serial_bytes)
                     )
@@ -3226,6 +3226,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 response = tsa.issue(data)
                 trust_verification_results = []
                 path_validation_results = []
+                crl_verification_results = []
                 real_run = trust_registry_history._run_bounded_process
 
                 def capture_trust_verification(command, *args, **kwargs):
@@ -3234,6 +3235,11 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                         path_validation_results.append(result)
                     if command[:3] == ["openssl", "ts", "-verify"]:
                         trust_verification_results.append(result)
+                    if (
+                        command[:2] == ["openssl", "verify"]
+                        and "-CRLfile" in command
+                    ):
+                        crl_verification_results.append(result)
                     return result
 
                 with patch(
@@ -3263,9 +3269,19 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     0,
                     "OpenSSL should accept this malformed pair before the application guard",
                 )
+                self.assertEqual(
+                    len(trust_verification_results),
+                    1,
+                    "the RFC 3161 token signature/trust check should run exactly once",
+                )
+                self.assertEqual(
+                    trust_verification_results[0].returncode,
+                    0,
+                    "the validly signed timestamp token should pass before the AKI guard",
+                )
                 self.assertFalse(
-                    trust_verification_results,
-                    "application AKI validation should reject before token verification",
+                    crl_verification_results,
+                    "malformed certificate AKI must be rejected before CRL verification",
                 )
 
     def test_rfc3161_resolves_one_octet_aki_ski_with_same_dn_trust_anchors(self) -> None:
