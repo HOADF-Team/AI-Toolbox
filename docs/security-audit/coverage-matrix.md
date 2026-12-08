@@ -1,8 +1,8 @@
 # Security audit coverage matrix
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 Repository: `HOADF-Team/AI-Toolbox`
-Baseline `main`: `5666e09d534d82ef40c424029bb33929acd8f77b`
+Baseline `main`: `ec16920277d9dba95b641107c65a350cc7979168`
 
 > Scope: evidence-backed register for the TSA / RFC 3161 certificate-path validation and revocation scenarios, plus shared security-critical file-handling primitives reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
 
@@ -73,3 +73,5 @@ Baseline `main`: `5666e09d534d82ef40c424029bb33929acd8f77b`
 
 - Other PKI areas (OCSP, malformed DER/PEM variants, and broader application authentication/authorization) remain unassessed in this scoped register. Certificate Policies / Policy Constraints and DNS Name Constraints have dedicated regression tests; their implementation PRs and recorded CI checks succeeded.
 - Recheck current `main`, open PRs and CI before every new change.
+
+- **Historical CRL `revocationDate` assessment (2026-12-08):** RFC 3161 Appendix B describes historical validation in which a certificate revocation date later than the authenticated TSA `genTime` permits the earlier signature to remain valid; RFC 3161 Section 4 further distinguishes non-compromise retirement reasons (`unspecified`, `affiliationChanged`, `superseded`, `cessationOfOperation`) from key compromise and missing `reasonCode`. A local OpenSSL 3.5.5 experiment with a correctly signed CRL (`thisUpdate < genTime < nextUpdate`) showed `openssl verify -crl_check -attime` rejects a matching serial as revoked regardless of whether `revocationDate` is before or after `genTime`, and regardless of `reasonCode`; inspection of OpenSSL 3.5.5 `crypto/x509/x509_vfy.c::cert_crl` and `crypto/x509/x_crl.c::def_crl_lookup` confirms serial/issuer lookup without a `revocationDate` comparison. The inspected AI-Toolbox verifier additionally performs a current-CRL check at audit time, and the existing integration test deliberately rejects a TSA certificate revoked after `genTime` when the current CRL reports it revoked. This is a stricter application policy than RFC 3161 historical-signature acceptance, not a revocation bypass or a confirmed security vulnerability. No production change or new test was made; preserve the explicit current-revocation policy unless product requirements are changed. This assessment is not marked `PASSED` because no repository test was added or run for it.
