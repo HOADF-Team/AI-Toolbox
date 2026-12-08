@@ -659,6 +659,7 @@ class ArchivalVerificationTests(unittest.TestCase):
         records = [added, rotated]
         snapshots = {added_digest: added_snapshot, rotation_digest: rotation_snapshot}
         checkpoint = build_history_checkpoint(records)
+        self.registry_path.write_text(json.dumps(rotation_snapshot), encoding="utf-8")
         report = self.verify(
             history_records=records,
             history_checkpoint=checkpoint,
