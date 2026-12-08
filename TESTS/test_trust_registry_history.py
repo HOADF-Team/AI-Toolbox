@@ -10,6 +10,7 @@ import time
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -587,7 +588,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
 
     @staticmethod
     def _crl_with_rewritten_revoked_serial(
-        crl_der: bytes, private_key: object, serial_content: bytes
+        crl_der: bytes, private_key: Any, serial_content: bytes
     ) -> bytes:
         """Rewrite a revoked-entry serial INTEGER and re-sign the CRL."""
         def read_tlv(data: bytes, offset: int) -> tuple[int, int, int]:
