@@ -496,7 +496,6 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             tsa = LocalRfc3161TSA(root)
             data = b"CRL issuer certificate must authorize CRL signing"
             response = tsa.issue(data)
-            now = datetime.now(timezone.utc)
             ca_certificate = x509.load_pem_x509_certificate(
                 tsa.ca_cert.read_bytes()
             )
@@ -543,6 +542,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 replacement_ca.public_bytes(serialization.Encoding.PEM)
             )
             current_crl = tsa.generate_crl(root / "current-no-crl-sign.crl")
+            # The verification clock must not precede this freshly issued CRL's
+            # lastUpdate value; otherwise OpenSSL rejects it as not-yet-valid
+            # before reaching the intended historical cRLSign authorization check.
+            now = datetime.now(timezone.utc)
 
             real_run = trust_registry_history._run_bounded_process
             historical_crl_stderr: list[str] = []
