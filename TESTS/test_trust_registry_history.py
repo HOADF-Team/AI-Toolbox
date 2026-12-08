@@ -143,6 +143,97 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 r"unhandled critical.*extension|unhandled critical extension",
             )
 
+    def test_rfc3161_current_crl_rejects_retirement_reason_with_earlier_invalidity_date(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"current CRL retirement reason remains revoked under strict policy"
+            response = tsa.issue(data)
+            clean_current_crl = tsa.generate_crl(root / "current-clean.crl")
+
+            accepted = verify_rfc3161_timestamp(
+                data,
+                response,
+                tsa.ca_cert,
+                tsa.tsa_cert,
+                historical_tsa_crl_file=tsa.historical_crl,
+                current_tsa_crl_file=clean_current_crl,
+                require_tsa_revocation=True,
+                now=datetime.now(timezone.utc),
+            )
+            self.assertEqual(accepted["status"], "verified")
+            generation_time = datetime.fromisoformat(
+                accepted["gen_time"].replace("Z", "+00:00")
+            )
+
+            # Make the current CRL's revocationDate strictly later than genTime,
+            # while invalidityDate records an earlier suspected invalidity.
+            target = generation_time.replace(microsecond=0) + timedelta(seconds=2)
+            wait_seconds = (target - datetime.now(timezone.utc)).total_seconds()
+            if wait_seconds > 0:
+                time.sleep(wait_seconds)
+            now = datetime.now(timezone.utc)
+            revocation_date = now - timedelta(seconds=1)
+            self.assertGreater(revocation_date, generation_time)
+
+            tsa_certificate = x509.load_pem_x509_certificate(
+                tsa.tsa_cert.read_bytes()
+            )
+            ca_certificate = x509.load_pem_x509_certificate(
+                tsa.ca_cert.read_bytes()
+            )
+            ca_private_key = serialization.load_pem_private_key(
+                tsa.ca_key.read_bytes(), password=None
+            )
+            revoked_entry = (
+                x509.RevokedCertificateBuilder()
+                .serial_number(tsa_certificate.serial_number)
+                .revocation_date(revocation_date)
+                .add_extension(
+                    x509.CRLReason(x509.ReasonFlags.cessation_of_operation),
+                    critical=False,
+                )
+                .add_extension(
+                    x509.InvalidityDate(generation_time - timedelta(minutes=5)),
+                    critical=False,
+                )
+                .build()
+            )
+            current_crl = (
+                x509.CertificateRevocationListBuilder()
+                .issuer_name(ca_certificate.subject)
+                .last_update(now - timedelta(seconds=1))
+                .next_update(now + timedelta(days=2))
+                .add_extension(
+                    x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                        ca_certificate.public_key()
+                    ),
+                    critical=False,
+                )
+                .add_extension(x509.CRLNumber(5000), critical=False)
+                .add_revoked_certificate(revoked_entry)
+                .sign(private_key=ca_private_key, algorithm=hashes.SHA256())
+            )
+            current_crl_path = root / "current-retirement-reason.crl"
+            current_crl_path.write_bytes(
+                current_crl.public_bytes(serialization.Encoding.PEM)
+            )
+
+            with self.assertRaisesRegex(
+                RegistryHistoryError,
+                "current_tsa_certificate_or_intermediate_revoked_or_crl_invalid",
+            ):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    tsa.ca_cert,
+                    tsa.tsa_cert,
+                    historical_tsa_crl_file=tsa.historical_crl,
+                    current_tsa_crl_file=current_crl_path,
+                    require_tsa_revocation=True,
+                    now=now,
+                )
+
     def test_rfc3161_rejects_duplicate_serial_remove_from_crl_before_openssl(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
