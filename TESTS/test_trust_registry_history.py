@@ -498,7 +498,6 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             cursor = field_end
         self.assertGreaterEqual(len(fields), 6)
         self.assertIn(fields[4][0], (0x17, 0x18), "nextUpdate must be the optional fifth field")
-
         # TBSCertList.nextUpdate is optional. Remove only that field and re-sign
         # the exact modified TBSCertList so the verifier receives a valid CRL.
         tbs_without_next_update = encode_tlv(0x30, b"".join(fields[:4] + fields[5:]))
@@ -997,8 +996,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     + "        X509v3 Authority Key Identifier:\n"
                     "            01:02\n"
                     "        X509v3 CRL Number:\n"
-                    "            2\n"
-                )
+                    "            2\n"                )
                 with self.assertRaisesRegex(
                     RegistryHistoryError,
                     "test_crl_issuing_distribution_point_unsupported",
@@ -1497,7 +1495,6 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 now=issued_at + timedelta(hours=2),
             )
             self.assertEqual(report["status"], "verified")
-
     def test_rfc3161_rejects_root_ca_not_yet_valid_at_gen_time(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -1997,8 +1994,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 if result.returncode:
                     self.fail(
                         f"OpenSSL command failed: {args!r}; "
-                        f"stdout={result.stdout}; stderr={result.stderr}"
-                    )
+                        f"stdout={result.stdout}; stderr={result.stderr}"                    )
 
             run_openssl(
                 "req", "-x509", "-newkey", "rsa:2048", "-nodes",
@@ -2497,8 +2493,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             pathlen_current_bundle = root / "pathlen-current-bundle.pem"
             pathlen_current_bundle.write_bytes(
                 current_root.read_bytes()
-                + mismatch_crl.read_bytes()
-                + child_crl.read_bytes()
+                + mismatch_crl.read_bytes()                + child_crl.read_bytes()
             )
             with self.assertRaisesRegex(
                 RegistryHistoryError,
@@ -2997,8 +2992,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             with self.assertRaisesRegex(
                 RegistryHistoryError,
                 "historical_tsa_crl_stale_or_not_yet_valid",
-            ):
-                verify_historical_window(
+            ):                verify_historical_window(
                     "historical-after-this-update.crl",
                     generation_time + timedelta(seconds=1),
                     generation_time + timedelta(seconds=60),
@@ -3173,6 +3167,9 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 ca_private_key = serialization.load_pem_private_key(
                     tsa.ca_key.read_bytes(), password=None
                 )
+                ca_certificate = x509.load_pem_x509_certificate(
+                    tsa.ca_cert.read_bytes()
+                )
                 original = x509.load_pem_x509_certificate(tsa.tsa_cert.read_bytes())
                 if case == "issuer_without_serial":
                     # GeneralNames [1] contains a directoryName [4] holding
@@ -3185,8 +3182,16 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                         ),
                     )
                 else:
+                    # Use the actual issuer certificate serial. This isolates
+                    # the missing authorityCertIssuer field from a serial mismatch.
+                    issuer_serial = ca_certificate.serial_number
+                    serial_bytes = issuer_serial.to_bytes(
+                        max(1, (issuer_serial.bit_length() + 7) // 8), "big"
+                    )
+                    if serial_bytes[0] & 0x80:
+                        serial_bytes = b"\\x00" + serial_bytes
                     malformed_aki_der = encode_tlv(
-                        0x30, encode_tlv(0x82, b"\x01")
+                        0x30, encode_tlv(0x82, serial_bytes)
                     )
                 builder = (
                     x509.CertificateBuilder()
@@ -3213,6 +3218,10 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     malformed_certificate.public_bytes(serialization.Encoding.PEM)
                 )
 
+                # Both CRLs must be created before issuing the token so their
+                # thisUpdate cannot fall after the token's genTime.
+                historical_crl = tsa.generate_crl(root / "historical-malformed-aki.crl")
+                current_crl = tsa.generate_crl(root / "current-malformed-aki.crl")
                 data = f"reject malformed AKI pair: {case}".encode("ascii")
                 response = tsa.issue(data)
                 trust_verification_results = []
@@ -3227,42 +3236,37 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                         trust_verification_results.append(result)
                     return result
 
-                expected_error = (
-                    "tsa_certificate_aki_issuer_serial_unpaired"
-                    if case == "issuer_without_serial"
-                    else "rfc3161_signature_or_trust_verification_failed"
-                )
                 with patch(
                     "trust_registry_history._run_bounded_process",
                     side_effect=capture_trust_verification,
                 ):
-                    with self.assertRaisesRegex(RegistryHistoryError, expected_error):
-                        verify_rfc3161_timestamp(data, response, tsa.ca_cert)
+                    with self.assertRaisesRegex(
+                        RegistryHistoryError,
+                        "tsa_certificate_aki_issuer_serial_unpaired",
+                    ):
+                        verify_rfc3161_timestamp(
+                            data,
+                            response,
+                            tsa.ca_cert,
+                            historical_tsa_crl_file=historical_crl,
+                            current_tsa_crl_file=current_crl,
+                            require_tsa_revocation=True,
+                            now=datetime.now(timezone.utc),
+                        )
 
-                if case == "issuer_without_serial":
-                    self.assertTrue(
-                        path_validation_results,
-                        "OpenSSL certificate path validation was not reached",
-                    )
-                    self.assertEqual(
-                        path_validation_results[0].returncode,
-                        0,
-                        "OpenSSL should accept this malformed pair before the application guard",
-                    )
-                    self.assertFalse(
-                        trust_verification_results,
-                        "application AKI validation should reject before token verification",
-                    )
-                else:
-                    self.assertTrue(
-                        trust_verification_results,
-                        "OpenSSL RFC 3161 trust verification was not reached",
-                    )
-                    self.assertNotEqual(
-                        trust_verification_results[0].returncode,
-                        0,
-                        "OpenSSL accepted a certificate with an unpaired AKI field",
-                    )
+                self.assertTrue(
+                    path_validation_results,
+                    "OpenSSL certificate path validation was not reached",
+                )
+                self.assertEqual(
+                    path_validation_results[0].returncode,
+                    0,
+                    "OpenSSL should accept this malformed pair before the application guard",
+                )
+                self.assertFalse(
+                    trust_verification_results,
+                    "application AKI validation should reject before token verification",
+                )
 
     def test_rfc3161_resolves_one_octet_aki_ski_with_same_dn_trust_anchors(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -3497,8 +3501,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             response.write_bytes(b"synthetic timestamp response")
             ca_file.write_text("synthetic trusted CA", encoding="utf-8")
             with patch(
-                "trust_registry_history.verify_rfc3161_timestamp",
-                return_value={
+                "trust_registry_history.verify_rfc3161_timestamp",                return_value={
                     "status": "verified",
                     "gen_time": "2026-11-28T12:00:00+00:00",
                     "verification": "openssl_ts_verify_with_host_supplied_ca",
@@ -3997,8 +4000,7 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     "key_id": "old-key", "status": "retired",
                     "retired_at": "2026-06-02T12:00:00Z",
                     "public_key_sha256": "1" * 64,
-                },
-                {
+                },                {
                     "key_id": "new-key", "status": "revoked",
                     "public_key_sha256": "2" * 64,
                 },
