@@ -182,7 +182,7 @@ class ArchivalVerificationTests(unittest.TestCase):
         )
         timestamp = {
             "status": "verified",
-            "gen_time": (issued_at + timedelta(seconds=600)).isoformat(),
+            "gen_time": issued_at.isoformat(),
             "verification": "openssl_ts_verify_with_host_supplied_ca",
         }
         response, ca_bundle = self._timestamp_files()
