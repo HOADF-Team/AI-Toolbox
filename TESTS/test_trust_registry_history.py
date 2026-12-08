@@ -3156,17 +3156,27 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     verify_rfc3161_timestamp(data, response, tsa.ca_cert)
 
     def test_rfc3161_rejects_unpaired_aki_authority_issuer_and_serial(self) -> None:
+        def encode_length(length: int) -> bytes:
+            if length < 0x80:
+                return bytes([length])
+            encoded = length.to_bytes((length.bit_length() + 7) // 8, "big")
+            return bytes([0x80 | len(encoded)]) + encoded
+
+        def encode_tlv(tag: int, value: bytes) -> bytes:
+            return bytes([tag]) + encode_length(len(value)) + value
+
         malformed_cases = (
-            ("issuer_without_serial", True),
-            ("serial_without_issuer", False),
+            ("issuer_without_serial", encode_tlv(
+                0x30, encode_tlv(0xA1, encode_tlv(0x82, b"ca.example.test"))
+            )),
+            ("serial_without_issuer", encode_tlv(
+                0x30, encode_tlv(0x82, b"\x01")
+            )),
         )
-        for case, include_issuer in malformed_cases:
+        for case, malformed_aki_der in malformed_cases:
             with self.subTest(case=case), tempfile.TemporaryDirectory() as temp_dir:
                 root = Path(temp_dir)
                 tsa = LocalRfc3161TSA(root)
-                ca_certificate = x509.load_pem_x509_certificate(
-                    tsa.ca_cert.read_bytes()
-                )
                 ca_private_key = serialization.load_pem_private_key(
                     tsa.ca_key.read_bytes(), password=None
                 )
@@ -3185,15 +3195,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                         builder = builder.add_extension(
                             extension.value, critical=extension.critical
                         )
-                authority_issuer = (
-                    [x509.DirectoryName(ca_certificate.issuer)]
-                    if include_issuer else None
-                )
-                authority_serial = (
-                    None if include_issuer else ca_certificate.serial_number
-                )
-                malformed_aki = x509.AuthorityKeyIdentifier(
-                    None, authority_issuer, authority_serial
+                malformed_aki = x509.UnrecognizedExtension(
+                    ObjectIdentifier("2.5.29.35"), malformed_aki_der
                 )
                 malformed_certificate = (
                     builder.add_extension(malformed_aki, critical=False)
