@@ -1193,6 +1193,47 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 ):
                     self._validate_test_crl_extensions(text)
 
+
+    def test_crl_required_extensions_recognizes_supported_aki_issuer_general_names(
+        self,
+    ) -> None:
+        # These labels are the actual OpenSSL 3.5.5 text forms produced for
+        # GeneralName values supported by cryptography's X.509 API.
+        issuer_names = (
+            "DirName:/CN=AKI Test CA",
+            "DNS:ca.example.test",
+            "email:ca@example.test",
+            "URI:https://ca.example.test/crl",
+            "IP Address:192.0.2.9",
+            "Registered ID:1.2.3.4.5",
+            "othername: 1.2.3.4.6:foo",
+        )
+        for issuer_name in issuer_names:
+            with self.subTest(issuer_name=issuer_name):
+                paired = (
+                    "        X509v3 Authority Key Identifier:\n"
+                    "            keyid:01:02:03\n"
+                    f"            {issuer_name}\n"
+                    "            serial:2A\n"
+                    "        X509v3 CRL Number:\n"
+                    "            1\n"
+                )
+                self._validate_test_crl_extensions(paired)
+
+                unpaired = (
+                    "        X509v3 Authority Key Identifier:\n"
+                    "            keyid:01:02:03\n"
+                    f"            {issuer_name}\n"
+                    "        X509v3 CRL Number:\n"
+                    "            1\n"
+                )
+                with self.assertRaisesRegex(
+                    RegistryHistoryError,
+                    "test_crl_authority_key_identifier_invalid",
+                ):
+                    self._validate_test_crl_extensions(unpaired)
+
+
     def test_bounded_file_reader_rejects_oversized_temporary_output(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "oversized.pem"
@@ -2405,8 +2446,8 @@ class TrustRegistryHistoryTests(unittest.TestCase):
             no_ca_crlnum = root / "no-ca-crlnum"
             no_ca_new.mkdir()
             no_ca_db.write_text("", encoding="ascii")
-            no_ca_serial.write_text("1000\\n", encoding="ascii")
-            no_ca_crlnum.write_text("5000\\n", encoding="ascii")
+            no_ca_serial.write_text("1000\n", encoding="ascii")
+            no_ca_crlnum.write_text("5000\n", encoding="ascii")
             no_ca_config = root / "no-ca-intermediate.cnf"
             no_ca_config.write_text(
                 no_crlsign_config.read_text(encoding="utf-8")
