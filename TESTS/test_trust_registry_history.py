@@ -10,6 +10,7 @@ import time
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -584,6 +585,171 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 "\\n".join(historical_crl_stderr).lower(),
                 r"key usage does not include crl signing",
             )
+
+    @staticmethod
+    def _crl_with_rewritten_revoked_serial(
+        crl_der: bytes, private_key: Any, serial_content: bytes
+    ) -> bytes:
+        """Rewrite a revoked-entry serial INTEGER and re-sign the CRL."""
+        def read_tlv(data: bytes, offset: int) -> tuple[int, int, int]:
+            if offset < 0 or offset + 2 > len(data):
+                raise AssertionError("truncated CRL DER")
+            tag = data[offset]
+            cursor = offset + 1
+            first_length = data[cursor]
+            cursor += 1
+            if first_length < 0x80:
+                length = first_length
+            else:
+                count = first_length & 0x7F
+                if count == 0 or count > 4 or cursor + count > len(data):
+                    raise AssertionError("invalid CRL DER length")
+                length = int.from_bytes(data[cursor:cursor + count], "big")
+                cursor += count
+            end = cursor + length
+            if end > len(data):
+                raise AssertionError("truncated CRL DER value")
+            return tag, cursor, end
+
+        def encode_tlv(tag: int, value: bytes) -> bytes:
+            length = len(value)
+            if length < 0x80:
+                encoded_length = bytes((length,))
+            else:
+                raw = length.to_bytes((length.bit_length() + 7) // 8, "big")
+                encoded_length = bytes((0x80 | len(raw),)) + raw
+            return bytes((tag,)) + encoded_length + value
+
+        def split_children(data: bytes, start: int, end: int) -> list[bytes]:
+            result: list[bytes] = []
+            offset = start
+            while offset < end:
+                _, _, child_end = read_tlv(data, offset)
+                result.append(data[offset:child_end])
+                offset = child_end
+            if offset != end:
+                raise AssertionError("misaligned CRL DER children")
+            return result
+
+        outer_tag, outer_start, outer_end = read_tlv(crl_der, 0)
+        if outer_tag != 0x30 or outer_end != len(crl_der):
+            raise AssertionError("invalid CertificateList")
+        outer_fields = split_children(crl_der, outer_start, outer_end)
+        if len(outer_fields) != 3:
+            raise AssertionError("unexpected CertificateList fields")
+        tbs = outer_fields[0]
+        tbs_tag, tbs_start, tbs_end = read_tlv(tbs, 0)
+        if tbs_tag != 0x30 or tbs_end != len(tbs):
+            raise AssertionError("invalid TBSCertList")
+        fields = split_children(tbs, tbs_start, tbs_end)
+
+        offset = 1 if fields[0][0] == 0x02 else 0
+        offset += 3  # signature, issuer, thisUpdate
+        if fields[offset][0] in (0x17, 0x18):
+            offset += 1  # optional nextUpdate
+        if offset >= len(fields) or fields[offset][0] != 0x30:
+            raise AssertionError("CRL has no revokedCertificates sequence")
+
+        _, entries_start, entries_end = read_tlv(fields[offset], 0)
+        entries = split_children(fields[offset], entries_start, entries_end)
+        if not entries:
+            raise AssertionError("CRL has no revoked entries")
+        entry_tag, entry_start, entry_end = read_tlv(entries[0], 0)
+        if entry_tag != 0x30:
+            raise AssertionError("invalid revoked entry")
+        entry_fields = split_children(entries[0], entry_start, entry_end)
+        serial_tag, _, _ = read_tlv(entry_fields[0], 0)
+        if serial_tag != 0x02:
+            raise AssertionError("revoked entry has no serial INTEGER")
+        entry_fields[0] = encode_tlv(0x02, serial_content)
+        entries[0] = encode_tlv(0x30, b"".join(entry_fields))
+        fields[offset] = encode_tlv(0x30, b"".join(entries))
+        rebuilt_tbs = encode_tlv(0x30, b"".join(fields))
+
+        signature = private_key.sign(
+            rebuilt_tbs, padding.PKCS1v15(), hashes.SHA256()
+        )
+        signature_bit_string = encode_tlv(0x03, b"\x00" + signature)
+        return encode_tlv(
+            0x30, rebuilt_tbs + outer_fields[1] + signature_bit_string
+        )
+
+    def _assert_rfc3161_rejects_nonpositive_crl_serial(
+        self, serial_content: bytes, expected_error: str
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"CRL revoked entry serial numbers must be positive"
+            response = tsa.issue(data)
+            now = datetime.now(timezone.utc)
+            tsa_certificate = x509.load_pem_x509_certificate(
+                tsa.tsa_cert.read_bytes()
+            )
+            ca_certificate = x509.load_pem_x509_certificate(
+                tsa.ca_cert.read_bytes()
+            )
+            ca_private_key = serialization.load_pem_private_key(
+                tsa.ca_key.read_bytes(), password=None
+            )
+            revoked_entry = (
+                x509.RevokedCertificateBuilder()
+                .serial_number(tsa_certificate.serial_number)
+                .revocation_date(now - timedelta(minutes=2))
+                .build()
+            )
+            crl = (
+                x509.CertificateRevocationListBuilder()
+                .issuer_name(ca_certificate.subject)
+                .last_update(now - timedelta(minutes=5))
+                .next_update(now + timedelta(days=2))
+                .add_extension(
+                    x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                        ca_certificate.public_key()
+                    ),
+                    critical=False,
+                )
+                .add_extension(x509.CRLNumber(9001), critical=False)
+                .add_revoked_certificate(revoked_entry)
+                .sign(private_key=ca_private_key, algorithm=hashes.SHA256())
+            )
+            malformed_der = self._crl_with_rewritten_revoked_serial(
+                crl.public_bytes(serialization.Encoding.DER),
+                ca_private_key,
+                serial_content,
+            )
+            encoded = base64.b64encode(malformed_der)
+            pem = (
+                b"-----BEGIN X509 CRL-----\n"
+                + b"\n".join(encoded[i:i + 64] for i in range(0, len(encoded), 64))
+                + b"\n-----END X509 CRL-----\n"
+            )
+            historical_crl = root / "historical-nonpositive-serial.crl"
+            current_crl = root / "current-nonpositive-serial.crl"
+            historical_crl.write_bytes(pem)
+            current_crl.write_bytes(pem)
+
+            with self.assertRaisesRegex(RegistryHistoryError, expected_error):
+                verify_rfc3161_timestamp(
+                    data,
+                    response,
+                    tsa.ca_cert,
+                    tsa.tsa_cert,
+                    historical_tsa_crl_file=historical_crl,
+                    current_tsa_crl_file=current_crl,
+                    require_tsa_revocation=True,
+                    now=now,
+                )
+
+    def test_rfc3161_rejects_zero_serial_in_crl_revoked_entry(self) -> None:
+        self._assert_rfc3161_rejects_nonpositive_crl_serial(
+            b"\x00", "historical_tsa_crl_revoked_serial_invalid"
+        )
+
+    def test_rfc3161_rejects_negative_serial_in_crl_revoked_entry(self) -> None:
+        self._assert_rfc3161_rejects_nonpositive_crl_serial(
+            b"\x80", "historical_tsa_crl_revoked_serial_invalid"
+        )
 
     def test_rfc3161_rejects_duplicate_serial_remove_from_crl_before_openssl(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

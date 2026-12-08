@@ -314,6 +314,82 @@ def _validate_crl_signature_algorithm_identifiers(der: bytes, label: str) -> Non
         raise RegistryHistoryError(f"{label}_crl_signature_algorithm_invalid") from exc
 
 
+def _validate_crl_revoked_serial_numbers(der: bytes, label: str) -> None:
+    """Reject revoked-certificate entries whose serial INTEGER is not positive DER."""
+    try:
+        outer_tag, outer_start, outer_end = _read_der_tlv(der, 0)
+        if outer_tag != 0x30 or outer_end != len(der):
+            raise ValueError("invalid CertificateList sequence")
+        tbs_tag, tbs_start, tbs_end = _read_der_tlv(der, outer_start)
+        if tbs_tag != 0x30 or tbs_end > outer_end:
+            raise ValueError("invalid TBSCertList sequence")
+
+        def read_tbs_field(offset: int) -> tuple[int, int, int]:
+            field_tag, field_start, field_end = _read_der_tlv(der, offset)
+            if field_end > tbs_end:
+                raise ValueError("TBSCertList field exceeds its sequence")
+            return field_tag, field_start, field_end
+
+        offset = tbs_start
+        tag, _, field_end = read_tbs_field(offset)
+        if tag == 0x02:  # optional version
+            offset = field_end
+
+        # signature, issuer, and thisUpdate are mandatory.
+        for expected_tag in (0x30, 0x30):
+            tag, _, field_end = read_tbs_field(offset)
+            if tag != expected_tag:
+                raise ValueError("invalid TBSCertList field order")
+            offset = field_end
+        tag, _, field_end = read_tbs_field(offset)
+        if tag not in (0x17, 0x18):
+            raise ValueError("missing TBSCertList thisUpdate")
+        offset = field_end
+
+        # nextUpdate is optional and precedes revokedCertificates.
+        tag, _, field_end = read_tbs_field(offset)
+        if tag in (0x17, 0x18):
+            offset = field_end
+            tag, _, field_end = read_tbs_field(offset)
+        if tag != 0x30:
+            return
+
+        _, entries_start, entries_end = _read_der_tlv(der, offset)
+        if entries_end > tbs_end:
+            raise ValueError("revokedCertificates exceeds TBSCertList")
+        entry_offset = entries_start
+        while entry_offset < entries_end:
+            entry_tag, entry_start, entry_end = _read_der_tlv(der, entry_offset)
+            if entry_tag != 0x30 or entry_end > entries_end:
+                raise ValueError("invalid revoked-certificate entry")
+            serial_tag, serial_start, serial_end = _read_der_tlv(der, entry_start)
+            if serial_tag != 0x02 or serial_end > entry_end:
+                raise ValueError("missing revoked-certificate serial")
+            serial = der[serial_start:serial_end]
+            if (
+                not serial
+                or serial[0] & 0x80
+                or (len(serial) > 1 and serial[0] == 0 and not serial[1] & 0x80)
+                or not any(serial)
+            ):
+                raise RegistryHistoryError(f"{label}_crl_revoked_serial_invalid")
+
+            date_tag, _, date_end = _read_der_tlv(der, serial_end)
+            if date_tag not in (0x17, 0x18) or date_end > entry_end:
+                raise ValueError("missing revoked-certificate revocationDate")
+            if date_end < entry_end:
+                extensions_tag, _, extensions_end = _read_der_tlv(der, date_end)
+                if extensions_tag != 0x30 or extensions_end != entry_end:
+                    raise ValueError("invalid revoked-certificate entry extensions")
+            entry_offset = entry_end
+        if entry_offset != entries_end:
+            raise ValueError("misaligned revoked-certificate entries")
+    except RegistryHistoryError:
+        raise
+    except (IndexError, TypeError, ValueError) as exc:
+        raise RegistryHistoryError(f"{label}_crl_revoked_entry_invalid") from exc
+
+
 def _validate_crl_required_extensions(text: str, label: str) -> tuple[str, int]:
     """Require RFC 5280 CRL Authority Key Identifier and CRL Number extensions."""
     lines = text.splitlines()
@@ -1329,6 +1405,7 @@ def verify_rfc3161_timestamp(
                     except (binascii.Error, ValueError) as exc:
                         raise RegistryHistoryError(f"{label}_crl_invalid") from exc
                     _validate_crl_signature_algorithm_identifiers(crl_der, label)
+                    _validate_crl_revoked_serial_numbers(crl_der, label)
                     crl_path.write_bytes(block + b"\n")
                     try:
                         parsed_crl = _run_bounded_process(
