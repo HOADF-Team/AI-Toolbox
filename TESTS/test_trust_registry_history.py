@@ -489,6 +489,102 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                 r"error 23 .*certificate revoked",
             )
 
+    def test_rfc3161_rejects_crl_issuer_without_crl_sign_key_usage(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            tsa = LocalRfc3161TSA(root)
+            data = b"CRL issuer certificate must authorize CRL signing"
+            response = tsa.issue(data)
+            now = datetime.now(timezone.utc)
+            ca_certificate = x509.load_pem_x509_certificate(
+                tsa.ca_cert.read_bytes()
+            )
+            ca_private_key = serialization.load_pem_private_key(
+                tsa.ca_key.read_bytes(), password=None
+            )
+
+            # Preserve the trusted CA identity and signing key while removing
+            # only cRLSign. The TSA certificate and CRLs remain correctly
+            # signed, so the failure must occur at CRL issuer authorization.
+            replacement_builder = (
+                x509.CertificateBuilder()
+                .subject_name(ca_certificate.subject)
+                .issuer_name(ca_certificate.issuer)
+                .public_key(ca_certificate.public_key())
+                .serial_number(ca_certificate.serial_number)
+                .not_valid_before(ca_certificate.not_valid_before_utc)
+                .not_valid_after(ca_certificate.not_valid_after_utc)
+            )
+            for extension in ca_certificate.extensions:
+                if isinstance(extension.value, x509.KeyUsage):
+                    replacement_builder = replacement_builder.add_extension(
+                        x509.KeyUsage(
+                            digital_signature=False,
+                            content_commitment=False,
+                            key_encipherment=False,
+                            data_encipherment=False,
+                            key_agreement=False,
+                            key_cert_sign=True,
+                            crl_sign=False,
+                            encipher_only=None,
+                            decipher_only=None,
+                        ),
+                        critical=extension.critical,
+                    )
+                else:
+                    replacement_builder = replacement_builder.add_extension(
+                        extension.value, critical=extension.critical
+                    )
+            replacement_ca = replacement_builder.sign(
+                private_key=ca_private_key, algorithm=hashes.SHA256()
+            )
+            tsa.ca_cert.write_bytes(
+                replacement_ca.public_bytes(serialization.Encoding.PEM)
+            )
+            current_crl = tsa.generate_crl(root / "current-no-crl-sign.crl")
+
+            real_run = trust_registry_history._run_bounded_process
+            historical_crl_stderr: list[str] = []
+
+            def capture_historical_crl_verifier(command, *args, **kwargs):
+                result = real_run(command, *args, **kwargs)
+                if (
+                    command[:2] == ["openssl", "verify"]
+                    and "-CRLfile" in command
+                    and "-attime" in command
+                    and "-no_check_time" not in command
+                ):
+                    historical_crl_stderr.append(result.stderr or "")
+                return result
+
+            with patch(
+                "trust_registry_history._run_bounded_process",
+                side_effect=capture_historical_crl_verifier,
+            ):
+                with self.assertRaisesRegex(
+                    RegistryHistoryError,
+                    "historical_tsa_revocation_or_crl_verification_failed",
+                ):
+                    verify_rfc3161_timestamp(
+                        data,
+                        response,
+                        tsa.ca_cert,
+                        tsa.tsa_cert,
+                        historical_tsa_crl_file=tsa.historical_crl,
+                        current_tsa_crl_file=current_crl,
+                        require_tsa_revocation=True,
+                        now=now,
+                    )
+
+            self.assertTrue(
+                historical_crl_stderr,
+                "OpenSSL historical CRL verification was not reached",
+            )
+            self.assertRegex(
+                "\\n".join(historical_crl_stderr).lower(),
+                r"key usage does not include crl signing",
+            )
+
     def test_rfc3161_rejects_duplicate_serial_remove_from_crl_before_openssl(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
