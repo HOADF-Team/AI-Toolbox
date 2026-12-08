@@ -153,6 +153,12 @@ def verify_archived_bundle(
         history_report = verify_registry_history(
             history_records, history_checkpoint, registry_snapshots
         )
+        history_events = history_report["events"]
+        if (
+            history_events
+            and resolved["registry_sha256"] != history_events[-1]["registry_sha256"]
+        ):
+            raise RegistryHistoryError("registry_history_current_snapshot_mismatch")
         key_id = resolved["trusted_key_id"]
         key_events = [
             event for event in history_report["events"]
