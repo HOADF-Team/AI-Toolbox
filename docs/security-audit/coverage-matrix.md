@@ -1,8 +1,8 @@
-# Security audit coverage matrix
+| CRL-AKI-ISSUER-SERIAL-PAIR-001 | CRL Authority Key Identifier `authorityCertIssuer` and `authorityCertSerialNumber` must be both present or both absent when `keyIdentifier` is present | Negative / boundary / regression | `TESTS/test_trust_registry_history.py::TrustRegistryHistoryTests.test_crl_required_extensions_reject_unpaired_aki_issuer_and_serial`, `scripts/trust_registry_history.py::_validate_crl_required_extensions` | Reject issuer-only and serial-only optional AKI fields with the CRL AKI invalid error before OpenSSL revocation verification | Local OpenSSL 3.5.5 probe confirmed that correctly signed CRLs with either unpaired form parse and pass `openssl verify -crl_check`; application parser previously ignored the unpaired fields. Regression and CI pending | `92200601` / pending PR | 2026-12-08 | IN_PROGRESS |\n# Security audit coverage matrix
 
 Last verified: 2026-12-08
 Repository: `HOADF-Team/AI-Toolbox`
-Baseline `main`: `8a934a74300e1bf754ab2fd00c2dd71f1228331a`
+Baseline `main`: `922006011f2e528bb4c329f02106f6cc0423d5bf`
 
 > Scope: evidence-backed register for the TSA / RFC 3161 certificate-path validation and revocation scenarios, plus shared security-critical file-handling primitives reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
 
