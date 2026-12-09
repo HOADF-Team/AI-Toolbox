@@ -619,6 +619,18 @@ def execute_with_adapter(
         if not isinstance(supplied_envelope, dict):
             stopped_reason = f"invalid_plan_envelope:{stage_id}"
             break
+        # The contract's declared root reference is the trust anchor for stage 1.
+        # Do not let a modified plan redirect the adapter and defer detection
+        # until the final handoff-chain check, which runs after adapter execution.
+        if index == 0 and "root_input_ref" in contract:
+            declared_root_ref = contract.get("root_input_ref")
+            if (
+                not isinstance(declared_root_ref, str)
+                or not declared_root_ref.strip()
+                or supplied_envelope.get("input_ref") != declared_root_ref
+            ):
+                stopped_reason = "plan_root_input_ref_mismatch"
+                break
         supplied_stage = supplied_envelope.get("stage")
         if not isinstance(supplied_stage, dict) or (
             supplied_stage.get("id") != stage_id or supplied_stage.get("skill_id") != skill_id
