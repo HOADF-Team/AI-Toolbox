@@ -297,7 +297,8 @@ def create_runtime_archive(
         if relative in {"archive.json", MANIFEST_NAME}:
             raise RuntimeArchiveError("reserved_archive_path")
         normalized[relative] = source_name
-        for depth in range(1, len(relative_path.parts)):            archive_directories.add("/".join(relative_path.parts[:depth]))
+        for depth in range(1, len(relative_path.parts)):
+            archive_directories.add("/".join(relative_path.parts[:depth]))
         if len(archive_directories) > MAX_ARCHIVE_DIRECTORIES:
             raise RuntimeArchiveError("archive_directory_count_limit_exceeded")
 
