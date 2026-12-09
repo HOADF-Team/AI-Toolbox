@@ -984,6 +984,56 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         self.assertEqual(observed[0][1], root_data)
         self.assertEqual(observed[1][1], resolver.resolve("handoff:crypto-security").data)
 
+    def test_content_bound_handoff_rejects_non_string_binding_keys_without_crashing(self) -> None:
+        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:"))
+        root_ref = self.contract.get("root_input_ref", "scenario:demo")
+        root = resolver.put(root_ref, b"root", media_type="text/plain", storage_version="root-v1")
+        base_adapter, _ = self.adapter_for()
+
+        def malformed_binding(envelope: dict[str, Any]) -> dict[str, Any]:
+            result = base_adapter(envelope)
+            output_data = json.dumps(result, sort_keys=True).encode("utf-8")
+            stored = resolver.put(
+                result["output_ref"], output_data,
+                media_type="application/json", storage_version="output-v1",
+            )
+            provenance = result["artifact_provenance"]
+            provenance["envelope_version"] = "2.0"
+            provenance["content_binding_version"] = "1"
+            provenance["inputs"][0]["content_binding"] = dict(envelope["input_content_binding"])
+            provenance["payload"].update({
+                "output_sha256": hashlib.sha256(output_data).hexdigest(),
+                "output_size_bytes": len(output_data),
+                "output_media_type": "application/json",
+                "output_storage_version": stored.storage_version,
+            })
+            provenance["payload"]["stage_result_sha256"] = stage_result_sha256(result)
+            provenance["inputs"][0]["content_binding"][1] = "unexpected"
+            result["integrity_bundle"] = {"key_id": "test-key"}
+            return result
+
+        policy = {
+            "trusted_public_key": "/tmp/mock-public-key.pem",
+            "trusted_key_id": "test-key",
+            "evidence_root": "/tmp/mock-evidence",
+            "require_execution_context": True,
+            "run_id": "content-run-malformed-binding",
+        }
+        with patch("handoff_runtime.verify_integrity_bundle", return_value={"status": "verified"}):
+            report = execute_with_adapter(
+                self.contract, self.plan(), malformed_binding,
+                integrity_policy=policy,
+                artifact_resolver=resolver,
+                root_input_content_binding=root.content_binding(),
+            )
+
+        self.assertEqual(report["status"], "incomplete", report)
+        self.assertIn("invalid_stage_result", report["stopped_reason"])
+        self.assertIn(
+            "artifact_provenance:inputs_0_invalid_content_binding:content_binding_object_keys_must_be_strings",
+            report["stages"][0]["errors"],
+        )
+
     def test_content_bound_live_handoff_rejects_output_byte_substitution(self) -> None:
         resolver = InMemoryArtifactResolver(allowed_ref_prefixes=("scenario", "handoff:"))
         root_ref = self.contract.get("root_input_ref", "scenario:demo")
