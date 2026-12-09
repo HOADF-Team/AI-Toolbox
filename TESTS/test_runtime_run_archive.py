@@ -810,6 +810,22 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         with self.assertRaises(SafeFileError):
             write_regular_file(alias / "nested", "report.txt", b"data")
 
+    def test_writer_rejects_symlinked_relative_parent_component(self) -> None:
+        outside = self.root / "outside-relative-write"
+        outside.mkdir()
+        link = self.source / "linked-dir"
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable on this platform")
+
+        with self.assertRaises(SafeFileError):
+            write_regular_file(
+                self.source, "linked-dir/created.txt", b"must-not-escape"
+            )
+
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_writer_can_refuse_overwrite(self) -> None:
         target = self.source / "existing-report.txt"
         target.write_bytes(b"original")
