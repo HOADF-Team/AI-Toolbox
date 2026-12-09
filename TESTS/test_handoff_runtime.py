@@ -148,6 +148,28 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         self.assertEqual(report["status"], "incomplete")
         self.assertIn("invalid_stage_result", report["stopped_reason"])
 
+    def test_unhashable_provenance_enum_fields_fail_closed_without_crashing(self) -> None:
+        cases = (
+            ("producer", "kind", [], "invalid_producer_kind"),
+            ("verification", "status", {}, "invalid_verification_status"),
+        )
+        for parent, field, value, expected_error in cases:
+            with self.subTest(field=field):
+                adapter, _ = self.adapter_for()
+
+                def malformed(envelope: dict[str, Any]) -> dict[str, Any]:
+                    result = adapter(envelope)
+                    result["artifact_provenance"][parent][field] = value
+                    return result
+
+                report = execute_with_adapter(self.contract, self.plan(), malformed)
+                self.assertEqual(report["status"], "incomplete")
+                self.assertIn("invalid_stage_result", report["stopped_reason"])
+                self.assertIn(
+                    f"artifact_provenance:{expected_error}",
+                    report["stages"][0]["errors"],
+                )
+
     def test_invalid_provenance_is_rejected(self) -> None:
         adapter, _ = self.adapter_for()
         def invalid(envelope: dict[str, Any]) -> dict[str, Any]:
