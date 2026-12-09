@@ -1055,6 +1055,40 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         )
         self.assertEqual(calls, [])
 
+    def test_strict_approval_store_failure_blocks_before_adapter(self) -> None:
+        contract = json.loads(json.dumps(self.contract))
+        contract["stages"][0]["required_approvals"] = ["remote_access"]
+        run_id = "run-approval-store-failure-001"
+        approval = self._replay_bound_approval(run_id)
+        approvals = {"crypto-security": {"remote_access": approval}}
+        plan = build_workflow_plan(
+            contract, self.skill_map, self.make_root(), "Approval store failure test",
+            "scenario:approval-store-failure", SKILLS_REVISION, approvals,
+        )
+
+        class FailingApprovalStore:
+            def consume_many(self, records: list[dict[str, Any]], context: dict[str, str]) -> None:
+                raise OSError("approval ledger unavailable")
+
+        adapter, calls = self.adapter_for()
+        report = execute_with_adapter(
+            contract, plan, adapter, approvals,
+            approval_store=FailingApprovalStore(),
+            execution_context={
+                "run_id": run_id,
+                "workflow_id": contract["workflow_id"],
+                "task_ref": "scenario:approval-store-failure",
+            },
+            approval_verifier=lambda record: record.get("issuer") == "test-host",
+        )
+
+        self.assertEqual(calls, [])
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(
+            report["stopped_reason"],
+            "approval_store_unavailable:crypto-security",
+        )
+
     def test_strict_approval_rejects_reuse_across_runs(self) -> None:
         contract = json.loads(json.dumps(self.contract))
         contract["stages"][0]["required_approvals"] = ["remote_access"]
