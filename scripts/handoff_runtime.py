@@ -637,6 +637,28 @@ def execute_with_adapter(
         ):
             stopped_reason = f"plan_contract_stage_mismatch:{stage_id}"
             break
+        supplied_skill = supplied_envelope.get("skill")
+        expected_manifest_path = f"skills/{skill_id}/SKILL.md"
+        manifest_revision = (
+            supplied_skill.get("manifest_revision")
+            if isinstance(supplied_skill, dict) else None
+        )
+        expected_manifest_ref = (
+            f"https://github.com/HOADF-Team/Personal-AI-Library/blob/"
+            f"{manifest_revision}/{expected_manifest_path}"
+            if isinstance(manifest_revision, str) else None
+        )
+        if (
+            not isinstance(supplied_skill, dict)
+            or supplied_skill.get("manifest_available") is not True
+            or supplied_skill.get("manifest_path") != expected_manifest_path
+            or not isinstance(manifest_revision, str)
+            or len(manifest_revision) != 40
+            or any(ch not in "0123456789abcdef" for ch in manifest_revision)
+            or supplied_skill.get("manifest_ref") != expected_manifest_ref
+        ):
+            stopped_reason = f"plan_skill_manifest_mismatch:{stage_id}"
+            break
         requested = expected_stage.get("required_approvals", [])
         if not isinstance(requested, list) or any(
             not isinstance(action, str) or not action for action in requested

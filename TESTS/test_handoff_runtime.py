@@ -725,6 +725,24 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             "expires_at": expires_at,
         }
 
+    def test_tampered_skill_manifest_path_or_ref_blocks_before_adapter(self) -> None:
+        mutations = (
+            ("manifest_path", "../../outside/SKILL.md"),
+            ("manifest_ref", "https://attacker.example/skills/crypto-security/SKILL.md"),
+        )
+        for field, value in mutations:
+            with self.subTest(field=field):
+                plan = self.plan()
+                plan[0]["envelope"]["skill"][field] = value
+                adapter, calls = self.adapter_for()
+                report = execute_with_adapter(self.contract, plan, adapter)
+                self.assertEqual(calls, [])
+                self.assertEqual(report["status"], "incomplete")
+                self.assertEqual(
+                    report["stopped_reason"],
+                    "plan_skill_manifest_mismatch:crypto-security",
+                )
+
     def test_plan_root_input_ref_mismatch_blocks_before_adapter(self) -> None:
         contract = json.loads(json.dumps(self.contract))
         contract["root_input_ref"] = "artifact:trusted-root"
