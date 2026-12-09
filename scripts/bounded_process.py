@@ -67,7 +67,9 @@ def run_bounded_process(
         stderr=subprocess.PIPE,
         start_new_session=os.name == "posix",
     )
-    assert process.stdout is not None and process.stderr is not None
+    stdout_stream = process.stdout
+    stderr_stream = process.stderr
+    assert stdout_stream is not None and stderr_stream is not None
     output = {"stdout": bytearray(), "stderr": bytearray()}
     exceeded = threading.Event()
 
@@ -111,8 +113,8 @@ def run_bounded_process(
                 pass
 
     readers = [
-        threading.Thread(target=drain, args=(process.stdout, "stdout"), daemon=True),
-        threading.Thread(target=drain, args=(process.stderr, "stderr"), daemon=True),
+        threading.Thread(target=drain, args=(stdout_stream, "stdout"), daemon=True),
+        threading.Thread(target=drain, args=(stderr_stream, "stderr"), daemon=True),
     ]
     for reader in readers:
         reader.start()
@@ -141,7 +143,7 @@ def run_bounded_process(
         return any(worker.is_alive() for worker in workers)
 
     def close_finished_streams() -> None:
-        for stream, reader in zip((process.stdout, process.stderr), readers):
+        for stream, reader in zip((stdout_stream, stderr_stream), readers):
             if not reader.is_alive():
                 stream.close()
 
