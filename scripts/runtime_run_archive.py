@@ -487,6 +487,7 @@ def verify_runtime_archive(
     if actual_paths != set(declared):
         raise RuntimeArchiveError("archive_file_set_mismatch")
     verified = []
+    verified_metadata: bytes | None = None
     total_bytes = len(manifest_data)
     for relative in sorted(declared):
         try:
@@ -502,16 +503,16 @@ def verify_runtime_archive(
         digest = _sha256(data)
         if digest != entry["sha256"]:
             raise RuntimeArchiveError(f"archive_file_digest_mismatch:{relative}")
+        if relative == "archive.json":
+            verified_metadata = data
         if file_validator is not None:
             file_validator(relative, data)
         verified.append({"path": relative, "sha256": digest, "size": len(data)})
 
-    metadata_path = files.get("archive.json")
-    if metadata_path is None:
+    if verified_metadata is None:
         raise RuntimeArchiveError("archive_metadata_missing")
     try:
-        metadata_data = read_regular_file(root, "archive.json")
-        metadata = loads_strict(metadata_data.decode("utf-8"))
+        metadata = loads_strict(verified_metadata.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveError("archive_metadata_invalid_json") from exc
     if (
