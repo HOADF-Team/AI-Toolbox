@@ -159,6 +159,21 @@ class ArtifactProvenanceTests(unittest.TestCase):
             for error in validate_provenance_envelope(bad)["errors"]
         ))
 
+    def test_unhashable_enum_fields_fail_closed(self):
+        cases = (
+            (VALID, "producer", "kind", [], "invalid_producer_kind"),
+            (VALID, "verification", "status", {}, "invalid_verification_status"),
+            (make_v2(), "producer", "kind", {}, "invalid_producer_kind"),
+            (make_v2(), "verification", "status", [], "invalid_verification_status"),
+        )
+        for source, parent, field, value, expected_error in cases:
+            with self.subTest(envelope_version=source["envelope_version"], field=field):
+                bad = copy.deepcopy(source)
+                bad[parent][field] = value
+                report = validate_provenance_envelope(bad)
+                self.assertEqual(report["status"], "failed")
+                self.assertIn(expected_error, report["errors"])
+
     def test_unknown_envelope_version_fails_closed(self):
         bad = make_v2()
         bad["envelope_version"] = "3.0"
