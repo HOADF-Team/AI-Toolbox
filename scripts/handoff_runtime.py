@@ -719,6 +719,29 @@ def execute_with_adapter(
                 # A failed or unavailable ledger must never permit adapter execution.
                 stopped_reason = f"approval_store_unavailable:{stage_id}"
                 break
+        # Approval may expire while host authenticity verification, artifact
+        # resolution, or ledger I/O is in progress. Recheck the immutable host
+        # snapshot at the adapter boundary; an expired approval must never
+        # authorize a side effect merely because it was valid earlier.
+        late_invalid_approvals = {
+            action: _approval_errors(stage_id, action, stage_approvals[action])
+            for action in requested
+        }
+        late_invalid_approvals = {
+            action: errors for action, errors in late_invalid_approvals.items() if errors
+        }
+        if late_invalid_approvals:
+            stopped_reason = f"approval_required:{stage_id}:{','.join(late_invalid_approvals)}"
+            stage_reports.append({
+                "stage_id": stage_id,
+                "status": "blocked",
+                "errors": [
+                    f"action_approval:{action}:{error}"
+                    for action, errors in late_invalid_approvals.items()
+                    for error in errors
+                ],
+            })
+            break
         try:
             result = adapter(envelope)
         except Exception as exc:
