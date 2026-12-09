@@ -180,7 +180,8 @@ def verify_integrity_bundle(
     if bundle.get("algorithm") != "Ed25519":
         raise IntegrityVerificationError("unsupported_signature_algorithm")
     statement = bundle.get("statement")
-    if not isinstance(statement, dict) or statement.get("statement_version") not in {"1.0", "1.1"}:
+    statement_version = statement.get("statement_version") if isinstance(statement, dict) else None
+    if not isinstance(statement_version, str) or statement_version not in {"1.0", "1.1"}:
         raise IntegrityVerificationError("invalid_integrity_statement")
     if expected_execution_context is not None:
         if statement.get("statement_version") != "1.1":
