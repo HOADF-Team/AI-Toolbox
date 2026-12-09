@@ -49,6 +49,9 @@ def canonical_json_bytes(value: Any) -> bytes:
         ).encode("utf-8")
     except RecursionError as exc:
         raise IntegrityVerificationError("canonical_json_nesting_too_deep") from exc
+    except IntegrityVerificationError:
+        # Preserve the specific validation reason raised by _validate_json_tree.
+        raise
     except (TypeError, ValueError) as exc:
         raise IntegrityVerificationError("value_is_not_canonical_json") from exc
 
