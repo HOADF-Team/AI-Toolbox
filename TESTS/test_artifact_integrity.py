@@ -106,6 +106,20 @@ class ArtifactIntegrityTests(unittest.TestCase):
                 ):
                     self.verify(bundle=bad)
 
+    def test_deeply_nested_json_fails_with_typed_integrity_error(self) -> None:
+        nested_payload: dict[str, object] = {}
+        cursor = nested_payload
+        for _ in range(1100):
+            child: dict[str, object] = {}
+            cursor["nested"] = child
+            cursor = child
+
+        bad_envelope = {**self.envelope, "payload": nested_payload}
+        with self.assertRaisesRegex(
+            IntegrityVerificationError, "canonical_json_nesting_too_deep"
+        ):
+            self.verify(envelope=bad_envelope)
+
     def test_valid_signature_and_evidence_pass(self) -> None:
         report = self.verify()
         self.assertEqual(report["status"], "verified")
