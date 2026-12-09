@@ -297,8 +297,7 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             for path in self.destination.rglob("*")
             if path.is_file()
         )
-        with patch("runtime_run_archive.MAX_ARCHIVE_TOTAL_BYTES", total_size - 1):
-            with self.assertRaisesRegex(
+        with patch("runtime_run_archive.MAX_ARCHIVE_TOTAL_BYTES", total_size - 1):            with self.assertRaisesRegex(
                 RuntimeArchiveError, "archive_total_size_limit_exceeded"
             ):
                 verify_runtime_archive(self.destination)
@@ -597,8 +596,38 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             '"canonicalization":"python-json-sort-keys-compact-utf8-v1","entries":[]}',
             encoding="utf-8",
         )
-        with self.assertRaisesRegex(RuntimeArchiveError, "archive_manifest_invalid_json"):
-            verify_runtime_archive(self.destination)
+        with self.assertRaisesRegex(RuntimeArchiveError, "archive_manifest_invalid_json"):            verify_runtime_archive(self.destination)
+
+    def test_metadata_report_uses_manifest_verified_bytes_without_reopening(self) -> None:
+        import runtime_run_archive
+
+        self.create()
+        original_read = read_regular_file
+        metadata_reads = 0
+        substituted = json.dumps({
+            **self.metadata,
+            "archive_format": "hoadf.runtime-run-archive",
+            "archive_version": "1.0",
+            "run_id": "attacker-selected-run",
+        }).encode("utf-8")
+
+        def substitute_on_second_metadata_read(root, relative, *, max_bytes=64 * 1024 * 1024):
+            nonlocal metadata_reads
+            data = original_read(root, relative, max_bytes=max_bytes)
+            if relative == "archive.json":
+                metadata_reads += 1
+                if metadata_reads == 2:
+                    return substituted
+            return data
+
+        with patch(
+            "runtime_run_archive.read_regular_file",
+            side_effect=substitute_on_second_metadata_read,
+        ):
+            report = verify_runtime_archive(self.destination)
+
+        self.assertEqual(metadata_reads, 1)
+        self.assertEqual(report["run_id"], self.metadata["run_id"])
 
     def test_duplicate_metadata_key_is_rejected_after_manifest_integrity_passes(self) -> None:
         import hashlib
