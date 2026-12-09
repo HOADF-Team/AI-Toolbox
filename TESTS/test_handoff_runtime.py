@@ -397,8 +397,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             evidence_path.write_text(f"synthetic evidence for {stage_id}\n", encoding="utf-8")
             result["integrity_bundle"] = create_integrity_bundle(
                 envelope=result["artifact_provenance"],
-                key_id=key_id,
-                private_key=private_key,
+                key_id=key_id,                private_key=private_key,
                 trusted_public_key=public_key,
                 expected_public_key_sha256=fingerprint,
                 evidence_root=evidence_root,
@@ -725,6 +724,24 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             "expires_at": expires_at,
         }
 
+    def test_tampered_skill_manifest_path_or_ref_blocks_before_adapter(self) -> None:
+        mutations = (
+            ("manifest_path", "../../outside/SKILL.md"),
+            ("manifest_ref", "https://attacker.example/skills/crypto-security/SKILL.md"),
+        )
+        for field, value in mutations:
+            with self.subTest(field=field):
+                plan = self.plan()
+                plan[0]["envelope"]["skill"][field] = value
+                adapter, calls = self.adapter_for()
+                report = execute_with_adapter(self.contract, plan, adapter)
+                self.assertEqual(calls, [])
+                self.assertEqual(report["status"], "incomplete")
+                self.assertEqual(
+                    report["stopped_reason"],
+                    "plan_skill_manifest_mismatch:crypto-security",
+                )
+
     def test_plan_root_input_ref_mismatch_blocks_before_adapter(self) -> None:
         contract = json.loads(json.dumps(self.contract))
         contract["root_input_ref"] = "artifact:trusted-root"
@@ -797,7 +814,6 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             report["stopped_reason"],
             "approval_required:crypto-security:remote_access",
         )
-
     def test_unscoped_legacy_approval_does_not_authorize_stage(self) -> None:
         contract = json.loads(json.dumps(self.contract))
         contract["stages"][0]["required_approvals"] = ["remote_access"]
