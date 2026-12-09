@@ -6,6 +6,7 @@ import os
 import signal
 import subprocess
 import threading
+import time
 from io import BufferedReader
 from collections.abc import Sequence
 from typing import Any, BinaryIO, cast
@@ -120,6 +121,30 @@ def run_bounded_process(
         writer = threading.Thread(target=write_input, daemon=True)
         writer.start()
 
+    def join_workers() -> bool:
+        workers = ([writer] if writer is not None else []) + readers
+        cleanup_timeout = timeout
+        if cleanup_timeout is None and exceeded.is_set():
+            # Output overflow is itself a termination condition; do not let an
+            # escaped descendant keep the capture threads alive indefinitely.
+            cleanup_timeout = 1.0
+        deadline = (
+            None if cleanup_timeout is None
+            else time.monotonic() + cleanup_timeout
+        )
+        for worker in workers:
+            if deadline is None:
+                worker.join()
+            else:
+                remaining = max(0.0, deadline - time.monotonic())
+                worker.join(min(remaining, threading.TIMEOUT_MAX))
+        return any(worker.is_alive() for worker in workers)
+
+    def close_finished_streams() -> None:
+        for stream, reader in zip((process.stdout, process.stderr), readers):
+            if not reader.is_alive():
+                stream.close()
+
     try:
         returncode = process.wait(timeout=timeout)
         # A successful leader may still leave background descendants holding
@@ -129,12 +154,8 @@ def run_bounded_process(
     except subprocess.TimeoutExpired as exc:
         kill_process_tree()
         process.wait()
-        if writer is not None:
-            writer.join()
-        for reader in readers:
-            reader.join()
-        process.stdout.close()
-        process.stderr.close()
+        join_workers()
+        close_finished_streams()
         raise subprocess.TimeoutExpired(
             list(command),
             timeout if timeout is not None else 0.0,
@@ -142,14 +163,21 @@ def run_bounded_process(
             stderr=bytes(output["stderr"]),
         ) from exc
 
-    if writer is not None:
-        writer.join()
-    for reader in readers:
-        reader.join()
-    process.stdout.close()
-    process.stderr.close()
+    workers_alive = join_workers()
+    close_finished_streams()
     if exceeded.is_set():
         raise ProcessOutputLimitError("process_output_limit_exceeded")
+    if workers_alive:
+        # A descendant can deliberately detach from the process group while
+        # retaining inherited pipes. Never let reader/writer joins defeat the
+        # caller's timeout; leave daemon workers to finish when those handles
+        # are eventually closed by the descendant.
+        raise subprocess.TimeoutExpired(
+            list(command),
+            timeout if timeout is not None else 0.0,
+            output=bytes(output["stdout"]),
+            stderr=bytes(output["stderr"]),
+        )
 
     stdout: Any = bytes(output["stdout"])
     stderr: Any = bytes(output["stderr"])
