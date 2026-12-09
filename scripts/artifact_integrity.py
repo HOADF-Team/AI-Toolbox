@@ -41,12 +41,14 @@ def _validate_json_tree(value: Any) -> None:
 
 def canonical_json_bytes(value: Any) -> bytes:
     """Return deterministic JSON bytes without Python-specific key coercion."""
-    _validate_json_tree(value)
     try:
+        _validate_json_tree(value)
         return json.dumps(
             value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
             allow_nan=False,
         ).encode("utf-8")
+    except RecursionError as exc:
+        raise IntegrityVerificationError("canonical_json_nesting_too_deep") from exc
     except (TypeError, ValueError) as exc:
         raise IntegrityVerificationError("value_is_not_canonical_json") from exc
 
