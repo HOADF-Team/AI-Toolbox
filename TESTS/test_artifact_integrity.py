@@ -96,6 +96,16 @@ class ArtifactIntegrityTests(unittest.TestCase):
             self.evidence_root,
         )
 
+    def test_unhashable_statement_version_types_fail_closed(self) -> None:
+        for invalid_version in ([], {}):
+            with self.subTest(statement_version=type(invalid_version).__name__):
+                bad = copy.deepcopy(self.bundle)
+                bad["statement"]["statement_version"] = invalid_version
+                with self.assertRaisesRegex(
+                    IntegrityVerificationError, "invalid_integrity_statement"
+                ):
+                    self.verify(bundle=bad)
+
     def test_valid_signature_and_evidence_pass(self) -> None:
         report = self.verify()
         self.assertEqual(report["status"], "verified")
