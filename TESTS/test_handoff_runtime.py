@@ -735,6 +735,53 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertEqual(report["status"], "blocked")
 
+    def test_approval_expiring_during_host_verification_blocks_before_adapter(self) -> None:
+        from datetime import datetime as RealDateTime, timezone
+
+        class AdvancingDateTime(RealDateTime):
+            calls = 0
+
+            @classmethod
+            def now(cls, tz=None):
+                cls.calls += 1
+                if cls.calls == 1:
+                    return RealDateTime(2099, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+                return RealDateTime(2100, 1, 1, 0, 0, 1, tzinfo=timezone.utc)
+
+        contract = json.loads(json.dumps(self.contract))
+        contract["stages"][0]["required_approvals"] = ["remote_access"]
+        run_id = "run-approval-expiry-boundary-001"
+        approval = self._replay_bound_approval(run_id)
+        approval["expires_at"] = "2100-01-01T00:00:00Z"
+        approvals = {"crypto-security": {"remote_access": approval}}
+        plan = build_workflow_plan(
+            contract, self.skill_map, self.make_root(), "Approval expiry boundary test",
+            "scenario:approval-replay", SKILLS_REVISION, approvals,
+        )
+        adapter, calls = self.adapter_for()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with patch("handoff_runtime.datetime", AdvancingDateTime):
+                report = execute_with_adapter(
+                    contract, plan, adapter, approvals,
+                    approval_store=SQLiteApprovalConsumptionStore(
+                        Path(temp_dir) / "ledger.sqlite3"
+                    ),
+                    execution_context={
+                        "run_id": run_id,
+                        "workflow_id": contract["workflow_id"],
+                        "task_ref": "scenario:approval-replay",
+                    },
+                    approval_verifier=lambda record: record.get("issuer") == "test-host",
+                )
+
+        self.assertGreaterEqual(AdvancingDateTime.calls, 3)
+        self.assertEqual(calls, [])
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(
+            report["stopped_reason"],
+            "approval_required:crypto-security:remote_access",
+        )
+
     def test_unscoped_legacy_approval_does_not_authorize_stage(self) -> None:
         contract = json.loads(json.dumps(self.contract))
         contract["stages"][0]["required_approvals"] = ["remote_access"]
