@@ -60,7 +60,9 @@ def verify_resolved_artifact(
         raise ArtifactResolutionError(f"invalid_expected_binding:{exc}") from exc
 
     resolved = resolver.resolve(str(expected["ref"]))
-    if not isinstance(resolved, ResolvedArtifact):
+    # Do not accept subclasses here: they can override content_binding() and
+    # claim a digest that does not describe the bytes returned to the caller.
+    if type(resolved) is not ResolvedArtifact:
         raise ArtifactResolutionError("resolver_returned_invalid_result")
     # A frozen dataclass does not freeze a mutable object stored in one of its
     # fields. Require exact bytes before hashing or exposing the payload.

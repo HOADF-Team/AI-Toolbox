@@ -61,6 +61,24 @@ class InMemoryArtifactResolverTests(unittest.TestCase):
         with self.assertRaisesRegex(ArtifactResolutionError, "mismatch:sha256"):
             verify_resolved_artifact(self.resolver, wrong)
 
+    def test_verify_rejects_subclass_that_can_override_content_binding(self) -> None:
+        expected = self.binding()
+
+        class ForgedBindingArtifact(ResolvedArtifact):
+            def content_binding(self) -> dict[str, object]:
+                return expected
+
+        forged = ForgedBindingArtifact(
+            "artifact:report-1",
+            b'{"ok":false}',
+            "application/json",
+            "generation-1",
+        )
+        with self.assertRaisesRegex(
+            ArtifactResolutionError, "resolver_returned_invalid_result"
+        ):
+            verify_resolved_artifact(FixedResolver(forged), expected)
+
     def test_verify_rejects_wrong_immutable_version(self) -> None:
         wrong = {**self.binding(), "storage_version": "generation-2"}
         with self.assertRaisesRegex(ArtifactResolutionError, "mismatch:storage_version"):
