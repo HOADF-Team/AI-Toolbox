@@ -1063,7 +1063,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         approvals = {"crypto-security": {"remote_access": approval}}
         plan = build_workflow_plan(
             contract, self.skill_map, self.make_root(), "Approval store failure test",
-            "scenario:approval-store-failure", SKILLS_REVISION, approvals,
+            "scenario:approval-replay", SKILLS_REVISION, approvals,
         )
 
         class FailingApprovalStore:
@@ -1077,7 +1077,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             execution_context={
                 "run_id": run_id,
                 "workflow_id": contract["workflow_id"],
-                "task_ref": "scenario:approval-store-failure",
+                "task_ref": "scenario:approval-replay",
             },
             approval_verifier=lambda record: record.get("issuer") == "test-host",
         )
