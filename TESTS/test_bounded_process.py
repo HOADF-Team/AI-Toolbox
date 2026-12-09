@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import subprocess
+import signal
+import tempfile
 import sys
 import time
 import unittest
@@ -104,6 +106,47 @@ class BoundedProcessTests(unittest.TestCase):
                 timeout=2,
             )
         self.assertLess(time.monotonic() - started, 3)
+
+    @unittest.skipUnless(os.name == "posix", "session detachment is POSIX-specific")
+    def test_detached_descendant_cannot_block_capture_past_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pid_file = root / "detached-child.pid"
+            leader_code = (
+                "import pathlib,subprocess,sys; "
+                "child=subprocess.Popen([sys.executable, '-c', "
+                "'import time; time.sleep(30)'], start_new_session=True); "
+                f"pathlib.Path({str(pid_file)!r}).write_text(str(child.pid)); "
+                "print('leader finished', flush=True)"
+            )
+            runner_code = (
+                "import sys; "
+                f"sys.path.insert(0, {str(ROOT / 'scripts')!r}); "
+                "from bounded_process import run_bounded_process; "
+                f"run_bounded_process([sys.executable, '-c', {leader_code!r}], timeout=0.1)"
+            )
+            runner = subprocess.Popen(
+                [sys.executable, "-c", runner_code],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            try:
+                runner.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                self.fail("detached descendant made run_bounded_process exceed its timeout")
+            finally:
+                if pid_file.exists():
+                    try:
+                        os.kill(int(pid_file.read_text(encoding="utf-8")), signal.SIGKILL)
+                    except (ProcessLookupError, ValueError):
+                        pass
+                if runner.poll() is None:
+                    runner.kill()
+                    runner.wait(timeout=2)
+            _, stderr = runner.communicate(timeout=2)
+            self.assertNotEqual(runner.returncode, 0)
+            self.assertIn("TimeoutExpired", stderr)
 
     def test_check_raises_called_process_error(self) -> None:
         with self.assertRaises(subprocess.CalledProcessError):
