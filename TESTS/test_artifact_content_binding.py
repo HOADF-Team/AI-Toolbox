@@ -42,6 +42,10 @@ class ArtifactContentBindingTests(unittest.TestCase):
         binding = {**self.binding, "immutable": True}
         self.assert_invalid(binding, "unexpected_fields")
 
+    def test_rejects_non_string_object_keys(self) -> None:
+        binding = {**self.binding, 1: "unexpected"}
+        self.assert_invalid(binding, "object_keys_must_be_strings")
+
     def test_rejects_empty_or_whitespace_padded_reference(self) -> None:
         self.assert_invalid({**self.binding, "ref": ""}, "invalid_ref")
         self.assert_invalid({**self.binding, "ref": "  "}, "invalid_ref")

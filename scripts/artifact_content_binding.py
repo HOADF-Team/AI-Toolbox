@@ -35,6 +35,9 @@ def validate_content_binding(
     if not isinstance(binding, dict):
         raise ArtifactContentBindingError("content_binding_must_be_object")
 
+    if any(not isinstance(key, str) for key in binding):
+        raise ArtifactContentBindingError("content_binding_object_keys_must_be_strings")
+
     keys = set(binding)
     missing = _REQUIRED_FIELDS - keys
     unexpected = keys - _REQUIRED_FIELDS - _OPTIONAL_FIELDS
