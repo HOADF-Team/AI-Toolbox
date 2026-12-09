@@ -397,7 +397,8 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             evidence_path.write_text(f"synthetic evidence for {stage_id}\n", encoding="utf-8")
             result["integrity_bundle"] = create_integrity_bundle(
                 envelope=result["artifact_provenance"],
-                key_id=key_id,                private_key=private_key,
+                key_id=key_id,
+                private_key=private_key,
                 trusted_public_key=public_key,
                 expected_public_key_sha256=fingerprint,
                 evidence_root=evidence_root,
@@ -814,6 +815,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
             report["stopped_reason"],
             "approval_required:crypto-security:remote_access",
         )
+
     def test_unscoped_legacy_approval_does_not_authorize_stage(self) -> None:
         contract = json.loads(json.dumps(self.contract))
         contract["stages"][0]["required_approvals"] = ["remote_access"]
