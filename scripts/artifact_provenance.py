@@ -46,7 +46,8 @@ def _validate_v1(envelope: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(producer, dict):
         errors.append("producer_must_be_object")
     else:
-        if producer.get("kind") not in _PRODUCER_KINDS:
+        producer_kind = producer.get("kind")
+        if not isinstance(producer_kind, str) or producer_kind not in _PRODUCER_KINDS:
             errors.append("invalid_producer_kind")
         for field in ("id", "version"):
             if not isinstance(producer.get(field), str) or not producer[field].strip():
@@ -98,7 +99,7 @@ def _validate_v1(envelope: dict[str, Any]) -> dict[str, Any]:
         errors.append("verification_must_be_object")
     else:
         state = verification.get("status")
-        if state not in _VERIFICATION_STATES:
+        if not isinstance(state, str) or state not in _VERIFICATION_STATES:
             errors.append("invalid_verification_status")
         if not isinstance(verification.get("method"), str) or not verification["method"].strip():
             errors.append("verification_method_required")
