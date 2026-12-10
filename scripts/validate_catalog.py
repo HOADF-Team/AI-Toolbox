@@ -93,7 +93,7 @@ def validate(root: Path, catalog_path: Path) -> list[str]:
                 errors.append(f"{prefix}.{field} must be a non-empty string.")
 
         status = tool.get("status")
-        if status not in ALLOWED_STATUSES:
+        if not isinstance(status, str) or status not in ALLOWED_STATUSES:
             errors.append(
                 f"{prefix}.status must be one of: {', '.join(sorted(ALLOWED_STATUSES))}."
             )
