@@ -262,7 +262,8 @@ def _validate_stage_result(
         errors.append("input_ref_mismatch")
     if not isinstance(result.get("output_ref"), str) or not result["output_ref"].strip():
         errors.append("missing_output_ref")
-    if result.get("status") not in {"completed", "blocked", "failed"}:
+    status = result.get("status")
+    if not isinstance(status, str) or status not in {"completed", "blocked", "failed"}:
         errors.append("invalid_status")
     if not isinstance(result.get("evidence"), list) or not result["evidence"]:
         errors.append("missing_evidence")
