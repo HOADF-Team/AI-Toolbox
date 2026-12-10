@@ -777,13 +777,17 @@ def execute_with_adapter(
                 ],
             })
             break
+        # The adapter is an untrusted integration boundary and receives mutable
+        # dictionaries. Keep the host's validation snapshot isolated so an adapter
+        # cannot rewrite the input/stage identity that its own result is checked against.
+        adapter_envelope = deepcopy(envelope)
         try:
-            result = adapter(envelope)
+            result = adapter(adapter_envelope)
         except Exception as exc:
-            stopped_reason = f"adapter_error:{envelope['stage']['id']}:{type(exc).__name__}"
+            stopped_reason = f"adapter_error:{stage_id}:{type(exc).__name__}"
             break
         if not isinstance(result, dict):
-            stopped_reason = f"invalid_adapter_response:{envelope['stage']['id']}"
+            stopped_reason = f"invalid_adapter_response:{stage_id}"
             break
         errors = _validate_stage_result(result, envelope, stage_approvals, integrity_policy)
         output_ref = result.get("output_ref")
