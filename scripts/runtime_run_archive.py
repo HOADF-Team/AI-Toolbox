@@ -257,7 +257,8 @@ def create_runtime_archive(
         raise RuntimeArchiveError("archive_run_id_required")
     if {"archive_format", "archive_version"}.intersection(metadata):
         raise RuntimeArchiveError("archive_metadata_uses_reserved_fields")
-    if metadata.get("run_status") not in {"completed", "blocked", "incomplete"}:
+    run_status = metadata.get("run_status")
+    if not isinstance(run_status, str) or run_status not in {"completed", "blocked", "incomplete"}:
         raise RuntimeArchiveError("invalid_run_status")
     if (
         not isinstance(metadata.get("stage_ids"), list) or not metadata["stage_ids"]
