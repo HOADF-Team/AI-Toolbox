@@ -136,6 +136,7 @@ def create_cryptographic_runtime_archive(
 
     source_base = Path(source_root).resolve(strict=True)
     preflight_read_bytes = 0
+    source_digests: dict[str, str] = {}
 
     def read_preflight_source(root: Path, relative: str) -> bytes:
         nonlocal preflight_read_bytes
@@ -143,6 +144,10 @@ def create_cryptographic_runtime_archive(
         preflight_read_bytes += len(data)
         if preflight_read_bytes > MAX_ARCHIVE_PREFLIGHT_READ_BYTES:
             raise RuntimeArchiveExportError("export_preflight_read_budget_exceeded")
+        digest = hashlib.sha256(data).hexdigest()
+        previous_digest = source_digests.setdefault(relative, digest)
+        if previous_digest != digest:
+            raise RuntimeArchiveExportError("export_source_changed_during_preflight")
         return data
 
     contract = _json_file(
@@ -315,6 +320,10 @@ def create_cryptographic_runtime_archive(
         if any(marker in data for marker in _PRIVATE_KEY_MARKERS):
             raise RuntimeArchiveExportError("private_key_material_not_allowed")
 
+    expected_source_digests = {
+        archive_name: source_digests[source_name]
+        for archive_name, source_name in normalized.items()
+    }
     destination_path = Path(destination)
 
     def validate_packaged_file(relative: str, data: bytes) -> None:
@@ -328,6 +337,12 @@ def create_cryptographic_runtime_archive(
                 or hashlib.sha256(data).hexdigest() != binding["sha256"]
             ):
                 raise RuntimeArchiveError("export_packaged_content_artifact_mismatch")
+        expected_source_digest = expected_source_digests.get(relative)
+        if (
+            expected_source_digest is not None
+            and hashlib.sha256(data).hexdigest() != expected_source_digest
+        ):
+            raise RuntimeArchiveError("export_packaged_source_changed")
 
     try:
         return create_runtime_archive(

@@ -383,6 +383,40 @@ class RuntimeArchiveExportTests(unittest.TestCase):
                     create_cryptographic_runtime_archive(source, root / "archive", metadata, files)
             self.assertFalse((root / "archive").exists())
 
+    def test_export_rejects_non_content_bound_source_swap_before_packaging(self) -> None:
+        import runtime_archive_export
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            stage_path = source / "workflow/stages/alpha.json"
+            original_packager = runtime_archive_export.create_runtime_archive
+
+            def swap_stage_result_then_package(
+                source_root, destination, archive_metadata, file_map,
+                file_validator=None,
+            ):
+                stage = json.loads(stage_path.read_text(encoding="utf-8"))
+                stage["decision"] = "attacker-substituted"
+                stage_path.write_text(json.dumps(stage), encoding="utf-8")
+                return original_packager(
+                    source_root, destination, archive_metadata, file_map,
+                    file_validator=file_validator,
+                )
+
+            with patch(
+                "runtime_archive_export.create_runtime_archive",
+                side_effect=swap_stage_result_then_package,
+            ):
+                with self.assertRaisesRegex(
+                    RuntimeArchiveExportError,
+                    "export_packaged_source_changed",
+                ):
+                    create_cryptographic_runtime_archive(
+                        source, root / "archive", metadata, files
+                    )
+            self.assertFalse((root / "archive").exists())
+
     def test_missing_stage_timestamp_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
