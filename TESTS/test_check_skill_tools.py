@@ -55,5 +55,29 @@ class CheckSkillToolsTests(unittest.TestCase):
         self.assertEqual(result["readiness"], "ready")
 
 
+    def test_rejects_non_list_required_any(self) -> None:
+        for value in (None, "python", 7, {}):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "invalid_skill_required_any"):
+                    check_skill({"id": "demo", "required_any": value}, self.matches)
+
+    def test_rejects_malformed_required_any_groups_before_lookup(self) -> None:
+        for group in (None, "python", [], [["python"]], [7]):
+            with self.subTest(group=group):
+                with self.assertRaisesRegex(ValueError, "invalid_skill_required_any_group"):
+                    check_skill({"id": "demo", "required_any": [group]}, self.matches)
+
+    def test_rejects_malformed_recommended_ids_before_lookup(self) -> None:
+        for recommended in (None, "ruff", [[]], [""], [7]):
+            with self.subTest(recommended=recommended):
+                with self.assertRaisesRegex(ValueError, "invalid_skill_recommended"):
+                    check_skill({"id": "demo", "recommended": recommended}, self.matches)
+
+    def test_rejects_invalid_skill_mapping_identity(self) -> None:
+        for skill in ({}, {"id": []}, {"id": "   "}):
+            with self.subTest(skill=skill):
+                with self.assertRaisesRegex(ValueError, "invalid_skill_mapping_id"):
+                    check_skill(skill, self.matches)
+
 if __name__ == "__main__":
     unittest.main()
