@@ -46,7 +46,7 @@ def validate_workflow_catalog(
             workflow_ids.add(workflow_id)
 
         status = workflow.get("catalog_status")
-        if status not in {"reviewed", "reviewed_fixture", "draft", "deprecated"}:
+        if not isinstance(status, str) or status not in {"reviewed", "reviewed_fixture", "draft", "deprecated"}:
             errors.append(f"workflow_{wi}_invalid_catalog_status")
         if not isinstance(workflow.get("description"), str) or not workflow["description"].strip():
             errors.append(f"workflow_{wi}_missing_description")
@@ -93,11 +93,13 @@ def validate_workflow_catalog(
                 errors.append(f"workflow_{wi}_rule_{ri}_invalid_or_duplicate_id")
             else:
                 rule_ids.add(rule_id)
-            if rule.get("stage") not in stage_ids:
+            rule_stage = rule.get("stage")
+            if not isinstance(rule_stage, str) or rule_stage not in stage_ids:
                 errors.append(f"workflow_{wi}_rule_{ri}_unknown_stage")
             if not isinstance(rule.get("path"), str) or not rule["path"].strip():
                 errors.append(f"workflow_{wi}_rule_{ri}_missing_path")
-            if rule.get("type") not in {"equals", "is_empty", "ordered_values"}:
+            rule_type = rule.get("type")
+            if not isinstance(rule_type, str) or rule_type not in {"equals", "is_empty", "ordered_values"}:
                 errors.append(f"workflow_{wi}_rule_{ri}_unsupported_type")
 
         constraints = workflow.get("constraints", [])
@@ -138,7 +140,8 @@ def find_exact_workflow(
     """Find exactly one non-draft workflow whose ordered Skill sequence matches."""
     matches: list[dict[str, Any]] = []
     for workflow in catalog.get("workflows", []):
-        if workflow.get("catalog_status") not in {"reviewed", "reviewed_fixture"}:
+        status = workflow.get("catalog_status")
+        if not isinstance(status, str) or status not in {"reviewed", "reviewed_fixture"}:
             continue
         stages = workflow.get("stages", [])
         sequence = [stage.get("skill_id", stage.get("id")) for stage in stages]
