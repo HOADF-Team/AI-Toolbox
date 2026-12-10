@@ -879,6 +879,19 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         report = execute_with_adapter(contract, build_workflow_plan(contract, self.skill_map, self.make_root(), "task", "ref", SKILLS_REVISION, approvals), adapter, approvals)
         self.assertIn("action_scope_mismatch:remote_access", report["stages"][0]["errors"])
 
+    def test_adapter_cannot_mutate_input_ref_before_result_validation(self) -> None:
+        adapter, calls = self.adapter_for()
+
+        def mutating_adapter(envelope: dict[str, Any]) -> dict[str, Any]:
+            envelope["input_ref"] = "artifact:attacker-selected"
+            return adapter(envelope)
+
+        report = execute_with_adapter(self.contract, self.plan(), mutating_adapter)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(report["status"], "incomplete")
+        self.assertTrue(report["stopped_reason"].startswith("invalid_stage_result:"))
+        self.assertIn("input_ref_mismatch", report["stages"][0]["errors"])
+
     def test_adapter_cannot_mutate_approval_scope_before_result_validation(self) -> None:
         contract = json.loads(json.dumps(self.contract))
         contract["stages"][0]["required_approvals"] = ["remote_access"]
