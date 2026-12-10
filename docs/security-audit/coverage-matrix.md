@@ -2,7 +2,7 @@
 
 Last verified: 2026-12-10
 Repository: `HOADF-Team/AI-Toolbox`
-Baseline `main`: `a049272995cf95871b0e040bfa5aaf255c74f60b`
+Baseline `main`: `0b955c23f150c14ef0afd1290434d7417948eba6`
 
 > Scope: evidence-backed register for the TSA / RFC 3161 certificate-path validation and revocation scenarios, plus shared security-critical file-handling primitives and bounded subprocess lifecycle reviewed in this audit. This is not a claim that the entire repository or every PKI requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
 
