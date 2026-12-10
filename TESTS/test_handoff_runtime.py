@@ -255,6 +255,26 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
         report = execute_with_adapter(self.contract, self.plan(), mismatched)
         self.assertIn("artifact_provenance_output_ref_mismatch", report["stages"][0]["errors"])
 
+    def test_unhashable_stage_result_status_is_rejected_without_crashing(self) -> None:
+        for malformed_status in ([], {}):
+            with self.subTest(status_type=type(malformed_status).__name__):
+                adapter, calls = self.adapter_for()
+
+                def malformed(envelope: dict[str, Any]) -> dict[str, Any]:
+                    result = adapter(envelope)
+                    result["status"] = malformed_status
+                    result["artifact_provenance"]["payload"]["stage_result_sha256"] = (
+                        stage_result_sha256(result)
+                    )
+                    return result
+
+                report = execute_with_adapter(self.contract, self.plan(), malformed)
+
+                self.assertEqual(report["status"], "incomplete")
+                self.assertIn("invalid_stage_result", report["stopped_reason"])
+                self.assertIn("invalid_status", report["stages"][0]["errors"])
+                self.assertEqual(calls, ["crypto-security"])
+
     def test_stage_output_cannot_claim_wrong_skill(self) -> None:
         adapter, _ = self.adapter_for()
         def wrong(envelope: dict[str, Any]) -> dict[str, Any]:
