@@ -66,6 +66,41 @@ class WorkflowCatalogTests(unittest.TestCase):
             catalog, [stage["skill_id"] for stage in catalog["workflows"][0]["stages"]]
         ))
 
+    def test_unhashable_catalog_status_fails_validation(self) -> None:
+        for malformed in (["reviewed"], {"value": "reviewed"}):
+            with self.subTest(value=malformed):
+                catalog = copy.deepcopy(self.catalog)
+                catalog["workflows"][0]["catalog_status"] = malformed
+                report = validate_workflow_catalog(catalog, self.skill_map)
+                self.assertEqual(report["status"], "failed")
+                self.assertIn("workflow_0_invalid_catalog_status", report["errors"])
+
+    def test_unhashable_rule_stage_fails_validation(self) -> None:
+        for malformed in (["stage"], {"value": "stage"}):
+            with self.subTest(value=malformed):
+                catalog = copy.deepcopy(self.catalog)
+                catalog["workflows"][0]["rules"][0]["stage"] = malformed
+                report = validate_workflow_catalog(catalog, self.skill_map)
+                self.assertEqual(report["status"], "failed")
+                self.assertIn("workflow_0_rule_0_unknown_stage", report["errors"])
+
+    def test_unhashable_rule_type_fails_validation(self) -> None:
+        for malformed in (["equals"], {"value": "equals"}):
+            with self.subTest(value=malformed):
+                catalog = copy.deepcopy(self.catalog)
+                catalog["workflows"][0]["rules"][0]["type"] = malformed
+                report = validate_workflow_catalog(catalog, self.skill_map)
+                self.assertEqual(report["status"], "failed")
+                self.assertIn("workflow_0_rule_0_unsupported_type", report["errors"])
+
+    def test_unhashable_catalog_status_is_not_selectable(self) -> None:
+        for malformed in (["reviewed"], {"value": "reviewed"}):
+            with self.subTest(value=malformed):
+                catalog = copy.deepcopy(self.catalog)
+                catalog["workflows"][0]["catalog_status"] = malformed
+                selected = [stage["skill_id"] for stage in catalog["workflows"][0]["stages"]]
+                self.assertIsNone(find_exact_workflow(catalog, selected))
+
     def test_duplicate_workflow_id_fails_validation(self) -> None:
         catalog = copy.deepcopy(self.catalog)
         catalog["workflows"].append(copy.deepcopy(catalog["workflows"][0]))
