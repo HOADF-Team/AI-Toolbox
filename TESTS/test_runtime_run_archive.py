@@ -303,6 +303,17 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             ):
                 verify_runtime_archive(self.destination)
 
+    def test_create_rejects_unhashable_run_status_without_crashing(self) -> None:
+        for invalid_status in ([], {}):
+            with self.subTest(run_status=invalid_status):
+                metadata = dict(self.metadata)
+                metadata["run_status"] = invalid_status
+                with self.assertRaisesRegex(RuntimeArchiveError, "invalid_run_status"):
+                    create_runtime_archive(
+                        self.source, self.destination, metadata, self.files
+                    )
+                self.assertFalse(self.destination.exists())
+
     def test_create_rejects_missing_or_blank_run_id(self) -> None:
         for invalid_run_id in ("", "   ", None, 123):
             with self.subTest(run_id=invalid_run_id):
