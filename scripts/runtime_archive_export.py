@@ -136,17 +136,18 @@ def create_cryptographic_runtime_archive(
 
     source_base = Path(source_root).resolve(strict=True)
     preflight_read_bytes = 0
-    source_snapshots: dict[str, bytes] = {}
+    source_digests: dict[str, str] = {}
 
     def read_preflight_source(root: Path, relative: str) -> bytes:
         nonlocal preflight_read_bytes
-        if relative in source_snapshots:
-            return source_snapshots[relative]
         data = _source_bytes(root, relative)
         preflight_read_bytes += len(data)
         if preflight_read_bytes > MAX_ARCHIVE_PREFLIGHT_READ_BYTES:
             raise RuntimeArchiveExportError("export_preflight_read_budget_exceeded")
-        source_snapshots[relative] = data
+        digest = hashlib.sha256(data).hexdigest()
+        previous_digest = source_digests.setdefault(relative, digest)
+        if previous_digest != digest:
+            raise RuntimeArchiveExportError("export_source_changed_during_preflight")
         return data
 
     contract = _json_file(
@@ -320,7 +321,7 @@ def create_cryptographic_runtime_archive(
             raise RuntimeArchiveExportError("private_key_material_not_allowed")
 
     expected_source_digests = {
-        archive_name: hashlib.sha256(source_snapshots[source_name]).hexdigest()
+        archive_name: source_digests[source_name]
         for archive_name, source_name in normalized.items()
     }
     destination_path = Path(destination)
