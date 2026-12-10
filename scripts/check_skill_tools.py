@@ -18,7 +18,34 @@ def load_json(path: Path) -> dict[str, Any]:
     return value
 
 
+def validate_skill_mapping_entry(skill: Any) -> None:
+    """Reject malformed Skill dependency declarations before dictionary lookups."""
+    if not isinstance(skill, dict):
+        raise ValueError("invalid_skill_mapping_entry")
+    skill_id = skill.get("id")
+    if not isinstance(skill_id, str) or not skill_id.strip():
+        raise ValueError("invalid_skill_mapping_id")
+
+    required_any = skill.get("required_any", [])
+    if not isinstance(required_any, list):
+        raise ValueError("invalid_skill_required_any")
+    for group in required_any:
+        if (
+            not isinstance(group, list) or not group
+            or any(not isinstance(tool_id, str) or not tool_id.strip() for tool_id in group)
+        ):
+            raise ValueError("invalid_skill_required_any_group")
+
+    recommended = skill.get("recommended", [])
+    if (
+        not isinstance(recommended, list)
+        or any(not isinstance(tool_id, str) or not tool_id.strip() for tool_id in recommended)
+    ):
+        raise ValueError("invalid_skill_recommended")
+
+
 def check_skill(skill: dict[str, Any], match_report: dict[str, Any]) -> dict[str, Any]:
+    validate_skill_mapping_entry(skill)
     tools = {
         item["id"]: item
         for item in match_report.get("tools", [])
@@ -85,8 +112,19 @@ def main() -> int:
     except (OSError, json.JSONDecodeError, ValueError) as exc:
         parser.error(str(exc))
 
-    skills = mapping.get("skills", [])
-    by_id = {item["id"]: item for item in skills if isinstance(item, dict) and "id" in item}
+    skills = mapping.get("skills")
+    if not isinstance(skills, list):
+        parser.error("Skill mapping must contain a skills array.")
+    by_id: dict[str, dict[str, Any]] = {}
+    for item in skills:
+        try:
+            validate_skill_mapping_entry(item)
+        except ValueError as exc:
+            parser.error(str(exc))
+        skill_id = item["id"]
+        if skill_id in by_id:
+            parser.error("Duplicate Skill ID: " + skill_id)
+        by_id[skill_id] = item
     requested = args.skills or list(by_id)
     unknown = [skill_id for skill_id in requested if skill_id not in by_id]
     if unknown:
