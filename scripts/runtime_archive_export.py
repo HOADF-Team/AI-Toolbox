@@ -337,7 +337,11 @@ def create_cryptographic_runtime_archive(
                 or hashlib.sha256(data).hexdigest() != binding["sha256"]
             ):
                 raise RuntimeArchiveError("export_packaged_content_artifact_mismatch")
-        if hashlib.sha256(data).hexdigest() != expected_source_digests[relative]:
+        expected_source_digest = expected_source_digests.get(relative)
+        if (
+            expected_source_digest is not None
+            and hashlib.sha256(data).hexdigest() != expected_source_digest
+        ):
             raise RuntimeArchiveError("export_packaged_source_changed")
 
     try:
