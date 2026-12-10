@@ -95,7 +95,7 @@ class CatalogPathSecurityTests(unittest.TestCase):
                     tools_dir.mkdir()
                     record = tools_dir / "demo.md"
                     record.write_text(
-                        "- **ID:** `demo-tool`\\n- **Status:** `reviewed`\\n",
+                        "- **ID:** `demo-tool`\n- **Status:** `reviewed`\n",
                         encoding="utf-8",
                     )
                     document = catalog_document("TOOLS/demo.md")
