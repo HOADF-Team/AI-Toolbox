@@ -36,8 +36,27 @@ def validate_skill_selection(
         proposed = []
         errors.append("selected_skills_must_be_non_empty_array")
 
-    stages = contract.get("stages", [])
-    expected_ids = [stage.get("id") for stage in stages]
+    raw_stages = contract.get("stages")
+    if not isinstance(raw_stages, list) or not raw_stages:
+        errors.append("contract_stages_must_be_non_empty_array")
+        stages: list[dict[str, Any] | None] = []
+    else:
+        stages = []
+        for index, stage in enumerate(raw_stages):
+            if not isinstance(stage, dict):
+                errors.append(f"contract_stage_{index}_must_be_object")
+                stages.append(None)
+            else:
+                stages.append(stage)
+    expected_ids = [
+        stage.get("id") if isinstance(stage, dict) else None
+        for stage in stages
+    ]
+    for index, stage in enumerate(stages):
+        if isinstance(stage, dict) and (
+            not isinstance(stage.get("id"), str) or not stage["id"]
+        ):
+            errors.append(f"contract_stage_{index}_missing_id")
     actual_ids: list[str] = []
     seen_skills: set[str] = set()
     seen_stages: set[str] = set()
@@ -75,7 +94,7 @@ def validate_skill_selection(
             if dependency not in prior:
                 errors.append(f"stage_{index}_dependency_not_prior:{dependency}")
 
-        if index < len(stages):
+        if index < len(stages) and isinstance(stages[index], dict):
             contract_skill = stages[index].get("skill_id", stages[index].get("id"))
             if isinstance(skill_id, str) and skill_id != contract_skill:
                 errors.append(f"contract_skill_mismatch:{stage_id}")
