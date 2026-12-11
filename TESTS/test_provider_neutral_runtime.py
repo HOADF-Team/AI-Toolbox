@@ -104,6 +104,17 @@ class ProviderNeutralRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeInterfaceError, "only decision"):
             run_skill_planner(self.request, runtime)
 
+    def test_unhashable_decision_values_are_rejected_without_crashing(self) -> None:
+        for decision in ([], {}):
+            with self.subTest(decision=decision):
+                runtime = MockRuntime({
+                    "decision": decision,
+                    "selected_skills": [],
+                    "rationale": "Malformed decision must be rejected.",
+                })
+                with self.assertRaisesRegex(RuntimeInterfaceError, "decision must be"):
+                    run_skill_planner(self.request, runtime)
+
     def test_runtime_exception_is_safely_wrapped(self) -> None:
         runtime = MockRuntime(RuntimeError("private endpoint details"))
         with self.assertRaisesRegex(RuntimeInterfaceError, "RuntimeError") as caught:
