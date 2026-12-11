@@ -139,6 +139,8 @@ def create_integrity_bundle(
     refs = envelope.get("evidence")
     if not isinstance(refs, list) or any(not isinstance(ref, str) or not ref for ref in refs):
         raise IntegrityVerificationError("envelope_evidence_refs_must_be_strings")
+    if len(set(refs)) != len(refs):
+        raise IntegrityVerificationError("duplicate_envelope_evidence_reference")
     if not isinstance(evidence_paths, dict) or set(evidence_paths) != set(refs):
         raise IntegrityVerificationError("evidence_paths_must_match_envelope_refs_exactly")
 
