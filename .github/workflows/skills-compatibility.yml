@@ -1,0 +1,42 @@
+name: Validate Personal-AI-Library compatibility
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skills-compatibility-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate external Skills mapping
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out the exact AI-Toolbox commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Check out canonical Personal-AI-Library Skills
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch main https://github.com/HOADF-Team/Personal-AI-Library.git "$RUNNER_TEMP/Personal-AI-Library"
+          printf '### External Skills validation input\n- Repository: `HOADF-Team/Personal-AI-Library`\n- Commit: `%s`\n- Role: validation input only; not packaged as a runtime dependency\n' "$(git -C "$RUNNER_TEMP/Personal-AI-Library" rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate Skills and Toolbox dependency map
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/validate_skill_map.py --skills-root "$RUNNER_TEMP/Personal-AI-Library/skills"
