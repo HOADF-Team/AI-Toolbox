@@ -77,8 +77,15 @@ def validate_handoff_chain(
     if isinstance(previous_ref, str) and previous_ref:
         seen_output_refs.add(previous_ref)
     indexed: dict[str, dict[str, Any]] = {}
+    seen_stage_ids: set[str] = set()
     for index, stage_spec in enumerate(stages):
         stage_id = stage_spec.get("id", f"stage-{index}")
+        valid_stage_id = isinstance(stage_id, str) and bool(stage_id.strip())
+        check(f"stage_{index}.id_valid", valid_stage_id,
+              "stage id must be a non-empty string")
+        unique_stage_id = valid_stage_id and stage_id not in seen_stage_ids
+        check(f"stage_{index}.id_unique", unique_stage_id,
+              "stage ids must be unique so stage-targeted rules resolve unambiguously")
         artifact = artifacts[index] if index < len(artifacts) else {}
         check(f"{stage_id}.input_ref",
               artifact.get("input_ref") == previous_ref,
@@ -93,7 +100,9 @@ def validate_handoff_chain(
         if valid_output and isinstance(output_ref, str):
             seen_output_refs.add(output_ref)
             previous_ref = output_ref
-        indexed[stage_id] = artifact
+        if unique_stage_id:
+            seen_stage_ids.add(stage_id)
+            indexed[stage_id] = artifact
 
         for field in stage_spec.get("required_fields", []):
             value = _get_path(artifact, field)
@@ -119,7 +128,7 @@ def validate_handoff_chain(
     for rule in contract.get("rules", []):
         rule_id = rule["id"]
         stage_id = rule.get("stage")
-        source = indexed.get(stage_id, {}) if stage_id else all_data
+        source = indexed.get(stage_id, {}) if isinstance(stage_id, str) and stage_id else all_data
         path = rule["path"]
         value = _get_path(source, path)
         kind = rule["type"]
