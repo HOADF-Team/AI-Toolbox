@@ -117,9 +117,11 @@ def resolve_trusted_key(
     entry = matches[0]
     if entry.get("algorithm") != "Ed25519":
         raise TrustRegistryError("unsupported_trusted_key_algorithm")
-    if verification_mode not in {"current", "historical"}:
+    if not isinstance(verification_mode, str) or verification_mode not in {"current", "historical"}:
         raise TrustRegistryError("invalid_verification_mode")
     status = entry.get("status")
+    if not isinstance(status, str):
+        raise TrustRegistryError("invalid_signing_key_status")
     if status == "revoked":
         raise TrustRegistryError("signing_key_revoked")
     if verification_mode == "current" and status != "active":
