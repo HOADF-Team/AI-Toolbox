@@ -41,6 +41,20 @@ class SkillSelectionTests(unittest.TestCase):
     def test_valid_selection_passes(self) -> None:
         self.assertEqual(self.validate()["status"], "passed")
 
+    def test_malformed_contract_stage_object_fails_without_crashing(self) -> None:
+        bad_contract = json.loads(json.dumps(self.contract))
+        bad_contract["stages"][1] = None
+        report = validate_skill_selection(self.selection, bad_contract, self.skill_map)
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("contract_stage_1_must_be_object", report["errors"])
+
+    def test_non_array_contract_stages_fail_without_crashing(self) -> None:
+        bad_contract = json.loads(json.dumps(self.contract))
+        bad_contract["stages"] = {"id": "not-an-array"}
+        report = validate_skill_selection(self.selection, bad_contract, self.skill_map)
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("contract_stages_must_be_non_empty_array", report["errors"])
+
     def test_unknown_skill_is_rejected(self) -> None:
         bad = json.loads(json.dumps(self.selection))
         bad["selected_skills"][0]["skill_id"] = "unknown-skill"
