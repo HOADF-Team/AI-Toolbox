@@ -54,6 +54,22 @@ class GenericHandoffContractTests(unittest.TestCase):
         bad[0], bad[1] = bad[1], bad[0]
         self.assertIn("stage_sequence", self.report(bad)["errors"])
 
+    def test_duplicate_stage_ids_are_rejected(self) -> None:
+        bad_contract = copy.deepcopy(self.contract)
+        bad_artifacts = copy.deepcopy(self.artifacts)
+        bad_contract["stages"][1]["id"] = "crypto-security"
+        bad_artifacts[1]["stage"] = "crypto-security"
+        bad_artifacts[1]["incident_events"] = [
+            {"event": "credential_revocation_recommended"},
+            {"event": "host_isolation_recommended"},
+        ]
+        bad_artifacts[1]["automatic_actions"] = []
+
+        report = validate_handoff_chain(bad_contract, bad_artifacts, self.context)
+
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("stage_1.id_unique", report["errors"])
+
     def test_duplicate_stage_output_reference_fails(self) -> None:
         bad = copy.deepcopy(self.artifacts)
         bad[1]["output_ref"] = bad[0]["output_ref"]
