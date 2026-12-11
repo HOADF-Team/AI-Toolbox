@@ -137,7 +137,7 @@ def run_skill_planner(
     decision = raw.get("decision")
     selected = raw.get("selected_skills")
     rationale = raw.get("rationale")
-    if decision not in {"select", "abstain", "clarify"}:
+    if not isinstance(decision, str) or decision not in {"select", "abstain", "clarify"}:
         raise RuntimeInterfaceError("decision must be select, abstain, or clarify")
     if not isinstance(selected, list) or any(not isinstance(item, str) for item in selected):
         raise RuntimeInterfaceError("selected_skills must be an array of Skill IDs")
