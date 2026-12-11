@@ -57,11 +57,12 @@ def load_handoffs(handoff_dir: Path, expected_skill_order: object) -> list[dict[
     """Load handoffs beneath the selected directory using validated stage IDs."""
     if not isinstance(expected_skill_order, list) or not expected_skill_order:
         raise ValueError("expected_skill_order_must_be_non_empty_array")
+    paths = [handoff_path(handoff_dir, stage_id) for stage_id in expected_skill_order]
     if len(expected_skill_order) != len(set(expected_skill_order)):
         raise ValueError("duplicate_expected_stage_id")
     handoffs: list[dict[str, Any]] = []
-    for stage_id in expected_skill_order:
-        handoff = load_json(handoff_path(handoff_dir, stage_id))
+    for path in paths:
+        handoff = load_json(path)
         handoffs.append(handoff)
     return handoffs
 
