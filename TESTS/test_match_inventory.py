@@ -53,6 +53,13 @@ class MatchInventoryTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 load_json(oversized)
 
+    def test_rejects_malformed_catalog_tools_structure(self) -> None:
+        for malformed_tools in (None, {}, "not-an-array", [None], [{"id": []}]):
+            with self.subTest(tools=malformed_tools):
+                catalog = {"tools": malformed_tools}
+                with self.assertRaisesRegex(ValueError, "catalog tools"):
+                    match_catalog(catalog, self.report)
+
     def test_matches_detected_tool(self) -> None:
         result = match_catalog(self.catalog, self.report)
         self.assertEqual(result["tools"][0]["availability"], "available")
