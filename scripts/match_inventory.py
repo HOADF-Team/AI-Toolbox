@@ -80,11 +80,17 @@ def probe_available(report: dict[str, Any], section: str, key: str) -> bool | No
 
 
 def match_catalog(catalog: dict[str, Any], report: dict[str, Any]) -> dict[str, Any]:
+    tools = catalog.get("tools")
+    if not isinstance(tools, list):
+        raise ValueError("catalog tools must be a JSON array")
+
     results: list[dict[str, Any]] = []
-    for tool in catalog.get("tools", []):
-        if not isinstance(tool, dict) or not isinstance(tool.get("id"), str):
-            continue
-        tool_id = tool["id"]
+    for index, tool in enumerate(tools):
+        if not isinstance(tool, dict):
+            raise ValueError(f"catalog tools[{index}] must be an object")
+        tool_id = tool.get("id")
+        if not isinstance(tool_id, str) or not tool_id.strip():
+            raise ValueError(f"catalog tools[{index}].id must be a non-empty string")
         probes = PROBES.get(tool_id)
         if probes is None:
             results.append({
@@ -147,7 +153,10 @@ def main() -> int:
         parser.error(str(exc))
     if not isinstance(report, dict) or not isinstance(catalog, dict):
         parser.error("Inventory and catalog roots must be JSON objects.")
-    result = match_catalog(catalog, report)
+    try:
+        result = match_catalog(catalog, report)
+    except ValueError as exc:
+        parser.error(str(exc))
     print(json.dumps(result, ensure_ascii=False, indent=2 if args.pretty else None))
     return 0
 
