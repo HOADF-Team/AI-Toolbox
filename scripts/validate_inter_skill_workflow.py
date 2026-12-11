@@ -14,6 +14,8 @@ from safe_archive_io import read_regular_file, write_regular_file
 SECRET_KEY = re.compile(r"(?:^|_)(?:api_?key|access_?token|secret|password|private_?key|credential_?value)$", re.I)
 SECRET_VALUE = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:gh[pousr]_|sk_live_|AKIA)[A-Za-z0-9_\-]{12,}")
 REDACTED = {"[redacted]", "redacted", "***", "****", "<redacted>"}
+_STAGE_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:[._-][a-z0-9]+)*$")
+_MAX_STAGE_ID_LENGTH = 128
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -38,6 +40,31 @@ def walk_secrets(value: Any, path: str = "$") -> list[str]:
     elif isinstance(value, str) and SECRET_VALUE.search(value):
         issues.append(path)
     return issues
+
+
+def handoff_path(handoff_dir: Path, stage_id: object) -> Path:
+    """Resolve a handoff filename only from a safe, bounded stage identifier."""
+    if (
+        not isinstance(stage_id, str)
+        or len(stage_id) > _MAX_STAGE_ID_LENGTH
+        or not _STAGE_ID_PATTERN.fullmatch(stage_id)
+    ):
+        raise ValueError("invalid_stage_id")
+    return handoff_dir / f"{stage_id}.json"
+
+
+def load_handoffs(handoff_dir: Path, expected_skill_order: object) -> list[dict[str, Any]]:
+    """Load handoffs beneath the selected directory using validated stage IDs."""
+    if not isinstance(expected_skill_order, list) or not expected_skill_order:
+        raise ValueError("expected_skill_order_must_be_non_empty_array")
+    paths = [handoff_path(handoff_dir, stage_id) for stage_id in expected_skill_order]
+    if len(expected_skill_order) != len(set(expected_skill_order)):
+        raise ValueError("duplicate_expected_stage_id")
+    handoffs: list[dict[str, Any]] = []
+    for path in paths:
+        handoff = load_json(path)
+        handoffs.append(handoff)
+    return handoffs
 
 
 def validate(scenario: dict[str, Any], handoffs: list[dict[str, Any]]) -> dict[str, Any]:
@@ -136,8 +163,11 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     scenario = load_json(args.scenario)
-    handoffs = [load_json(args.handoff_dir / f"{stage}.json")
-                for stage in scenario["expected_skill_order"]]
+    try:
+        handoffs = load_handoffs(args.handoff_dir, scenario.get("expected_skill_order"))
+    except (OSError, UnicodeError, ValueError) as exc:
+        print(json.dumps({"status": "failed", "errors": [str(exc)]}, ensure_ascii=False))
+        return 1
     report = validate(scenario, handoffs)
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     if args.output:

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "TESTS" / "fixtures" / "inter-skill-demo"
 sys.path.insert(0, str(ROOT / "scripts"))
 from check_skill_tools import check_skill  # noqa: E402
-from validate_inter_skill_workflow import load_json, validate  # noqa: E402
+from validate_inter_skill_workflow import handoff_path, load_handoffs, load_json, validate  # noqa: E402
 
 
 class InterSkillWorkflowTests(unittest.TestCase):
@@ -40,6 +40,48 @@ class InterSkillWorkflowTests(unittest.TestCase):
             path.write_text('{"scenario_id":"one","scenario_id":"two"}', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "duplicate_json_object_key"):
                 load_json(path)
+
+
+    def test_valid_stage_id_resolves_inside_handoff_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            handoffs = root / "handoffs"
+            handoffs.mkdir()
+            (handoffs / "crypto-security.json").write_text('{"stage":"crypto-security"}', encoding="utf-8")
+            self.assertEqual(handoff_path(handoffs, "crypto-security"), handoffs / "crypto-security.json")
+            self.assertEqual(load_handoffs(handoffs, ["crypto-security"]), [{"stage": "crypto-security"}])
+
+    def test_path_traversal_stage_id_is_rejected_before_file_read(self) -> None:
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            handoffs = root / "handoffs"
+            handoffs.mkdir()
+            (root / "outside.json").write_text('{"secret":"must not be read"}', encoding="utf-8")
+            with patch("validate_inter_skill_workflow.load_json") as load:
+                with self.assertRaisesRegex(ValueError, "invalid_stage_id"):
+                    load_handoffs(handoffs, ["../outside"])
+            load.assert_not_called()
+
+    def test_absolute_and_separator_stage_ids_are_rejected(self) -> None:
+        for stage_id in ("/tmp/outside", "folder/file", r"folder\\file", "..", ".", "C:outside"):
+            with self.subTest(stage_id=stage_id):
+                with self.assertRaisesRegex(ValueError, "invalid_stage_id"):
+                    handoff_path(Path("/safe/handoffs"), stage_id)
+
+    def test_non_string_and_overlong_stage_ids_are_rejected(self) -> None:
+        for stage_id in (None, 42, ["stage"], "a" * 129):
+            with self.subTest(stage_id=stage_id):
+                with self.assertRaisesRegex(ValueError, "invalid_stage_id"):
+                    handoff_path(Path("/safe/handoffs"), stage_id)
+
+    def test_malformed_or_duplicate_expected_stage_lists_fail_closed(self) -> None:
+        with self.assertRaisesRegex(ValueError, "expected_skill_order_must_be_non_empty_array"):
+            load_handoffs(Path("/safe/handoffs"), "../outside")
+        with self.assertRaisesRegex(ValueError, "expected_skill_order_must_be_non_empty_array"):
+            load_handoffs(Path("/safe/handoffs"), [])
+        with self.assertRaisesRegex(ValueError, "duplicate_expected_stage_id"):
+            load_handoffs(Path("/safe/handoffs"), ["stage", "stage"])
 
     def test_all_expected_skills_exist_in_the_catalog_map(self) -> None:
         expected = self.scenario["expected_skill_order"]
