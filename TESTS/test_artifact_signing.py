@@ -85,6 +85,16 @@ class ArtifactSigningTests(unittest.TestCase):
         args.update(overrides)
         return create_integrity_bundle(**args)
 
+    def test_signing_rejects_duplicate_evidence_references_before_reading(self) -> None:
+        duplicate_envelope = {
+            **self.envelope,
+            "evidence": ["evidence:scan", "evidence:scan"],
+        }
+        with self.assertRaisesRegex(
+            IntegrityVerificationError, "duplicate_envelope_evidence_reference"
+        ):
+            self.sign(envelope=duplicate_envelope)
+
     def test_created_bundle_passes_existing_verifier(self) -> None:
         bundle = self.sign()
         report = verify_integrity_bundle(
