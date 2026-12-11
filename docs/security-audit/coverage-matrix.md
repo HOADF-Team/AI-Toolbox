@@ -1,10 +1,10 @@
 # Security audit coverage matrix
 
-Last verified: 2026-12-10
+Last verified: 2026-12-11
 Repository: `HOADF-Team/AI-Toolbox`
 Baseline `main`: `5da04c07ec5cffd9fe0be9915f9ff6a07d15ad8e`
 
-> Scope: evidence-backed register for the TSA / RFC 3161 certificate-path validation and revocation scenarios, shared security-critical file-handling primitives, bounded subprocess lifecycle, scoped static assessments of GitHub Actions CI/CD configuration, and network/URL handling trust-boundary assessments. This is not a claim that the entire repository or every PKI/CI security requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
+> Scope: evidence-backed register for the TSA / RFC 3161 certificate-path validation and revocation scenarios, shared security-critical file-handling primitives, bounded subprocess lifecycle, scoped static assessments of GitHub Actions CI/CD configuration, network/URL handling trust-boundary assessments, and CLI input path-confinement checks. This is not a claim that the entire repository or every PKI/CI security requirement has been audited. `PASSED` means the listed test or workflow actually completed successfully; it does not mean the whole product is secure.
 
 | ID | Component / condition | Type | Test | Expected result | Actual result / evidence | Commit / PR | Date | Status |
 |---|---|---|---|---|---|---|---|---|
