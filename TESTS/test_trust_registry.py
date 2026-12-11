@@ -267,5 +267,26 @@ class TrustRegistryTests(unittest.TestCase):
             self.resolve()
 
 
+    def test_non_string_verification_mode_is_rejected_without_crashing(self) -> None:
+        for value in ([], {}):
+            with self.subTest(value_type=type(value).__name__):
+                with self.assertRaisesRegex(
+                    TrustRegistryError, "invalid_verification_mode"
+                ):
+                    self.resolve(verification_mode=value)
+
+    def test_non_string_key_status_is_rejected_for_historical_verification(self) -> None:
+        for value in ([], {}):
+            with self.subTest(value_type=type(value).__name__):
+                self.write_registry([{**self.entry, "status": value}])
+                with self.assertRaisesRegex(
+                    TrustRegistryError, "invalid_signing_key_status"
+                ):
+                    self.resolve(
+                        verification_mode="historical",
+                        signed_at="2026-06-01T12:00:00Z",
+                    )
+
+
 if __name__ == "__main__":
     unittest.main()
