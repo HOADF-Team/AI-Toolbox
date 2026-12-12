@@ -1,7 +1,7 @@
 # Реестр проблем и задач аудита AI-Toolbox
 
 **Репозиторий:** `HOADF-Team/AI-Toolbox`  
-**Дата пересборки:** 2026-12-12  
+**Дата пересборки:** 2026-12-13  
 **Migration baseline SHA (не текущий main):** `2d645a466a17965fbcc11a756b501e1746173de5`
 
 ## Как продолжать аудит
@@ -26,7 +26,7 @@
 | ISSUE-005 | Связь approval с authenticated principal делегирована host | Approval / host auth | Граница ответственности | [Карточка](issues/ISSUE-005-approval-principal-binding.md) | BLOCKED | Assessment `5ccbe250` | Проверять на реальной host integration |
 | ISSUE-006 | SQLite ledger path можно перенаправить symlink после init при доступе к parent directory | Approval consumption store | Условный риск / threat-model decision | [Карточка](issues/ISSUE-006-approval-ledger-symlink-race.md) | BLOCKED | Local reproduction, assessment `b58f99e0...` | Сначала определить поддерживаемую модель угроз |
 | ISSUE-007 | Проверка bounded inventory command probe | `inventory.probe` | Дополнительное тестовое покрытие, уязвимость не заявлена | [Карточка](issues/ISSUE-007-inventory-command-probe-coverage.md) | PASSED | PR #461 merge `e4fce98244c3442fdba28e05a1f16b75338b86a7`; PR CI и 4 post-merge workflows — success | Не повторять без изменения кода или регрессии |
-| ISSUE-008 | Smoke workflows имеют неполную фиксацию транзитивных зависимостей и mutable image/package references | GitHub Actions | Hardening observation | [Карточка](issues/ISSUE-008-ci-supply-chain-reproducibility.md) | OBSERVATION | PR #468 merged `2268f0e07321e56e25a8cbb81a8c350aaabe0d10`; PR #469 записал post-merge evidence; 4/4 workflows success | Улучшать точечно при изменении workflow; не задерживать security updates |
+| ISSUE-008 | Smoke workflows имеют неполную фиксацию транзитивных зависимостей и mutable image/package references | GitHub Actions | Hardening observation | [Карточка](issues/ISSUE-008-ci-supply-chain-reproducibility.md) | OBSERVATION | PR #466–#476; PR #476 post-merge CI 5/5 success на `581ae529e9f88e33acdffda7533a7e549f9b86e0` | Следующая точечная оценка — npm smoke workflow без lock-файла |
 | ISSUE-009 | OCSP verifier path не обнаружен; OCSP не подтверждён как поддерживаемый | PKI verifier | Непроверенная функциональная область | [Карточка](issues/ISSUE-009-ocsp-not-implemented.md) | NOT_TESTED | Assessment 2026-12-07 | Вернуться только при появлении требования/реализации |
 
 ## Что уже подтверждено и не нужно проверять повторно
@@ -76,3 +76,7 @@
 
 
 - PR #474 (2026-12-12): в .github/workflows/crypto-research-smoke.yml закреплён pytest==9.2.0 и добавлен вывод версии. PR head 81c7ab3b47af65bebc6ea2949af595bb8c19d353; PR CI 3/3 success. Squash merge и подтверждённый main: 8f240ca33aa3c1755e0ef6c421c76477977ef0ee. Post-merge CI на точном SHA 5/5 completed/success: Python quality 49003160348, Security tools 49003160341, Crypto research smoke 49003160301, Personal-AI-Library compatibility 49003160277, SBOM/provenance 49003160293. ISSUE-008 остаётся OBSERVATION: это узкое hardening, не подтверждённая уязвимость и не полная фиксация транзитивных зависимостей. Следующая точечная задача: оценить неприкреплённую версию pip в rembg-smoke.yml либо lock-файлы для одного npm workflow.
+
+
+- PR #475 (2026-12-12): документационная фиксация evidence PR #474. Merge SHA `7cdbfd56cc6985b7c8f7c8c2d2549bcc2185dcb2`; PR CI 2/2 success; post-merge CI 4/4 success. ISSUE-008 остаётся `OBSERVATION`.
+- PR #476 (2026-12-12): в `.github/workflows/rembg-smoke.yml` закреплён pip на `26.3.1` и добавлен вывод версии; `rembg[cpu,cli]==2.0.88` оставлен без изменений. PR head `af0b052c43fadb7ea1c2c8f26a50858308d28528`; PR CI 3/3 success (Python quality, Security tools, rembg local inference). Squash merge / подтверждённый `main`: `581ae529e9f88e33acdffda7533a7e549f9b86e0`. Post-merge CI на точном SHA 5/5 `completed/success`: security tools run `49014344364`, rembg inference `49014344407`, SBOM/provenance `49014344326`, Skills mapping `49014344424`, Ruff/mypy `49014344314`. Открытых PR нет. ISSUE-008 остаётся `OBSERVATION`: это hardening воспроизводимости, не подтверждённая уязвимость. Следующий отдельный сценарий — оценить один npm smoke workflow без lock-файла.

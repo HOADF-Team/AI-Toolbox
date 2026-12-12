@@ -67,3 +67,22 @@
 ## Следующий шаг
 
 Точечно оценить rembg-smoke.yml с неприкреплённой версией pip либо npm smoke workflows без lock-файлов; выбрать один конкретный workflow и не объединять массовые изменения.
+
+
+## Post-merge evidence — PR #476 — 2026-12-13
+
+- В `.github/workflows/rembg-smoke.yml` команда обновления pip закреплена на `pip==26.3.1`; добавлен диагностический вывод версии pip. `rembg[cpu,cli]==2.0.88` и остальная логика workflow сохранены.
+- PR #476: https://github.com/HOADF-Team/AI-Toolbox/pull/476; head SHA `af0b052c43fadb7ea1c2c8f26a50858308d28528`; PR CI 3/3 completed/success: Python quality, Security tools smoke tests, rembg CPU smoke (установка и локальный inference).
+- Squash merge и подтверждённый `main`: `581ae529e9f88e33acdffda7533a7e549f9b86e0`.
+- Post-merge CI на точном SHA: 5/5 `completed/success`:
+  - Install and exercise security tools — run `49014344364`.
+  - Install rembg CPU backend and run local inference — run `49014344407`.
+  - Generate, attest and verify source SBOM — run `49014344326`.
+  - Validate external Skills mapping — run `49014344424`.
+  - Ruff and mypy — run `49014344314`.
+- Проверка актуального `main` подтвердила тот же SHA; открытых PR на момент фиксации нет.
+- Это изменение улучшает воспроизводимость smoke workflow, но не устраняет все источники dependency drift и не является исправлением подтверждённой уязвимости. Статус ISSUE-008 остаётся `OBSERVATION`.
+
+## Следующий шаг
+
+Точечно оценить lock-файл в одном npm smoke workflow (например, `playwright-smoke.yml`), не объединяя несколько workflow в массовое изменение.
