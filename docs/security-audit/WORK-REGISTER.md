@@ -1,55 +1,67 @@
-# Реестр работ по аудиту AI-Toolbox
+# Реестр проблем и задач аудита AI-Toolbox
 
 **Репозиторий:** `HOADF-Team/AI-Toolbox`  
-**Базовый SHA миграции:** `2d645a466a17965fbcc11a756b501e1746173de5`  
-**Дата:** 2026-12-12
+**Дата пересборки:** 2026-12-12  
+**Baseline main SHA:** `2d645a466a17965fbcc11a756b501e1746173de5`
 
-## Как продолжать работу
+## Как продолжать аудит
 
-1. Открыть только этот реестр.
-2. Найти работу со статусом IN_PROGRESS и открыть только её документ.
-3. Перед технической проверкой обновить main SHA, открытые PR и последние merge.
-4. Сверить новый сценарий с историческими ID; не повторять полностью покрытое.
-5. Новые проверки вести в документе соответствующей работы. В каждой записи фиксировать ID, компонент, условие, тип, тест, ожидаемый/фактический результат, SHA, PR, дату, статус и evidence.
-6. Не перечитывать завершённые работы без причины. Возвращаться к ним только при изменении кода/зависимостей, регрессии или необходимости проверить evidence.
-7. `PASSED` разрешён только после фактического успешного запуска. Разделять PR CI и post-merge CI.
-8. AI-Toolbox — самостоятельный репозиторий; не смешивать его с Skills / Personal-AI-Library.
+1. Сначала читать только этот файл.
+2. Выбрать запись со статусом `IN_PROGRESS`, `FOUND`, `BLOCKED` или `NOT_TESTED` по приоритету.
+3. Открыть только связанный с ней документ из `issues/`.
+4. Перед началом работы обновить main SHA, открытые PR, последний merge и CI.
+5. Сверить сценарий с историей и существующими тестами. Полные дубли не создавать.
+6. В карточке фиксировать первопричину, влияние, доказательства, исправление, тесты, PR/SHA и следующий шаг.
+7. `FIXED` означает, что код/настройка изменены, но проверки ещё не доказали корректность. `PASSED` — только после фактического успешного теста/CI.
+8. Не перечитывать завершённые карточки без изменения кода, регрессии или необходимости проверить доказательства.
+9. AI-Toolbox — отдельный репозиторий. Не смешивать его с Skills / Personal-AI-Library.
 
-## Исторические записи
+## Реестр проблем и работ
 
-Исходная матрица сохранена полностью в [архиве](history/coverage-matrix-legacy-2026-12-12.md). Все 102 табличные записи распределены по тематическим документам без изменения статусов и доказательств. Дополнительные narrative assessments из старой секции open findings также перенесены в соответствующие документы; CI/CD и branch governance выделены в отдельную работу 007.
+| ID | Проблема / задача | Компонент | Тип | Карточка | Статус | Evidence / PR | Следующий шаг |
+|---|---|---|---|---|---|---|---|
+| ISSUE-001 | Handoff stage ID позволял path traversal при чтении артефактов | `validate_handoff_payloads.py` | Подтверждённый дефект, исправлен | [Карточка](issues/ISSUE-001-handoff-stage-path-traversal.md) | PASSED | PR #440, merge `e327300f...` | Повторять только при изменении path handling |
+| ISSUE-002 | Для main не настроены branch protection / rulesets / required checks | GitHub repository settings | Конфигурационная слабость | [Карточка](issues/ISSUE-002-main-branch-governance.md) | BLOCKED | Baseline audit 2026-12-11 | Владелец включает правила; затем проверить effective configuration |
+| ISSUE-003 | SSRF enforcement для будущего host network adapter не подтверждён | Внешний host/runtime | Непроверенная граница интеграции | [Карточка](issues/ISSUE-003-network-url-ssrf-boundary.md) | BLOCKED | PR #437, assessment only | Вернуться при появлении реального network adapter |
+| ISSUE-004 | ZIP/TAR extraction отсутствует, поэтому archive extraction threats не тестируются | ZIP/TAR import | Нереализованная область | [Карточка](issues/ISSUE-004-zip-tar-not-implemented.md) | BLOCKED | Историческая оценка 2026-12-10 | Вернуться при добавлении extractor |
+| ISSUE-005 | Связь approval с authenticated principal делегирована host | Approval / host auth | Граница ответственности | [Карточка](issues/ISSUE-005-approval-principal-binding.md) | BLOCKED | Assessment `5ccbe250` | Проверять на реальной host integration |
+| ISSUE-006 | SQLite ledger path можно перенаправить symlink после init при доступе к parent directory | Approval consumption store | Условный риск / threat-model decision | [Карточка](issues/ISSUE-006-approval-ledger-symlink-race.md) | BLOCKED | Local reproduction, assessment `b58f99e0...` | Сначала определить поддерживаемую модель угроз |
+| ISSUE-007 | Не завершено тестовое покрытие bounded inventory command probe | `inventory.probe` | Дополнительное покрытие, не найденная уязвимость | [Карточка](issues/ISSUE-007-inventory-command-probe-coverage.md) | IN_PROGRESS | PR #459, head `9eb42463...` | Разобрать failed Python quality job; не merge до полного CI |
+| ISSUE-008 | Smoke workflows имеют неполную фиксацию транзитивных зависимостей и mutable image/package references | GitHub Actions | Hardening observation | [Карточка](issues/ISSUE-008-ci-supply-chain-reproducibility.md) | OBSERVATION | Static assessment 2026-12-10 | Улучшать по конкретному workflow, без объявления уязвимости |
+| ISSUE-009 | OCSP verifier path не обнаружен; OCSP не подтверждён как поддерживаемый | PKI verifier | Непроверенная функциональная область | [Карточка](issues/ISSUE-009-ocsp-not-implemented.md) | NOT_TESTED | Assessment 2026-12-07 | Вернуться только при появлении требования/реализации |
 
-| № | Область | Документ | Записей | Исторические статусы |
-|---:|---|---|---:|---|
-| 001 | PKI, сертификаты, CRL и RFC 3161/TSA | [Открыть](works/work-001-pki-crl-tsa.md) | 62 | PASSED: 62 |
-| 002 | Runtime, handoff-контракты и подтверждение действий | [Открыть](works/work-002-runtime-handoff-approval.md) | 19 | PASSED: 17, BLOCKED: 2 |
-| 003 | Файлы, целостность, артефакты и архивы | [Открыть](works/work-003-files-artifacts-archives.md) | 15 | PASSED: 14, BLOCKED: 1 |
-| 004 | Каталоги, inventory и ограниченное выполнение процессов | [Открыть](works/work-004-catalog-inventory-processes.md) | 5 | PASSED: 5 |
-| 005 | Сеть и функции, для которых пока нет реализации | [Открыть](works/work-005-network-and-unimplemented-boundaries.md) | 1 | BLOCKED: 1 |
+## Что уже подтверждено и не нужно проверять повторно
 
-Общий итог старой матрицы: PASSED: 98, BLOCKED: 4.
+- Историческая матрица содержит **102 сценария**: 98 `PASSED`, 4 `BLOCKED`. Все строки сохранены в архиве и тематических документах.
+- Исторические тесты по PKI/CRL/TSA, runtime/handoff, файлам и каталогам не удалены и не переписаны как findings.
+- В частности, malformed Skill mapping и unhashable workflow catalog fields уже имеют исторические регрессионные проверки (например, `SKILL-TOOLS-MAPPING-SCHEMA-001` — PR #430; `WORKFLOW-CATALOG-UNHASHABLE-FIELDS-001` — PR #434). Не заводить повторную задачу «malformed skill_map» без нового входа/условия, которое не покрыто этими тестами.
+- Handoff path traversal из PR #440 — отдельный подтверждённый исторический дефект, уже исправленный и проверенный; не считать его открытой проблемой.
 
-## Список текущих работ
+## История и тематические материалы
 
-| № | Работа | Документ | Статус | Следующий шаг |
-|---:|---|---|---|---|
-| 006 | Ограничение запуска inventory probe | [work-006](works/work-006-inventory-command-probe.md) | IN_PROGRESS | Разобрать failure Python quality в PR #459; не merge до успешного CI |
-| 007 | CI/CD и управление репозиторием | [work-007](works/work-007-ci-cd-and-repository-governance.md) | BLOCKED | Владелец должен включить branch protection/rulesets; затем проверить effective configuration |
-| 008 | Проверка malformed `skill_map` в workflow catalog | Документ создать при старте | NOT_TESTED | После закрытия 006 сверить актуальный main и подтвердить, что дефект ещё не покрыт |
+Старые записи сохранены без удаления:
+- [Полный архив исходной матрицы — 102 записи](history/coverage-matrix-legacy-2026-12-12.md)
+- [PKI / CRL / TSA — 62 сценария](works/work-001-pki-crl-tsa.md)
+- [Runtime / handoff / approvals — 19 сценариев](works/work-002-runtime-handoff-approval.md)
+- [Files / artifacts / archives — 15 сценариев](works/work-003-files-artifacts-archives.md)
+- [Catalog / inventory / processes — 5 сценариев](works/work-004-catalog-inventory-processes.md)
+- [Network / unimplemented boundaries — 1 сценарий](works/work-005-network-and-unimplemented-boundaries.md)
+- [CI/CD и governance — историческая оценка](works/work-007-ci-cd-and-repository-governance.md)
+- [Методика аудита](audit-plan.md)
 
-## Этапы стандартной работы
+`works/` и архив — история выполненных проверок и их evidence. Текущие проблемы и дальнейшие действия ведутся в этом реестре и карточках `issues/`.
 
-1. Baseline: main SHA, открытые PR, последний merge.
-2. Scope: активный документ и относящиеся к нему файлы/тесты.
-3. Overlap check: компонент, вход, условие, этап отказа, ожидаемый результат.
-4. Analysis: подтвердить дефект или отсутствие дефекта; записать границы.
-5. Regression/fix: минимальные изменения и отдельный регрессионный тест при необходимости.
-6. Validation: узкий тест → связанный набор → полный CI; сохранить run IDs.
-7. GitHub: отдельная ветка и PR; merge только после успешных обязательных CI.
-8. Closeout: проверить merge SHA и post-merge workflows, обновить реестр.
+## Статусы
 
-## Методика и архив
+- `NOT_TESTED` — область определена, проверка не выполнена.
+- `IN_PROGRESS` — работа начата, результат не завершён.
+- `FOUND` — дефект/слабость подтверждены, исправление ещё не внесено.
+- `FIXED` — изменение внесено, но успешная проверка ещё не подтверждена.
+- `PASSED` — проверка/исправление фактически прошло.
+- `FAILED` — тест или обязательная проверка завершились ошибкой.
+- `BLOCKED` — требуется внешнее решение, реализация или доступ.
+- `OBSERVATION` — замечание по укреплению, уязвимость не подтверждена.
+- `SUPERSEDED` — заменено более актуальной записью.
+- `DUPLICATE` — полностью покрыто другой записью; ссылка на неё обязательна.
 
-- [Архив исходной матрицы](history/coverage-matrix-legacy-2026-12-12.md) — полный исторический файл.
-- [Методика аудита](audit-plan.md) — сохранена как справочник; рабочая точка входа теперь этот реестр.
-
+Неизвестные ошибки заранее не выдумываются. Новая карточка создаётся только после появления конкретного проверяемого сценария или подтверждённого finding.
