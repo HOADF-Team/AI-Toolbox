@@ -15,11 +15,13 @@
 - Повторная проверка 2026-12-12: `.github/workflows/podman-smoke.yml` устанавливала Podman через `apt-get install podman` без версии, а тестовый контейнер запускался по mutable tag `docker.io/library/alpine:3.22`.
 - Официальные Docker Library metadata для `alpine:3.22` показывают multi-platform OCI manifest digest `sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f` (источник: docker-library/repo-info, tag-details.md; просмотрено 2026-12-12).
 
-## Изменение в работе
+## Выполненное частичное hardening
 - В ветке `audit/issue-008-podman-image-digest-2026-12-12` заменён mutable tag на проверенный multi-platform manifest digest.
 - Добавлен комментарий в workflow о контролируемом обновлении digest по официальным Docker Library metadata.
 - Установка Podman через Ubuntu apt оставлена без жёсткого pin: pinning системного пакета требует отдельной оценки обновлений безопасности и совместимости runner image.
-- Статус остаётся `OBSERVATION`; изменение ожидает проверки PR CI. Это частичное hardening, не устранение всех причин supply-chain drift.
+- PR #466 объединён в `main`; merge SHA `878edc2e8f4cb68aa653e2e99165722ea358f50d`.
+- Post-merge CI на точном merge SHA: 5/5 check runs завершились `completed/success` — Skills mapping, SBOM attestation, isolated security tools, Podman rootless smoke, Ruff/mypy.
+- Это подтверждает работоспособность изменения, но не устраняет все причины supply-chain drift. Статус остаётся `OBSERVATION`.
 
 ## Следующий шаг
-Проверить Podman smoke workflow и обязательный CI на PR. Отдельно решить, нужна ли фиксация версии apt-пакета, учитывая риск задержки security updates.
+Оценить фиксацию версии apt-пакета Podman и остальные mutable/transitive dependency references по конкретным workflow; не задерживать security updates без обоснования.
