@@ -26,7 +26,7 @@
 | ISSUE-005 | Связь approval с authenticated principal делегирована host | Approval / host auth | Граница ответственности | [Карточка](issues/ISSUE-005-approval-principal-binding.md) | BLOCKED | Assessment `5ccbe250` | Проверять на реальной host integration |
 | ISSUE-006 | SQLite ledger path можно перенаправить symlink после init при доступе к parent directory | Approval consumption store | Условный риск / threat-model decision | [Карточка](issues/ISSUE-006-approval-ledger-symlink-race.md) | BLOCKED | Local reproduction, assessment `b58f99e0...` | Сначала определить поддерживаемую модель угроз |
 | ISSUE-007 | Проверка bounded inventory command probe | `inventory.probe` | Дополнительное тестовое покрытие, уязвимость не заявлена | [Карточка](issues/ISSUE-007-inventory-command-probe-coverage.md) | PASSED | PR #461 merge `e4fce98244c3442fdba28e05a1f16b75338b86a7`; PR CI и 4 post-merge workflows — success | Не повторять без изменения кода или регрессии |
-| ISSUE-008 | Smoke workflows имеют неполную фиксацию транзитивных зависимостей и mutable image/package references | GitHub Actions | Hardening observation | [Карточка](issues/ISSUE-008-ci-supply-chain-reproducibility.md) | OBSERVATION | PR #466 merged; 5/5 post-merge checks success. Static review 2026-12-12: unpinned pytest/pip, npm without lockfiles, apt packages unpinned | Улучшать точечно при изменении workflow; не задерживать security updates |
+| ISSUE-008 | Smoke workflows имеют неполную фиксацию транзитивных зависимостей и mutable image/package references | GitHub Actions | Hardening observation | [Карточка](issues/ISSUE-008-ci-supply-chain-reproducibility.md) | OBSERVATION | PR #468 merged `2268f0e07321e56e25a8cbb81a8c350aaabe0d10`; 4/4 post-merge workflows success | Улучшать точечно при изменении workflow; не задерживать security updates |
 | ISSUE-009 | OCSP verifier path не обнаружен; OCSP не подтверждён как поддерживаемый | PKI verifier | Непроверенная функциональная область | [Карточка](issues/ISSUE-009-ocsp-not-implemented.md) | NOT_TESTED | Assessment 2026-12-07 | Вернуться только при появлении требования/реализации |
 
 ## Что уже подтверждено и не нужно проверять повторно
@@ -35,6 +35,8 @@
 - Исторические тесты по PKI/CRL/TSA, runtime/handoff, файлам и каталогам не удалены и не переписаны как findings.
 - В частности, malformed Skill mapping и unhashable workflow catalog fields уже имеют исторические регрессионные проверки (например, `SKILL-TOOLS-MAPPING-SCHEMA-001` — PR #430; `WORKFLOW-CATALOG-UNHASHABLE-FIELDS-001` — PR #434). Не заводить повторную задачу «malformed skill_map» без нового входа/условия, которое не покрыто этими тестами.
 - Handoff path traversal из PR #440 — отдельный подтверждённый исторический дефект, уже исправленный и проверенный; не считать его открытой проблемой.
+
+- PR #468 (2026-12-12): статически проверены все 19 workflow. PR CI и post-merge CI на `2268f0e07321e56e25a8cbb81a8c350aaabe0d10` успешны; post-merge 4/4: Python quality (run `48966331280`), Security tools smoke tests (`48966331340`), SBOM/build provenance (`48966331293`), Personal-AI-Library compatibility (`48966331304`). Runtime-код не менялся; ISSUE-008 остаётся `OBSERVATION`.
 
 ## История и тематические материалы
 
