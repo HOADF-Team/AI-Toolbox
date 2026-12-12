@@ -23,5 +23,21 @@
 - Post-merge CI на точном merge SHA: 5/5 check runs завершились `completed/success` — Skills mapping, SBOM attestation, isolated security tools, Podman rootless smoke, Ruff/mypy.
 - Это подтверждает работоспособность изменения, но не устраняет все причины supply-chain drift. Статус остаётся `OBSERVATION`.
 
+
+## Дополнительная статическая проверка workflow — 2026-12-12
+
+Проверены все 19 файлов в `.github/workflows/` на текущем main `de85df5217667a457d800aaddc4db3871d444ebe`. Выявлены дополнительные источники dependency drift:
+
+- `crypto-research-smoke.yml`: `ta_py==2.1.0` и `backtesting==0.6.6` закреплены, но `pytest` устанавливается без версии.
+- `rembg-smoke.yml`: перед установкой `rembg[cpu,cli]==2.0.88` выполняется `pip install --upgrade pip` без закреплённой версии pip.
+- `playwright-smoke.yml` и `web-audit-smoke.yml`: npm-пакеты имеют прямые версии, но установка выполняется без lock-файла; транзитивное дерево не зафиксировано.
+- `curl-jq-smoke.yml`, `exiftool-smoke.yml`, `ffmpeg-smoke.yml`, `gimp-smoke.yml` и `podman-smoke.yml`: системные пакеты устанавливаются из актуального Ubuntu runner apt-репозитория без фиксации версии.
+
+Это статические признаки неполной воспроизводимости, а не доказательство компрометации или уязвимости. Workflow используют временные smoke-окружения; фиксация apt/pip пакетов должна учитывать своевременность security updates. Изменения кода и runtime-поведение в этой проверке не тестировались. Статус остаётся `OBSERVATION`.
+
+## Рекомендация
+
+При следующем изменении соответствующего workflow добавить lock-файл для npm-проектов и фиксировать инструменты, где это не мешает оперативному получению security updates. Для apt-пакетов отдельно оценивать пользу pinning относительно обновлений runner image. Не превращать весь перечень в один массовый pinning PR.
+
 ## Следующий шаг
 Оценить фиксацию версии apt-пакета Podman и остальные mutable/transitive dependency references по конкретным workflow; не задерживать security updates без обоснования.
