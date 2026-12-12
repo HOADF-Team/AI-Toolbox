@@ -22,26 +22,36 @@
 ## Проверка после исправления
 Повторно запросить effective branch-protection/ruleset configuration и убедиться, что правила реально применяются к `main`. До этой проверки статус не менять на PASSED.
 
-
 ## Повторная проверка — 2026-12-12
 
-- Проверенный актуальный main SHA: `7316a97b23db0cacce5457429697a9424b326ff0` (merge PR #463).
-- GitHub branch metadata для `main` снова вернула `protected: false`, `protection.enabled: false`, `required_status_checks.enforcement_level: off` и пустой список checks.
+- Проверенный main SHA: `7316a97b23db0cacce5457429697a9424b326ff0` (merge PR #463).
+- GitHub branch metadata для `main` вернула `protected: false`, `protection.enabled: false`, `required_status_checks.enforcement_level: off` и пустой список checks.
 - Repository rulesets endpoint вернул пустой список: `[]`.
-- Прямой запрос branch-protection details вернул HTTP 403 `Resource not accessible by integration`; effective ruleset/branch-protection details через этот endpoint недоступны текущей интеграции.
+- Прямой запрос branch-protection details вернул HTTP 403 `Resource not accessible by integration`; effective details через этот endpoint недоступны текущей интеграции.
 - Вывод: finding остаётся подтверждённым по доступным branch metadata и rulesets. Настройки не изменены; статус остаётся `BLOCKED`. Это не дефект Python-кода.
-- Post-merge CI для SHA `7316a97b23db0cacce5457429697a9424b326ff0`: Python quality, Security tools smoke tests, Validate Personal-AI-Library compatibility и SBOM/build provenance — все четыре workflow завершились `success`.
+- Post-merge CI для SHA `7316a97b23db0cacce5457429697a9424b326ff0`: все четыре workflow завершились `success`.
 - Следующее действие: владелец репозитория включает защиту `main`; после этого повторить проверку эффективной конфигурации.
 
 ## Post-merge проверка PR #464 — 2026-12-12
 
 - PR #464 (`docs(audit): refresh main branch governance evidence`) объединён.
 - Merge commit и подтверждённый новый `main` SHA: `512fbc15145b2e1fe7ad0fc43aa04619de517d7c`.
-- Проверены GitHub check runs именно для этого SHA: все 4 завершились с `conclusion: success`:
+- Все 4 CI checks на этом SHA завершились с `conclusion: success`:
   - `Ruff and mypy` — run `48953651359`.
   - `Validate external Skills mapping` — run `48953651360`.
   - `Generate, attest and verify source SBOM` — run `48953651306`.
   - `Install and exercise security tools in an isolated runner` — run `48953651338`.
-- Workflow-run API для push на merge SHA также вернул 4 завершённых workflow с `success`.
-- Это подтверждает успешность CI после merge документационного PR; finding о branch protection этим не исправлен.
-- Статус ISSUE-002 остаётся `BLOCKED`: branch metadata на новом main по-прежнему показывает `protected: false` и required checks enforcement `off`; изменение GitHub settings требует владельца репозитория.
+- Finding о branch protection этим не исправлен; статус остаётся `BLOCKED`.
+
+## Повторная проверка — актуальный main 2026-12-12
+
+- Проверенный актуальный `main` SHA: `80a70c235aa00678392438819652087a4ee06f06` (последний merge — PR #469).
+- GitHub branch metadata снова показывает `protected: false`, `protection.enabled: false`, `required_status_checks.enforcement_level: off`, список required checks пуст.
+- Repository rulesets endpoint вернул `[]`.
+- Запрос branch-protection details снова вернул HTTP 403 `Resource not accessible by integration`; эффективные детали текущей интеграции недоступны.
+- Post-merge CI на точном SHA `80a70c235aa00678392438819652087a4ee06f06`: 4/4 workflow завершились `completed/success`:
+  - Python quality — run `48971871114`.
+  - Security tools smoke tests — run `48971871121`.
+  - Personal-AI-Library compatibility — run `48971871126`.
+  - SBOM and build provenance attestations — run `48971871162`.
+- Finding не исправлен. Статус остаётся `BLOCKED`; требуется действие владельца GitHub-репозитория.
