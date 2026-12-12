@@ -37,8 +37,8 @@ jobs:
 
       - name: Install reviewed packages
         run: |
-          python -m pip install --disable-pip-version-check "ta_py==2.1.0" "backtesting==0.6.6" pytest
-          python -c "import ta_py, backtesting, pandas; print('ta_py installed; backtesting installed; pandas', pandas.__version__)"
+          python -m pip install --disable-pip-version-check "ta_py==2.1.0" "backtesting==0.6.6" "pytest==9.2.0"
+          python -c "import ta_py, backtesting, pandas, pytest; print('ta_py installed; backtesting installed; pandas', pandas.__version__, 'pytest', pytest.__version__)"
 
       - name: Run deterministic offline smoke tests
         run: python -m pytest -q TESTS/smoke_crypto_research.py
