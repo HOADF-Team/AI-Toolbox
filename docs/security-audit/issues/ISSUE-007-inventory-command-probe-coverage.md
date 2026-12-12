@@ -1,7 +1,7 @@
 # ISSUE-007 — Bounded inventory command probe coverage
 
 **Тип:** задача на дополнительное тестовое покрытие; уязвимость не заявлена  
-**Статус:** IN_PROGRESS  
+**Статус:** PASSED  
 **Компонент:** `scripts/inventory.py::probe`, `scripts/bounded_process.py::run_bounded_process`
 
 ## Цель
@@ -19,7 +19,7 @@ PR #461 добавляет два регрессионных теста в `TEST
 - Python quality: success, run `48939701800` (Ruff, mypy и полный набор тестов).
 - Security tools smoke tests: success, run `48939701810`.
 - PR #461 объединён; merge commit: `e4fce98244c3442fdba28e05a1f16b75338b86a7`.
-- Post-merge workflows на merge SHA: `Validate Personal-AI-Library compatibility` (run `48950141869`) и `SBOM and build provenance attestations` (run `48950141839`) были запущены, но на момент обновления карточки ещё находились в очереди. Успех post-merge CI пока не подтверждён.
+- Post-merge на merge SHA `e4fce98244c3442fdba28e05a1f16b75338b86a7`: Python quality run `48950141886`, Security tools smoke tests run `48950142114`, Validate Personal-AI-Library compatibility run `48950141869` и SBOM/build provenance run `48950141839` — все четыре завершились `success`.
 
 ## Следующий шаг
-PR #461 объединён. Дождаться завершения обоих post-merge workflows на SHA `e4fce98244c3442fdba28e05a1f16b75338b86a7`; после этого обновить статус карточки. До успешного завершения обоих workflow задача остаётся IN_PROGRESS.
+Проверка завершена: PR CI и все четыре post-merge workflow успешны. Повторно запускать этот сценарий без изменения кода, зависимостей или обнаружения регрессии не требуется.
