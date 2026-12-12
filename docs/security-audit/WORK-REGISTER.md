@@ -1,0 +1,67 @@
+# Реестр проблем и задач аудита AI-Toolbox
+
+**Репозиторий:** `HOADF-Team/AI-Toolbox`  
+**Дата пересборки:** 2026-12-12  
+**Baseline main SHA:** `2d645a466a17965fbcc11a756b501e1746173de5`
+
+## Как продолжать аудит
+
+1. Сначала читать только этот файл.
+2. Выбрать запись со статусом `IN_PROGRESS`, `FOUND`, `BLOCKED` или `NOT_TESTED` по приоритету.
+3. Открыть только связанный с ней документ из `issues/`.
+4. Перед началом работы обновить main SHA, открытые PR, последний merge и CI.
+5. Сверить сценарий с историей и существующими тестами. Полные дубли не создавать.
+6. В карточке фиксировать первопричину, влияние, доказательства, исправление, тесты, PR/SHA и следующий шаг.
+7. `FIXED` означает, что код/настройка изменены, но проверки ещё не доказали корректность. `PASSED` — только после фактического успешного теста/CI.
+8. Не перечитывать завершённые карточки без изменения кода, регрессии или необходимости проверить доказательства.
+9. AI-Toolbox — отдельный репозиторий. Не смешивать его с Skills / Personal-AI-Library.
+
+## Реестр проблем и работ
+
+| ID | Проблема / задача | Компонент | Тип | Карточка | Статус | Evidence / PR | Следующий шаг |
+|---|---|---|---|---|---|---|---|
+| ISSUE-001 | Handoff stage ID позволял path traversal при чтении артефактов | `validate_handoff_payloads.py` | Подтверждённый дефект, исправлен | [Карточка](issues/ISSUE-001-handoff-stage-path-traversal.md) | PASSED | PR #440, merge `e327300f...` | Повторять только при изменении path handling |
+| ISSUE-002 | Для main не настроены branch protection / rulesets / required checks | GitHub repository settings | Конфигурационная слабость | [Карточка](issues/ISSUE-002-main-branch-governance.md) | BLOCKED | Baseline audit 2026-12-11 | Владелец включает правила; затем проверить effective configuration |
+| ISSUE-003 | SSRF enforcement для будущего host network adapter не подтверждён | Внешний host/runtime | Непроверенная граница интеграции | [Карточка](issues/ISSUE-003-network-url-ssrf-boundary.md) | BLOCKED | PR #437, assessment only | Вернуться при появлении реального network adapter |
+| ISSUE-004 | ZIP/TAR extraction отсутствует, поэтому archive extraction threats не тестируются | ZIP/TAR import | Нереализованная область | [Карточка](issues/ISSUE-004-zip-tar-not-implemented.md) | BLOCKED | Историческая оценка 2026-12-10 | Вернуться при добавлении extractor |
+| ISSUE-005 | Связь approval с authenticated principal делегирована host | Approval / host auth | Граница ответственности | [Карточка](issues/ISSUE-005-approval-principal-binding.md) | BLOCKED | Assessment `5ccbe250` | Проверять на реальной host integration |
+| ISSUE-006 | SQLite ledger path можно перенаправить symlink после init при доступе к parent directory | Approval consumption store | Условный риск / threat-model decision | [Карточка](issues/ISSUE-006-approval-ledger-symlink-race.md) | BLOCKED | Local reproduction, assessment `b58f99e0...` | Сначала определить поддерживаемую модель угроз |
+| ISSUE-007 | Не завершено тестовое покрытие bounded inventory command probe | `inventory.probe` | Дополнительное покрытие, не найденная уязвимость | [Карточка](issues/ISSUE-007-inventory-command-probe-coverage.md) | IN_PROGRESS | PR #459, head `9eb42463...` | Разобрать failed Python quality job; не merge до полного CI |
+| ISSUE-008 | Smoke workflows имеют неполную фиксацию транзитивных зависимостей и mutable image/package references | GitHub Actions | Hardening observation | [Карточка](issues/ISSUE-008-ci-supply-chain-reproducibility.md) | OBSERVATION | Static assessment 2026-12-10 | Улучшать по конкретному workflow, без объявления уязвимости |
+| ISSUE-009 | OCSP verifier path не обнаружен; OCSP не подтверждён как поддерживаемый | PKI verifier | Непроверенная функциональная область | [Карточка](issues/ISSUE-009-ocsp-not-implemented.md) | NOT_TESTED | Assessment 2026-12-07 | Вернуться только при появлении требования/реализации |
+
+## Что уже подтверждено и не нужно проверять повторно
+
+- Историческая матрица содержит **102 сценария**: 98 `PASSED`, 4 `BLOCKED`. Все строки сохранены в архиве и тематических документах.
+- Исторические тесты по PKI/CRL/TSA, runtime/handoff, файлам и каталогам не удалены и не переписаны как findings.
+- В частности, malformed Skill mapping и unhashable workflow catalog fields уже имеют исторические регрессионные проверки (например, `SKILL-TOOLS-MAPPING-SCHEMA-001` — PR #430; `WORKFLOW-CATALOG-UNHASHABLE-FIELDS-001` — PR #434). Не заводить повторную задачу «malformed skill_map» без нового входа/условия, которое не покрыто этими тестами.
+- Handoff path traversal из PR #440 — отдельный подтверждённый исторический дефект, уже исправленный и проверенный; не считать его открытой проблемой.
+
+## История и тематические материалы
+
+Старые записи сохранены без удаления:
+- [Полный архив исходной матрицы — 102 записи](history/coverage-matrix-legacy-2026-12-12.md)
+- [PKI / CRL / TSA — 62 сценария](works/work-001-pki-crl-tsa.md)
+- [Runtime / handoff / approvals — 19 сценариев](works/work-002-runtime-handoff-approval.md)
+- [Files / artifacts / archives — 15 сценариев](works/work-003-files-artifacts-archives.md)
+- [Catalog / inventory / processes — 5 сценариев](works/work-004-catalog-inventory-processes.md)
+- [Network / unimplemented boundaries — 1 сценарий](works/work-005-network-and-unimplemented-boundaries.md)
+- [CI/CD и governance — историческая оценка](works/work-007-ci-cd-and-repository-governance.md)
+- [Методика аудита](audit-plan.md)
+
+`works/` и архив — история выполненных проверок и их evidence. Текущие проблемы и дальнейшие действия ведутся в этом реестре и карточках `issues/`.
+
+## Статусы
+
+- `NOT_TESTED` — область определена, проверка не выполнена.
+- `IN_PROGRESS` — работа начата, результат не завершён.
+- `FOUND` — дефект/слабость подтверждены, исправление ещё не внесено.
+- `FIXED` — изменение внесено, но успешная проверка ещё не подтверждена.
+- `PASSED` — проверка/исправление фактически прошло.
+- `FAILED` — тест или обязательная проверка завершились ошибкой.
+- `BLOCKED` — требуется внешнее решение, реализация или доступ.
+- `OBSERVATION` — замечание по укреплению, уязвимость не подтверждена.
+- `SUPERSEDED` — заменено более актуальной записью.
+- `DUPLICATE` — полностью покрыто другой записью; ссылка на неё обязательна.
+
+Неизвестные ошибки заранее не выдумываются. Новая карточка создаётся только после появления конкретного проверяемого сценария или подтверждённого finding.
