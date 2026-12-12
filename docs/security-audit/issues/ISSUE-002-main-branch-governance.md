@@ -21,3 +21,14 @@
 
 ## Проверка после исправления
 Повторно запросить effective branch-protection/ruleset configuration и убедиться, что правила реально применяются к `main`. До этой проверки статус не менять на PASSED.
+
+
+## Повторная проверка — 2026-12-12
+
+- Проверенный актуальный main SHA: `7316a97b23db0cacce5457429697a9424b326ff0` (merge PR #463).
+- GitHub branch metadata для `main` снова вернула `protected: false`, `protection.enabled: false`, `required_status_checks.enforcement_level: off` и пустой список checks.
+- Repository rulesets endpoint вернул пустой список: `[]`.
+- Прямой запрос branch-protection details вернул HTTP 403 `Resource not accessible by integration`; effective ruleset/branch-protection details через этот endpoint недоступны текущей интеграции.
+- Вывод: finding остаётся подтверждённым по доступным branch metadata и rulesets. Настройки не изменены; статус остаётся `BLOCKED`. Это не дефект Python-кода.
+- Post-merge CI для SHA `7316a97b23db0cacce5457429697a9424b326ff0`: Python quality, Security tools smoke tests, Validate Personal-AI-Library compatibility и SBOM/build provenance — все четыре workflow завершились `success`.
+- Следующее действие: владелец репозитория включает защиту `main`; после этого повторить проверку эффективной конфигурации.
