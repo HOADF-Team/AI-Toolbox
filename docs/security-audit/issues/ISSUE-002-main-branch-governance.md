@@ -81,3 +81,13 @@
   - Validate external Skills mapping — run `48979523552`.
 - GitHub refs API подтвердил, что `main` указывает на этот SHA. PR #471 закрыт и объединён; открытых PR нет.
 - Это документационное обновление и успешный CI; finding о branch protection не исправлен. Статус ISSUE-002 остаётся `BLOCKED` до изменения настроек владельцем репозитория.
+
+
+## Повторная проверка после PR #472 — 2026-12-12
+
+- Актуальный `main` SHA: `a925f7037091b4bd1a3a11af338cb136a69f12a7` (merge PR #472, документационная фиксация post-merge evidence PR #471).
+- Branch metadata для `main` возвращает `protected: false`, `protection.enabled: false`, `required_status_checks.enforcement_level: off`; список required checks пуст.
+- Repository rulesets endpoint возвращает `[]`.
+- Запрос branch-protection details возвращает HTTP 403 `Resource not accessible by integration`; эффективные детали недоступны текущей интеграции.
+- CI на точном `main` SHA `a925f7037091b4bd1a3a11af338cb136a69f12a7`: 4/4 completed/success — Security tools smoke tests run `48986484508`, SBOM/provenance run `48986484494`, Python quality run `48986484481`, Personal-AI-Library compatibility run `48986484548`.
+- Вывод: finding подтверждён доступными branch metadata и rulesets; настройка не изменилась. Статус остаётся `BLOCKED`; требуется действие владельца репозитория. Эта проверка не доказывает наличие несанкционированного write access и не относится к дефектам Python-кода.
