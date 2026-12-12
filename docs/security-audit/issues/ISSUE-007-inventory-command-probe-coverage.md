@@ -10,13 +10,13 @@
 Это не делает произвольные PATH executables безопасными и не является sandbox. Доверенный PATH остаётся предпосылкой.
 
 ## Изменения
-PR #459 добавляет два регрессионных теста в `TESTS/test_inventory.py`: делегирование bounded runner и fail-closed при timeout/output limit.
+PR #461 добавляет два регрессионных теста в `TESTS/test_inventory.py`: делегирование bounded runner и fail-closed при timeout/output limit.
 
 ## CI
 - Security tools smoke tests: success, run `48933007420`.
-- Python quality: failure, run `48933007441`; полный unit suite упал, причина пока не установлена.
-- PR: https://github.com/HOADF-Team/AI-Toolbox/pull/459
-- Head SHA: `9eb42463b3411374cf01f1124b154f92fd603bf8`.
+- Python quality: предыдущий PR #459 завершился failure в одном новом тесте: fixture содержал буквальные `\\n`, а не переводы строк. Исправлено в PR #461; ожидается повторный CI.
+- PR: https://github.com/HOADF-Team/AI-Toolbox/pull/461 (прежний PR #459 закрыт как superseded).
+- Test implementation commit: `e97a1704b28858f38563faf9aace3a5915365104`.
 
 ## Следующий шаг
-Получить полный лог failed job, определить первопричину, исправить её и выполнить узкий тест → связанный набор → обязательный полный CI. Не merge до полного успеха.
+После PR #461 выполнить узкий тест → связанный набор → полный CI. Не merge до полного успеха.
