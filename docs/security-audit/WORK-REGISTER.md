@@ -68,3 +68,5 @@
 - `DUPLICATE` — полностью покрыто другой записью; ссылка на неё обязательна.
 
 Неизвестные ошибки заранее не выдумываются. Новая карточка создаётся только после появления конкретного проверяемого сценария или подтверждённого finding.
+
+- PR #471 (2026-12-12): документационная фиксация post-merge evidence для PR #470. PR #471 объединён в `4d18b02ac602a9fc2892c9b699cd47749906ca42`; PR CI 2/2 success, post-merge CI на точном merge SHA 4/4 completed/success: Security tools smoke tests `48979523582`, SBOM/provenance `48979523544`, Ruff and mypy `48979523558`, external Skills mapping `48979523552`. `main` подтверждён на этом SHA; открытых PR нет. ISSUE-002 остаётся `BLOCKED`.
