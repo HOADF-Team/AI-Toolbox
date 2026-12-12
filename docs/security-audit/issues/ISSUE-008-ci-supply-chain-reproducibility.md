@@ -39,5 +39,17 @@
 
 При следующем изменении соответствующего workflow добавить lock-файл для npm-проектов и фиксировать инструменты, где это не мешает оперативному получению security updates. Для apt-пакетов отдельно оценивать пользу pinning относительно обновлений runner image. Не превращать весь перечень в один массовый pinning PR.
 
+## Post-merge проверка PR #468 — 2026-12-12
+
+- PR #468 объединён squash merge; merge commit и актуальный `main`: `2268f0e07321e56e25a8cbb81a8c350aaabe0d10`.
+- PR CI на head `9b54bd2b8e2a0d86c2a98d548851dbccb8e1b10a`: Python quality и Security tools smoke tests — оба `completed/success`.
+- Post-merge CI на точном merge SHA: 4/4 workflow завершились `completed/success`:
+  - Python quality — run `48966331280`.
+  - Security tools smoke tests — run `48966331340`.
+  - SBOM and build provenance attestations — run `48966331293`.
+  - Validate Personal-AI-Library compatibility — run `48966331304`.
+- PR #468 изменял только документацию; runtime-код и тесты не менялись.
+- Статус остаётся `OBSERVATION`: dependency drift описан, но уязвимость/компрометация не подтверждена.
+
 ## Следующий шаг
 Оценить фиксацию версии apt-пакета Podman и остальные mutable/transitive dependency references по конкретным workflow; не задерживать security updates без обоснования.
