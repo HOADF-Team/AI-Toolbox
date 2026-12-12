@@ -86,3 +86,16 @@
 ## Следующий шаг
 
 Точечно оценить lock-файл в одном npm smoke workflow (например, `playwright-smoke.yml`), не объединяя несколько workflow в массовое изменение.
+
+
+## Точечная оценка npm — playwright-smoke.yml — 2026-12-13
+
+- Проверен `.github/workflows/playwright-smoke.yml` на main SHA `e4a445daeb4c641d7fffca10a5b4fe0d0c9ce3d4`; blob SHA workflow: `4a4bb124b6fedd29e76ef72619e339c00a5c2829`.
+- Workflow создаёт новый временный каталог `playwright-smoke` на каждом запуске, выполняет `npm init -y`, затем `npm install --save-dev @playwright/test@1.65.1`.
+- Прямая версия `@playwright/test` закреплена точно, но `package.json` и создаваемый npm `package-lock.json` остаются внутри временного каталога runner и не хранятся в репозитории. Следовательно, lockfile пересоздаётся при каждом запуске, а ожидаемые версии и integrity hashes не фиксируются в Git.
+- Далее команды `npx playwright install --with-deps chromium` и `npx playwright test` используют установленный в этом временном проекте пакет.
+- Это подтверждённый недостаток воспроизводимости/фиксации npm supply chain, но не доказательство уязвимости, компрометации или выполнения недоверенного кода.
+- Исправление в этом проходе не внесено: безопасное исправление требует создать и проверить committed lockfile для изолированного smoke-проекта, затем заменить установку на `npm ci`. Не генерировать lockfile вручную и не объявлять задачу исправленной без проверки фактического npm lock graph и успешного workflow.
+- Результат: `OBSERVATION`; runtime-поведение и npm install не запускались локально. Статический анализ workflow завершён.
+
+**Следующий шаг:** подготовить отдельный постоянный smoke-проект с корректно сгенерированным lockfile и проверить его через `npm ci` и Playwright workflow; до этого оставить текущий workflow без рискованной импровизированной правки.
