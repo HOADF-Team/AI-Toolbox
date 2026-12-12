@@ -5,16 +5,21 @@
 **Компонент:** GitHub Actions smoke workflows, apt packages, container image references
 
 ## Наблюдение
-Часть smoke workflows устанавливает инструменты по pinned direct versions, но не использует committed lockfiles или полностью hash-locked transitive dependencies. Версии apt packages и Podman test image tag `alpine:3.22` mutable.
+Часть smoke workflows устанавливает инструменты по pinned direct versions, но не использует committed lockfiles или полностью hash-locked transitive dependencies. Версии apt packages и Podman test image tag были mutable.
 
 ## Влияние и границы
 Это снижает воспроизводимость и детерминированность supply chain. Эксплойт, компрометация зависимости или нарушение целостности не воспроизводились. Не объявлять это уязвимостью и не менять production конфигурацию без оценки конкретного workflow.
 
 ## Доказательства
-Статическая оценка 2026-12-10, сохранена в open findings исходной матрицы и work-007. Статический просмотр, не динамический тест.
+- Статическая оценка 2026-12-10, сохранена в open findings исходной матрицы и work-007.
+- Повторная проверка 2026-12-12: `.github/workflows/podman-smoke.yml` устанавливала Podman через `apt-get install podman` без версии, а тестовый контейнер запускался по mutable tag `docker.io/library/alpine:3.22`.
+- Официальные Docker Library metadata для `alpine:3.22` показывают multi-platform OCI manifest digest `sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f` (источник: docker-library/repo-info, tag-details.md; просмотрено 2026-12-12).
 
-## Возможное улучшение
-Поэтапно добавить lock/hash verification там, где это оправдано; использовать immutable image digests и контролируемые версии системных пакетов.
+## Изменение в работе
+- В ветке `audit/issue-008-podman-image-digest-2026-12-12` заменён mutable tag на проверенный multi-platform manifest digest.
+- Добавлен комментарий в workflow о контролируемом обновлении digest по официальным Docker Library metadata.
+- Установка Podman через Ubuntu apt оставлена без жёсткого pin: pinning системного пакета требует отдельной оценки обновлений безопасности и совместимости runner image.
+- Статус остаётся `OBSERVATION`; изменение ожидает проверки PR CI. Это частичное hardening, не устранение всех причин supply-chain drift.
 
 ## Следующий шаг
-При отдельном изменении workflow оценивать соответствующий инструмент/зависимость и риск supply-chain drift; не заводить повторные задачи без конкретного scope.
+Проверить Podman smoke workflow и обязательный CI на PR. Отдельно решить, нужна ли фиксация версии apt-пакета, учитывая риск задержки security updates.
