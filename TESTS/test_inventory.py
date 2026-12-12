@@ -136,5 +136,32 @@ class InventorySmokeTests(unittest.TestCase):
         self.assertIn("not sandboxed", safety["note"])
 
 
+
+    def test_command_probe_uses_bounded_process_with_timeout(self) -> None:
+        completed = subprocess.CompletedProcess(
+            ["/trusted/bin/tool", "--version"], 0, "tool 1.2.3\nextra output\n", ""
+        )
+        with patch("inventory.run_bounded_process", return_value=completed) as run:
+            result = inventory.probe(["/trusted/bin/tool", "--version"])
+
+        self.assertEqual(result, "tool 1.2.3")
+        run.assert_called_once_with(
+            ["/trusted/bin/tool", "--version"],
+            capture_output=True,
+            text=True,
+            timeout=4,
+            check=False,
+        )
+
+    def test_command_probe_fails_closed_on_timeout_and_output_limit(self) -> None:
+        for failure in (
+            subprocess.TimeoutExpired(["/trusted/bin/tool", "--version"], 4),
+            ProcessOutputLimitError("process_output_limit_exceeded"),
+        ):
+            with self.subTest(failure=type(failure).__name__):
+                with patch("inventory.run_bounded_process", side_effect=failure):
+                    self.assertIsNone(inventory.probe(["/trusted/bin/tool", "--version"]))
+
+
 if __name__ == "__main__":
     unittest.main()
