@@ -53,3 +53,17 @@
 
 ## Следующий шаг
 Оценить фиксацию версии apt-пакета Podman и остальные mutable/transitive dependency references по конкретным workflow; не задерживать security updates без обоснования.
+
+
+## Post-merge evidence — PR #474 — 2026-12-12
+
+- Изменён .github/workflows/crypto-research-smoke.yml: установка pytest закреплена на pytest==9.2.0; диагностический вывод теперь сообщает установленную версию.
+- PR #474: https://github.com/HOADF-Team/AI-Toolbox/pull/474; PR head SHA 81c7ab3b47af65bebc6ea2949af595bb8c19d353; PR CI 3/3 completed/success: Python quality, Security tools smoke tests, Crypto research and backtesting smoke tests.
+- Squash merge commit и подтверждённый main: 8f240ca33aa3c1755e0ef6c421c76477977ef0ee.
+- Post-merge CI на точном merge SHA: 5/5 completed/success — Python quality run 49003160348, Security tools smoke tests 49003160341, Crypto research and backtesting smoke tests 49003160301, Personal-AI-Library compatibility 49003160277, SBOM and build provenance attestations 49003160293.
+- Изменение ограничено воспроизводимостью smoke workflow; уязвимость не подтверждена, полная фиксация транзитивных зависимостей не заявляется.
+- Статус ISSUE-008 остаётся OBSERVATION: другие источники dependency drift из предыдущего анализа не устранены.
+
+## Следующий шаг
+
+Точечно оценить rembg-smoke.yml с неприкреплённой версией pip либо npm smoke workflows без lock-файлов; выбрать один конкретный workflow и не объединять массовые изменения.
