@@ -68,3 +68,16 @@
   - SBOM and build provenance attestations — run `48975618332`.
 - GitHub commits API подтвердил, что `main` указывает на этот SHA. PR #470 закрыт и объединён; на момент проверки открытых PR нет.
 - Это документационное обновление и успешный CI; finding о branch protection не исправлен. Статус ISSUE-002 остаётся `BLOCKED` до изменения настроек владельцем репозитория.
+
+## Post-merge проверка PR #471 — 2026-12-12
+
+- PR #471 (`docs(audit): record PR 470 post-merge CI evidence`) объединён.
+- Merge commit и подтверждённый актуальный `main` SHA: `4d18b02ac602a9fc2892c9b699cd47749906ca42`.
+- PR CI завершился 2/2 success: Python quality; Security tools smoke tests.
+- Post-merge CI проверен по check-runs API именно для merge SHA: **4/4 completed/success**:
+  - Install and exercise security tools in an isolated runner — run `48979523582`.
+  - Generate, attest and verify source SBOM — run `48979523544`.
+  - Ruff and mypy — run `48979523558`.
+  - Validate external Skills mapping — run `48979523552`.
+- GitHub refs API подтвердил, что `main` указывает на этот SHA. PR #471 закрыт и объединён; открытых PR нет.
+- Это документационное обновление и успешный CI; finding о branch protection не исправлен. Статус ISSUE-002 остаётся `BLOCKED` до изменения настроек владельцем репозитория.
