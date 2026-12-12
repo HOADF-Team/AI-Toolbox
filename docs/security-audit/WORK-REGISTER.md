@@ -36,7 +36,6 @@
 | 006 | Ограничение запуска inventory probe | [work-006](works/work-006-inventory-command-probe.md) | IN_PROGRESS | Разобрать failure Python quality в PR #459; не merge до успешного CI |
 | 007 | CI/CD и управление репозиторием | [work-007](works/work-007-ci-cd-and-repository-governance.md) | BLOCKED | Владелец должен включить branch protection/rulesets; затем проверить effective configuration |
 | 008 | Проверка malformed `skill_map` в workflow catalog | Документ создать при старте | NOT_TESTED | После закрытия 006 сверить актуальный main и подтвердить, что дефект ещё не покрыт |
-| 007 | Следующая непокрытая задача workflow catalog malformed skill_map | Будет создан после завершения 006 | NOT_TESTED | Сначала подтвердить актуальный main и отсутствие дублирующих изменений |
 
 ## Этапы стандартной работы
 
