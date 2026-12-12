@@ -52,6 +52,8 @@ jobs:
           echo "Podman rootless mode: $rootless"
           test "$rootless" = "true"
 
-          output="$(podman run --rm --pull=always --network=none docker.io/library/alpine:3.22 sh -c 'printf podman-container-ok')"
+          # Pin the multi-platform OCI manifest; refresh deliberately with the
+          # official Docker Library metadata rather than following a mutable tag.
+          output="$(podman run --rm --pull=always --network=none docker.io/library/alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -c 'printf podman-container-ok')"
           test "$output" = "podman-container-ok"
           echo "Rootless isolated container execution: PASS"
