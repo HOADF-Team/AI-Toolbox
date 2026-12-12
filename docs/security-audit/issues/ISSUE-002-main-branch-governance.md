@@ -55,3 +55,16 @@
   - Personal-AI-Library compatibility — run `48971871126`.
   - SBOM and build provenance attestations — run `48971871162`.
 - Finding не исправлен. Статус остаётся `BLOCKED`; требуется действие владельца GitHub-репозитория.
+
+## Post-merge проверка PR #470 — 2026-12-12
+
+- PR #470 (`docs(audit): refresh main branch governance evidence`) объединён.
+- Merge commit и подтверждённый актуальный `main` SHA: `ca9ff8a2b5cb1c9add95c5e33173dd01c348d7f1`.
+- PR CI завершился 2/2 success: Ruff and mypy; Security tools smoke tests.
+- Post-merge CI проверен по check-runs и workflow-runs API именно для merge SHA: **4/4 completed/success**:
+  - Python quality — run `48975618281`.
+  - Security tools smoke tests — run `48975618273`.
+  - Personal-AI-Library compatibility — run `48975618239`.
+  - SBOM and build provenance attestations — run `48975618332`.
+- GitHub commits API подтвердил, что `main` указывает на этот SHA. PR #470 закрыт и объединён; на момент проверки открытых PR нет.
+- Это документационное обновление и успешный CI; finding о branch protection не исправлен. Статус ISSUE-002 остаётся `BLOCKED` до изменения настроек владельцем репозитория.
