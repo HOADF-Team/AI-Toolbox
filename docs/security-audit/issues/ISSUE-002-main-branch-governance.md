@@ -32,3 +32,16 @@
 - Вывод: finding остаётся подтверждённым по доступным branch metadata и rulesets. Настройки не изменены; статус остаётся `BLOCKED`. Это не дефект Python-кода.
 - Post-merge CI для SHA `7316a97b23db0cacce5457429697a9424b326ff0`: Python quality, Security tools smoke tests, Validate Personal-AI-Library compatibility и SBOM/build provenance — все четыре workflow завершились `success`.
 - Следующее действие: владелец репозитория включает защиту `main`; после этого повторить проверку эффективной конфигурации.
+
+## Post-merge проверка PR #464 — 2026-12-12
+
+- PR #464 (`docs(audit): refresh main branch governance evidence`) объединён.
+- Merge commit и подтверждённый новый `main` SHA: `512fbc15145b2e1fe7ad0fc43aa04619de517d7c`.
+- Проверены GitHub check runs именно для этого SHA: все 4 завершились с `conclusion: success`:
+  - `Ruff and mypy` — run `48953651359`.
+  - `Validate external Skills mapping` — run `48953651360`.
+  - `Generate, attest and verify source SBOM` — run `48953651306`.
+  - `Install and exercise security tools in an isolated runner` — run `48953651338`.
+- Workflow-run API для push на merge SHA также вернул 4 завершённых workflow с `success`.
+- Это подтверждает успешность CI после merge документационного PR; finding о branch protection этим не исправлен.
+- Статус ISSUE-002 остаётся `BLOCKED`: branch metadata на новом main по-прежнему показывает `protected: false` и required checks enforcement `off`; изменение GitHub settings требует владельца репозитория.
