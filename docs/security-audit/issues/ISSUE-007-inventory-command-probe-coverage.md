@@ -15,10 +15,11 @@ PR #461 добавляет два регрессионных теста в `TEST
 ## CI
 - PR #459 закрыт как superseded: его тестовая fixture содержала буквальные `\\n` вместо переводов строк, поэтому проверка строкового результата падала.
 - Исправленная версия находится в PR #461: https://github.com/HOADF-Team/AI-Toolbox/pull/461.
-- Проверенный head SHA: `1e36b7d550d96e9cce01e778ae658dd5e830a89e`.
+- Проверенный PR head SHA: `1e36b7d550d96e9cce01e778ae658dd5e830a89e`.
 - Python quality: success, run `48939701800` (Ruff, mypy и полный набор тестов).
 - Security tools smoke tests: success, run `48939701810`.
-- Оба workflow завершились успешно именно на указанном head SHA. PR #461 остаётся открытым, merge ещё не выполнен.
+- PR #461 объединён; merge commit: `e4fce98244c3442fdba28e05a1f16b75338b86a7`.
+- Post-merge workflows на merge SHA: `Validate Personal-AI-Library compatibility` (run `48950141869`) и `SBOM and build provenance attestations` (run `48950141839`) были запущены, но на момент обновления карточки ещё находились в очереди. Успех post-merge CI пока не подтверждён.
 
 ## Следующий шаг
-PR CI успешен. Следующий шаг — завершить merge PR #461; после merge проверить новый main SHA и post-merge CI. До подтверждения post-merge workflow не считать задачу завершённой.
+PR #461 объединён. Дождаться завершения обоих post-merge workflows на SHA `e4fce98244c3442fdba28e05a1f16b75338b86a7`; после этого обновить статус карточки. До успешного завершения обоих workflow задача остаётся IN_PROGRESS.
