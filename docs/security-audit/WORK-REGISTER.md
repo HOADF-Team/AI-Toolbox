@@ -2,7 +2,7 @@
 
 **Репозиторий:** `HOADF-Team/AI-Toolbox`  
 **Дата пересборки:** 2026-12-12  
-**Baseline main SHA:** `2d645a466a17965fbcc11a756b501e1746173de5`
+**Migration baseline SHA (не текущий main):** `2d645a466a17965fbcc11a756b501e1746173de5`
 
 ## Как продолжать аудит
 
@@ -14,7 +14,6 @@
 6. В карточке фиксировать первопричину, влияние, доказательства, исправление, тесты, PR/SHA и следующий шаг.
 7. `FIXED` означает, что код/настройка изменены, но проверки ещё не доказали корректность. `PASSED` — только после фактического успешного теста/CI.
 8. Не перечитывать завершённые карточки без изменения кода, регрессии или необходимости проверить доказательства.
-9. AI-Toolbox — отдельный репозиторий. Не смешивать его с Skills / Personal-AI-Library.
 
 ## Реестр проблем и работ
 
@@ -26,21 +25,20 @@
 | ISSUE-004 | ZIP/TAR extraction отсутствует, поэтому archive extraction threats не тестируются | ZIP/TAR import | Нереализованная область | [Карточка](issues/ISSUE-004-zip-tar-not-implemented.md) | BLOCKED | Историческая оценка 2026-12-10 | Вернуться при добавлении extractor |
 | ISSUE-005 | Связь approval с authenticated principal делегирована host | Approval / host auth | Граница ответственности | [Карточка](issues/ISSUE-005-approval-principal-binding.md) | BLOCKED | Assessment `5ccbe250` | Проверять на реальной host integration |
 | ISSUE-006 | SQLite ledger path можно перенаправить symlink после init при доступе к parent directory | Approval consumption store | Условный риск / threat-model decision | [Карточка](issues/ISSUE-006-approval-ledger-symlink-race.md) | BLOCKED | Local reproduction, assessment `b58f99e0...` | Сначала определить поддерживаемую модель угроз |
-| ISSUE-007 | Не завершено тестовое покрытие bounded inventory command probe | `inventory.probe` | Дополнительное покрытие, не найденная уязвимость | [Карточка](issues/ISSUE-007-inventory-command-probe-coverage.md) | IN_PROGRESS | PR #461, test commit `e97a1704...`; PR #459 закрыт как superseded | Проверить повторный CI после исправления fixture; не merge до полного CI |
+| ISSUE-007 | Проверка bounded inventory command probe | `inventory.probe` | Дополнительное тестовое покрытие, уязвимость не заявлена | [Карточка](issues/ISSUE-007-inventory-command-probe-coverage.md) | IN_PROGRESS | PR #461 merged: `e4fce98244c3442fdba28e05a1f16b75338b86a7`; PR CI success | Дождаться двух post-merge workflows; затем подтвердить статус |
 | ISSUE-008 | Smoke workflows имеют неполную фиксацию транзитивных зависимостей и mutable image/package references | GitHub Actions | Hardening observation | [Карточка](issues/ISSUE-008-ci-supply-chain-reproducibility.md) | OBSERVATION | Static assessment 2026-12-10 | Улучшать по конкретному workflow, без объявления уязвимости |
 | ISSUE-009 | OCSP verifier path не обнаружен; OCSP не подтверждён как поддерживаемый | PKI verifier | Непроверенная функциональная область | [Карточка](issues/ISSUE-009-ocsp-not-implemented.md) | NOT_TESTED | Assessment 2026-12-07 | Вернуться только при появлении требования/реализации |
 
 ## Что уже подтверждено и не нужно проверять повторно
 
-- Историческая матрица содержит **102 сценария**: 98 `PASSED`, 4 `BLOCKED`. Все строки сохранены в архиве и тематических документах.
+- Историческая матрица содержит **102 сценария**: 98 `PASSED`, 4 `BLOCKED`. Все 102 полные строки сохранены в единственном каноническом архиве; тематические документы теперь содержат только индексы ID и уникальные пояснения.
 - Исторические тесты по PKI/CRL/TSA, runtime/handoff, файлам и каталогам не удалены и не переписаны как findings.
 - В частности, malformed Skill mapping и unhashable workflow catalog fields уже имеют исторические регрессионные проверки (например, `SKILL-TOOLS-MAPPING-SCHEMA-001` — PR #430; `WORKFLOW-CATALOG-UNHASHABLE-FIELDS-001` — PR #434). Не заводить повторную задачу «malformed skill_map» без нового входа/условия, которое не покрыто этими тестами.
 - Handoff path traversal из PR #440 — отдельный подтверждённый исторический дефект, уже исправленный и проверенный; не считать его открытой проблемой.
 
 ## История и тематические материалы
 
-Старые записи сохранены без удаления:
-- [Полный архив исходной матрицы — 102 записи](history/coverage-matrix-legacy-2026-12-12.md)
+Старые записи сохранены без потери: полные строки и evidence находятся в единственном каноническом источнике — [архиве матрицы (102 записи)](history/coverage-matrix-legacy-2026-12-12.md). Тематические документы `works/` — короткие указатели ID и уникальные narrative assessments, а не копии строк матрицы.
 - [PKI / CRL / TSA — 62 сценария](works/work-001-pki-crl-tsa.md)
 - [Runtime / handoff / approvals — 19 сценариев](works/work-002-runtime-handoff-approval.md)
 - [Files / artifacts / archives — 15 сценариев](works/work-003-files-artifacts-archives.md)
