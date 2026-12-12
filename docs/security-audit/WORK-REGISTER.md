@@ -73,3 +73,6 @@
 
 
 - PR #472 (2026-12-12): документационная фиксация post-merge evidence для PR #471. Объединён в `a925f7037091b4bd1a3a11af338cb136a69f12a7`; PR CI 2/2 success, post-merge CI на точном merge SHA 4/4 completed/success: Security tools `48986484508`, SBOM/provenance `48986484494`, Python quality `48986484481`, Personal-AI-Library compatibility `48986484548`. Повторная проверка ISSUE-002 на этом main: `protected=false`, enforcement `off`, rulesets `[]`, details API 403. ISSUE-002 остаётся `BLOCKED`.
+
+
+- PR #474 (2026-12-12): в .github/workflows/crypto-research-smoke.yml закреплён pytest==9.2.0 и добавлен вывод версии. PR head 81c7ab3b47af65bebc6ea2949af595bb8c19d353; PR CI 3/3 success. Squash merge и подтверждённый main: 8f240ca33aa3c1755e0ef6c421c76477977ef0ee. Post-merge CI на точном SHA 5/5 completed/success: Python quality 49003160348, Security tools 49003160341, Crypto research smoke 49003160301, Personal-AI-Library compatibility 49003160277, SBOM/provenance 49003160293. ISSUE-008 остаётся OBSERVATION: это узкое hardening, не подтверждённая уязвимость и не полная фиксация транзитивных зависимостей. Следующая точечная задача: оценить неприкреплённую версию pip в rembg-smoke.yml либо lock-файлы для одного npm workflow.
