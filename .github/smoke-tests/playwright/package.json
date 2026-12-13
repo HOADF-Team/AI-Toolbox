@@ -1,0 +1,12 @@
+{
+  "name": "ai-toolbox-playwright-smoke",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Isolated Playwright browser smoke tests for AI-Toolbox CI.",
+  "scripts": {
+    "test": "playwright test --reporter=list"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}
