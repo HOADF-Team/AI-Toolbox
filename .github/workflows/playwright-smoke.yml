@@ -27,16 +27,16 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: .github/smoke-tests/playwright/package-lock.json
 
-      - name: Generate and inspect lockfile (bootstrap only)
+      - name: Install locked npm dependencies
         working-directory: .github/smoke-tests/playwright
-        run: |
-          npm install --ignore-scripts
-          npx playwright --version
-          echo "PLAYWRIGHT_LOCKFILE_BASE64_BEGIN"
-          base64 -w0 package-lock.json
-          echo
-          echo "PLAYWRIGHT_LOCKFILE_BASE64_END"
+        run: npm ci --ignore-scripts
+
+      - name: Verify Playwright version
+        working-directory: .github/smoke-tests/playwright
+        run: npx playwright --version
 
       - name: Install Chromium and system dependencies
         working-directory: .github/smoke-tests/playwright
