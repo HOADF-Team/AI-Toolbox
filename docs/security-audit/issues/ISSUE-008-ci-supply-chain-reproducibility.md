@@ -99,3 +99,17 @@
 - Результат: `OBSERVATION`; runtime-поведение и npm install не запускались локально. Статический анализ workflow завершён.
 
 **Следующий шаг:** подготовить отдельный постоянный smoke-проект с корректно сгенерированным lockfile и проверить его через `npm ci` и Playwright workflow; до этого оставить текущий workflow без рискованной импровизированной правки.
+
+
+## Post-merge evidence — PR #479 — 2026-12-13
+
+- Создан постоянный изолированный проект `.github/smoke-tests/playwright/`: `package.json`, npm-generated `package-lock.json` (lockfileVersion 3), и `tests/smoke.spec.js`. Lockfile включает прямую зависимость `@playwright/test@1.65.1` и точные транзитивные пакеты `playwright@1.65.1` / `playwright-core@1.65.1` с npm integrity hashes.
+- Lockfile был создан командой npm 10.9.9 на GitHub Actions runner; bootstrap install сообщил 0 vulnerabilities. В финальном workflow ephemeral `npm install` заменён на `npm ci --ignore-scripts`; добавлен npm cache, связанный с committed lockfile. Chromium устанавливается отдельной официальной командой Playwright.
+- PR #479: https://github.com/HOADF-Team/AI-Toolbox/pull/479; финальный head SHA `1e016a65c4cc1aa8ef2c89506b5255eb1f834a3a`; PR CI 3/3 completed/success: Playwright smoke (npm ci + Chromium + 1 browser test passed), Python quality (Ruff, mypy, unit tests), Security tools smoke tests.
+- Squash merge commit и подтверждённый `main`: `605b611b3fbd5933929a7b20a127e51e6779e5f6`; GitHub сообщил valid signature.
+- Post-merge CI на точном SHA: 4/4 completed/success — SBOM/provenance run `49150090694`, Skills mapping `49150090658`, Python quality `49150090588`, Security tools `49150090539`.
+- Изменение ограничено CI smoke infrastructure; оно повышает воспроизводимость npm-зависимостей, но не устраняет все источники dependency drift и не является исправлением подтверждённой уязвимости. Статус ISSUE-008 остаётся `OBSERVATION`.
+
+## Следующий шаг
+
+Точечно оценить `.github/workflows/web-audit-smoke.yml` — второй npm smoke workflow без committed lockfile. Сначала проверить его фактическую структуру и существующие каталоги, затем при необходимости повторить схему с npm-generated lockfile и `npm ci`; не менять несколько workflow одновременно.
