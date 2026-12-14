@@ -270,3 +270,20 @@ Evidence:
 - Result: Bandit smoke dependency graph is now locked and audited in CI. This closes the reproducibility gap for this workflow only; it does not prove all workflows or the repository secure. ISSUE-008 remains `OBSERVATION` because Mockoon's upstream advisory remains unresolved.
 
 **Next uncovered scenario:** inspect only `.github/workflows/ccxt-smoke.yml`. It pins direct `ccxt==4.5.94` but currently has no dedicated transitive dependency lockfile. Do not repeat Schemathesis or Bandit.
+
+
+## CCXT Python dependency graph — 2026-12-14
+
+- Reviewed only .github/workflows/ccxt-smoke.yml at main ebc2f90cb04ac0e89619090b0a72376f1fff27dd (workflow blob f014a03621c4f68d00d0d9fb552c4371eec67cd2), plus the matching CCXT tool card and TESTS/smoke_ccxt.py. Direct ccxt==4.5.94 was pinned, but CI used pip install without a committed lockfile.
+- Initial bootstrap run 49301711076 resolved 48 packages and pip-audit found 4 known vulnerabilities in orjson 3.13.0: PYSEC-2026-4403 (CVE-2026-111182), PYSEC-2026-4404 (CVE-2026-111186), PYSEC-2026-4405 (CVE-2026-111189), PYSEC-2026-4406 (CVE-2026-120506). pip-audit reported no fix versions. The initial bootstrap failed closed; no vulnerable lockfile was committed.
+- uv tree --invert --package orjson showed ccxt 4.5.94 -> orjson 3.13.0. Upstream Trail of Bits published that no patched upstream orjson release is available and recommends migrating rather than downgrading: https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/
+- Inspected CCXT v4.5.94 source at https://github.com/ccxt/ccxt/blob/v4.5.94/python/ccxt/base/exchange.py (blob 6c11c0019bc8a9b202a1a88fa49f31286bfb38ee). It explicitly catches ImportError when importing orjson and falls back to Python standard-library json.
+- Safe resolution for this isolated smoke environment: uv project config excludes upstream orjson using exclude-dependencies=["orjson"]. No downgrade and no meteorjson shim are used. Bootstrap run 49302098709 generated a 47-package lock, confirmed orjson is absent, confirmed CCXT uses stdlib json, and pip-audit reported No known vulnerabilities found. uv 0.13.15, Python 3.13.18, CCXT 4.5.94, pip-audit 2.10.1.
+- PR #496: https://github.com/HOADF-Team/AI-Toolbox/pull/496. Added .github/smoke-tests/ccxt/pyproject.toml and uv.lock; workflow now uses uv sync --locked, pins uv 0.13.15, caches by lockfile, runs pip-audit and asserts the stdlib JSON fallback before the public market-data test.
+- PR head ef1a52583d294bbdc9208accab7d8937f70d71bf; PR CI 3/3 completed/success: CCXT smoke 49302350288, Python quality 49302350286, Security tools 49302350333.
+- PR #496 public API results: BingX spot passed, BingX swap passed, OKX spot passed. Binance returned HTTP 451 due to regional eligibility restriction; Bybit returned HTTP 403 due to regional CloudFront block. The smoke only requires primary BingX spot and reports secondary failures individually. Do not mark Binance or Bybit verified.
+- Squash merge / confirmed main SHA: 5780312baa0e3759bb4170a8d8b9691226c8b37a.
+- Post-merge CI on exact main SHA 5/5 completed/success: SBOM/provenance 49302648585, Personal-AI-Library compatibility 49302648716, Security tools 49302648432, CCXT smoke 49302648467, Python quality 49302648697.
+- Result: the CCXT smoke dependency graph is reproducible and does not install vulnerable upstream orjson. This is a confirmed supply-chain issue in the previous CI environment, not a confirmed application vulnerability. ISSUE-008 remains OBSERVATION because Mockoon's upstream advisories remain unresolved.
+
+**Next uncovered scenario:** inspect only .github/workflows/data-analysis-smoke.yml. It pins pandas==3.1.1 and matplotlib==3.11.2 but has no committed transitive dependency lockfile. Do not repeat CCXT, Bandit or Schemathesis.
