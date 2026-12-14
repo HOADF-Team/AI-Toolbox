@@ -175,3 +175,15 @@
 - Это статическая оценка workflow; apt install и runtime encode/decode отдельно в рамках assessment не запускались. Уязвимость/компрометация не подтверждена; ISSUE-008 остаётся `OBSERVATION`.
 
 **Следующий шаг:** оценить только `.github/workflows/gimp-smoke.yml` по тому же критерию; не менять workflow без доказанного выигрыша.
+
+
+## Точечная оценка apt — gimp-smoke.yml — 2026-12-14
+
+- Проверен только `.github/workflows/gimp-smoke.yml` на main SHA `4b3d182f9440eec5ca5fe393b5d7cb785d05fbae`; blob SHA workflow: `21bd97fcd3f17437b02579582f35c3301c22a216`.
+- Workflow устанавливает GIMP командой `sudo apt-get update` / `sudo apt-get install --yes gimp` из Ubuntu runner repository на `ubuntu-latest`. После установки выводит `gimp --version` и проверяет наличие batch-интерпретатора.
+- Функциональный smoke создаёт минимальный PNG fixture и запускает GIMP без интерфейса с Script-Fu batch-командой. Checkout action закреплён по полному commit SHA; `persist-credentials: false`, `contents: read`, timeout ограничен 15 минутами.
+- Решение: не добавлять apt version pin. Фиксация только GIMP при изменяемых runner image и apt repository snapshot не обеспечит полной воспроизводимости всей графической/system dependency chain, зато может затруднить получение актуальных исправлений безопасности и доступность пакета. Для строгой воспроизводимости потребовался бы контролируемый runner/container image с регламентом обновления, а не pin одного apt-пакета.
+- Диагностический вывод `gimp --version`, проверка batch-интерпретатора и реальный headless Script-Fu smoke дают контроль установленной версии и критического режима запуска. Workflow оставлен без изменений.
+- Это статическая оценка workflow; apt install и GIMP runtime отдельно в рамках assessment не запускались. Не заявлять runtime `PASSED`; подтверждённой уязвимости или компрометации нет. ISSUE-008 остаётся `OBSERVATION`.
+
+**Следующий шаг:** не повторять оценку apt workflows curl, ExifTool, FFmpeg, Podman и GIMP. Перед новой задачей ISSUE-008 определить конкретный оставшийся mutable/transitive dependency reference по актуальному workflow; без такого evidence не создавать ещё один pinning PR.
