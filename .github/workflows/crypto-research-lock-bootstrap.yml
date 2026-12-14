@@ -9,7 +9,7 @@ on:
       - ".github/workflows/crypto-research-lock-bootstrap.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   bootstrap:
@@ -20,7 +20,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -28,7 +28,7 @@ jobs:
           version: "0.13.15"
           cache-dependency-glob: ".github/smoke-tests/crypto-research/pyproject.toml"
 
-      - name: Resolve, install and test pinned crypto research packages
+      - name: Resolve, install, test and lock pinned crypto research packages
         shell: bash
         run: |
           set -euo pipefail
@@ -38,19 +38,19 @@ jobs:
           uv sync --project .github/smoke-tests/crypto-research --locked --no-dev --group audit
           uv run --project .github/smoke-tests/crypto-research --no-sync python -c "import ta_py, backtesting, pandas, pytest; print('ta_py, backtesting, pandas', pandas.__version__, 'pytest', pytest.__version__)"
           uv run --project .github/smoke-tests/crypto-research --no-sync pytest -q TESTS/smoke_crypto_research.py
+          uv run --project .github/smoke-tests/crypto-research --no-sync pip-audit
 
-      - name: Capture dependency audit without hiding findings
-        shell: bash
-        run: |
-          set -euo pipefail
-          uv run --project .github/smoke-tests/crypto-research --no-sync pip-audit --format json > "$RUNNER_TEMP/crypto-research-pip-audit.json" || true
-          cat "$RUNNER_TEMP/crypto-research-pip-audit.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/smoke-tests/crypto-research/uv.lock
+          if ! git diff --cached --quiet; then
+            git commit -m "build: lock crypto research smoke dependencies"
+            git push origin HEAD
+          fi
 
-      - name: Upload lockfile and audit evidence
+      - name: Upload lockfile evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: crypto-research-dependency-evidence
-          path: |
-            .github/smoke-tests/crypto-research/uv.lock
-            ${{ runner.temp }}/crypto-research-pip-audit.json
+          path: .github/smoke-tests/crypto-research/uv.lock
           if-no-files-found: error
