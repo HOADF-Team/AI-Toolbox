@@ -212,3 +212,22 @@
 - Статус ISSUE-008 остаётся `OBSERVATION`: источник dependency drift для Redocly smoke workflow устранён, но сама карточка охватывает несколько независимых workflow и не является подтверждённой уязвимостью.
 
 **Следующий шаг:** не повторять уже закрытые npm lockfile проверки (Playwright, web-audit, Redocly) и оценки apt workflows (Podman, curl/jq, ExifTool, FFmpeg, GIMP). При продолжении сначала найти в актуальных workflow новый конкретный mutable/transitive dependency reference; без такого evidence новую задачу не создавать.
+
+
+## Точечная оценка npm — Mockoon CLI — 2026-12-14
+
+- Проверен только `.github/workflows/mockoon-smoke.yml` на main SHA `b212ff89f559a87e0939b5c0fcb43acf8cb49522`; blob SHA workflow: `d40c6e41999909ce8e12e5f40667aee1f7f0c5f1`.
+- Исходный workflow закрепляет прямую версию `@mockoon/cli@9.10.0`, но устанавливает её глобально через `npm install --global`; committed `package-lock.json` отсутствует. Это подтверждённый пробел воспроизводимости транзитивного dependency graph, не самостоятельная уязвимость AI-Toolbox.
+- Bootstrap на GitHub Actions runner подтвердил: для `@mockoon/cli@9.10.0` npm audit сообщил 10 уязвимостей в дереве зависимостей (7 high, 3 moderate). Для официального Mockoon CLI `9.11.0` (release от 2026-12-03) npm audit сообщил 6 (3 high, 3 moderate). В lockfile 9.11.0 остались `@faker-js/faker@9.9.0`, `@oclif/core@4.14.0` и `minimatch@10.2.6`; исправления для основной группы npm audit предлагает через downgrade CLI до `1.5.0` (semver-major), поэтому автоматический `npm audit fix --force` не является безопасным обновлением.
+- Подтверждение upstream advisory: `@faker-js/faker` до 10.5.0 содержит GHSA-qxc2-j82w-r537 (CVE-2026-73231), уязвимость в `faker.helpers.fake`. Mockoon v9.11.0 использует Faker 9.9.0; его `FakerWrapper` допускает вызов `helpers.fake` через шаблонный helper. Это делает advisory релевантным для обработки недоверенных Mockoon environment files, но не доказывает эксплуатацию в CI данного репозитория: workflow использует статический доверенный OpenAPI fixture и привязывает mock server к `127.0.0.1`. Не классифицировать это как подтверждённую уязвимость AI-Toolbox.
+- Временный bootstrap run `49295621326` на CLI `9.11.0` подтвердил успешные `npm ci`, импорт OpenAPI, Mockoon validate и локальный HTTP smoke. Это подтверждает работоспособность конкретного тестового сценария; npm audit при этом не прошёл порог high и был сохранён как evidence, а не проигнорирован.
+- Решение: не добавлять lockfile и не переводить workflow на `npm ci` в этом PR. Сначала дождаться upstream-обновления Mockoon/Faker и повторить audit; не подменять Faker major override без подтверждения совместимости. Не применять downgrade CLI и не ослаблять security gate ради зелёного CI.
+- Временные изменения были только в отдельной экспериментальной ветке; в `main` код не менялся. Статус ISSUE-008 остаётся `OBSERVATION`: обнаружены dependency drift и upstream advisories, но эксплуатация через текущий доверенный CI fixture не доказана.
+
+Evidence:
+- Mockoon workflow: https://github.com/HOADF-Team/AI-Toolbox/blob/main/.github/workflows/mockoon-smoke.yml
+- Mockoon v9.11.0 source wrapper: https://github.com/mockoon/mockoon/blob/v9.11.0/packages/commons-server/src/libs/templating-helpers/faker-wrapper.ts
+- Faker advisory: https://github.com/advisories/GHSA-qxc2-j82w-r537
+- Mockoon v9.11.0 release: https://github.com/mockoon/mockoon/releases/tag/v9.11.0
+
+**Следующий шаг:** проверить только `.github/workflows/schemathesis-smoke.yml` на наличие аналогичного незакреплённого Python dependency graph; не менять Mockoon workflow до upstream security update.
