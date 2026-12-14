@@ -9,7 +9,7 @@ on:
       - ".github/workflows/data-analysis-lock-bootstrap.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   bootstrap:
@@ -20,7 +20,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -28,7 +28,7 @@ jobs:
           version: "0.13.15"
           cache-dependency-glob: ".github/smoke-tests/data-analysis/pyproject.toml"
 
-      - name: Resolve and install pinned data analysis packages
+      - name: Resolve, install, audit and lock data analysis packages
         shell: bash
         run: |
           set -euo pipefail
@@ -38,19 +38,19 @@ jobs:
           uv sync --project .github/smoke-tests/data-analysis --locked --no-dev --group audit
           uv run --project .github/smoke-tests/data-analysis --no-sync python -c "import pandas, matplotlib; print('pandas', pandas.__version__); print('matplotlib', matplotlib.__version__)"
           uv run --project .github/smoke-tests/data-analysis --no-sync python TESTS/smoke_data_analysis.py
+          uv run --project .github/smoke-tests/data-analysis --no-sync pip-audit
 
-      - name: Capture dependency audit without hiding findings
-        shell: bash
-        run: |
-          set -euo pipefail
-          uv run --project .github/smoke-tests/data-analysis --no-sync pip-audit --format json > "$RUNNER_TEMP/data-analysis-pip-audit.json" || true
-          cat "$RUNNER_TEMP/data-analysis-pip-audit.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/smoke-tests/data-analysis/uv.lock
+          if ! git diff --cached --quiet; then
+            git commit -m "build: lock data analysis smoke dependencies"
+            git push origin HEAD
+          fi
 
-      - name: Upload lockfile and audit evidence
+      - name: Upload lockfile evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: data-analysis-dependency-evidence
-          path: |
-            .github/smoke-tests/data-analysis/uv.lock
-            ${{ runner.temp }}/data-analysis-pip-audit.json
+          path: .github/smoke-tests/data-analysis/uv.lock
           if-no-files-found: error
