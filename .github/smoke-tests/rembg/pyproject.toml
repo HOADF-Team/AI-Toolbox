@@ -1,0 +1,16 @@
+[project]
+name = "ai-toolbox-rembg-smoke"
+version = "1.0.0"
+description = "Isolated dependencies for the rembg CPU background-removal smoke test"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "rembg[cpu,cli]==2.0.88",
+]
+
+[dependency-groups]
+audit = [
+  "pip-audit",
+]
+
+[tool.uv]
+package = false
