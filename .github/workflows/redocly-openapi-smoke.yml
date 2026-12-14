@@ -35,15 +35,21 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22.16.0"
+          cache: npm
+          cache-dependency-path: .github/smoke-tests/redocly/package-lock.json
 
-      - name: Install pinned Redocly CLI
-        run: |
-          npm install --no-save --no-package-lock @redocly/cli@2.83.0
-          ./node_modules/.bin/redocly --version
+      - name: Install Redocly CLI from committed lockfile
+        run: npm ci --prefix .github/smoke-tests/redocly --ignore-scripts
+
+      - name: Audit resolved Redocly dependencies
+        run: npm audit --prefix .github/smoke-tests/redocly --audit-level=high
+
+      - name: Verify Redocly CLI
+        run: ./.github/smoke-tests/redocly/node_modules/.bin/redocly --version
 
       - name: Lint the OpenAPI fixture
         run: |
-          ./node_modules/.bin/redocly lint --extends minimal TESTS/fixtures/openapi-smoke/openapi.yaml
+          ./.github/smoke-tests/redocly/node_modules/.bin/redocly lint --extends minimal TESTS/fixtures/openapi-smoke/openapi.yaml
 
       - name: Run Arazzo API workflow against a local fixture
         shell: bash
@@ -70,4 +76,4 @@ jobs:
               raise SystemExit("Local API fixture did not become ready")
           PY
 
-          ./node_modules/.bin/redocly respect TESTS/fixtures/openapi-smoke/workflow.arazzo.yaml
+          ./.github/smoke-tests/redocly/node_modules/.bin/redocly respect TESTS/fixtures/openapi-smoke/workflow.arazzo.yaml
