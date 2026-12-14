@@ -201,3 +201,14 @@
 - ISSUE-008 остаётся `OBSERVATION`: техническое укрепление CI выполнено и PR CI прошёл, но это не исправление подтверждённой уязвимости и не доказательство безопасности всего supply chain.
 
 **Следующий шаг:** после merge PR #488 проверить новый SHA `main` и все обязательные post-merge workflows; затем выбрать следующий конкретный непокрытый workflow.
+
+
+## Post-merge evidence — PR #488 — 2026-12-14
+
+- PR #488 объединён squash merge; актуальный `main` подтверждён на merge SHA `e394563f33957367b479a4f987046de0854d55c1` (commit message: `build(ci): bootstrap and verify Redocly npm lockfile (#488)`).
+- PR CI на финальном head `6adf87c0920683a0b2992324f1eac306549424ff`: 3/3 completed/success — Python quality `49274590215`, Redocly OpenAPI lint/API smoke `49274590235`, Security tools smoke `49274590130`.
+- Post-merge CI на точном `main` SHA `e394563f33957367b479a4f987046de0854d55c1`: 5/5 completed/success — Python quality `49285772385`, SBOM/provenance `49285772343`, Personal-AI-Library compatibility `49285772239`, Security tools smoke `49285772386`, Redocly OpenAPI/API smoke `49285772274`.
+- Следовательно, изменения Redocly lockfile прошли и PR CI, и обязательные post-merge workflows. Это подтверждает работоспособность конкретного изменения; не означает, что весь supply chain или репозиторий полностью безопасен.
+- Статус ISSUE-008 остаётся `OBSERVATION`: источник dependency drift для Redocly smoke workflow устранён, но сама карточка охватывает несколько независимых workflow и не является подтверждённой уязвимостью.
+
+**Следующий шаг:** не повторять уже закрытые npm lockfile проверки (Playwright, web-audit, Redocly) и оценки apt workflows (Podman, curl/jq, ExifTool, FFmpeg, GIMP). При продолжении сначала найти в актуальных workflow новый конкретный mutable/transitive dependency reference; без такого evidence новую задачу не создавать.
