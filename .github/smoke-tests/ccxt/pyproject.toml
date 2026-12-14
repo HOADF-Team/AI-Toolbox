@@ -1,0 +1,16 @@
+[project]
+name = "ai-toolbox-ccxt-smoke"
+version = "1.0.0"
+description = "Isolated dependency environment for the public-only CCXT API smoke test"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "ccxt==4.5.94",
+]
+
+[dependency-groups]
+audit = [
+  "pip-audit",
+]
+
+[tool.uv]
+package = false
