@@ -287,3 +287,17 @@ Evidence:
 - Result: the CCXT smoke dependency graph is reproducible and does not install vulnerable upstream orjson. This is a confirmed supply-chain issue in the previous CI environment, not a confirmed application vulnerability. ISSUE-008 remains OBSERVATION because Mockoon's upstream advisories remain unresolved.
 
 **Next uncovered scenario:** inspect only .github/workflows/data-analysis-smoke.yml. It pins pandas==3.1.1 and matplotlib==3.11.2 but has no committed transitive dependency lockfile. Do not repeat CCXT, Bandit or Schemathesis.
+
+
+## pandas and Matplotlib Python dependency graph — 2026-12-14
+
+- Reviewed only .github/workflows/data-analysis-smoke.yml at main 8f513ce182e0f63d5be266c2233665959e775b9a (workflow blob a205c5565dedb52ddb170f63c03913870df65bb3), plus the pandas/Matplotlib tool cards and TESTS/smoke_data_analysis.py. Direct pandas==3.1.1 and matplotlib==3.11.2 were pinned, but CI used pip install without a committed lockfile; transitive dependencies could drift between runs.
+- Bootstrap run 49303893093 generated a uv lockfile on GitHub Actions for 39 packages. Evidence: uv 0.13.15, Python 3.13.18, pandas 3.1.1, Matplotlib 3.11.2, NumPy 2.5.5, pip-audit 2.10.1. pip-audit reported No known vulnerabilities found.
+- The same bootstrap run passed the existing offline functional smoke: pandas groupby/aggregation, CSV round-trip, JSON round-trip, and Matplotlib Agg PNG output at 640x480.
+- PR #498: https://github.com/HOADF-Team/AI-Toolbox/pull/498. Added .github/smoke-tests/data-analysis/pyproject.toml and uv.lock; workflow now pins uv 0.13.15, uses uv sync --locked, keys cache to the lockfile, runs locked pip-audit, and executes the same offline smoke test.
+- PR head 04b5c29c0305f0640d4b0f7e24fd067fe319c777; PR CI 3/3 completed/success: data-analysis smoke 49304082779, Python quality 49304082860, Security tools 49304082912.
+- Squash merge / confirmed main SHA: f42eb461b0cfcbdb3ba4da0833e2e484aeb490e6.
+- Post-merge CI on exact main SHA 5/5 completed/success: SBOM/provenance 49304416514, Security tools 49304416597, Python quality 49304416531, data-analysis smoke 49304416548, Personal-AI-Library compatibility 49304416420.
+- Result: pandas/Matplotlib dependency graph is now locked and audited in CI. This closes the reproducibility gap for this workflow only; it does not prove all workflows or the repository secure. ISSUE-008 remains OBSERVATION because Mockoon's upstream advisories remain unresolved.
+
+**Next uncovered scenario:** inspect only .github/workflows/crypto-research-smoke.yml. It pins ta_py==2.1.0, backtesting==0.6.6 and pytest==9.2.0 but has no committed transitive dependency lockfile. Do not repeat data-analysis, CCXT, Bandit or Schemathesis.
