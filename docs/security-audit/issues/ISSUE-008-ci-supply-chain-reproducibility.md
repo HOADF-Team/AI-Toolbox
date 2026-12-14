@@ -143,3 +143,23 @@
 - Результат: оставить workflow без изменения; ISSUE-008 остаётся `OBSERVATION`.
 
 **Следующий шаг:** аналогично оценить только `.github/workflows/curl-jq-smoke.yml`; не объединять несколько apt workflows в один массовый pinning PR.
+
+
+## Точечная оценка apt — curl-jq-smoke.yml — 2026-12-14
+
+- Проверен только `.github/workflows/curl-jq-smoke.yml` на main SHA `641627d698b08cc86d9724cbf52c4fcfcebb21ef`; blob SHA workflow: `6d4d34a546f9601b8a4b768e5a8208a523497643`.
+- Workflow выполняет `apt-get update` и `apt-get install --yes --reinstall curl jq`, выводит `curl --version` и `jq --version`, затем проверяет обнаружение инструментов через `scripts/inventory.py`.
+- Функциональный smoke охватывает локальные HTTP GET и POST, обработку HTTP 404 через `curl --fail`, а также jq-фильтры и проверку JSON-ответов. В workflow нет жёсткой фиксации версий apt-пакетов.
+- Решение: не добавлять apt version pin. Особенно для curl важно не задерживать получение исправлений безопасности. Pin пакетов на `ubuntu-latest` при изменяемом runner image и apt repository snapshot не обеспечит полной воспроизводимости и может сделать workflow хрупким.
+- Диагностический вывод версий, inventory check и реальные GET/POST/error/JSON smoke tests дают достаточную проверку этого временного CI-инструмента. Workflow оставлен без изменений.
+- Это статическая оценка workflow; apt install и версии пакетов отдельно в рамках assessment не запускались. Уязвимость/компрометация не подтверждена; ISSUE-008 остаётся `OBSERVATION`.
+
+## Точечная оценка apt — exiftool-smoke.yml — 2026-12-14
+
+- Проверен только `.github/workflows/exiftool-smoke.yml` на том же main SHA `641627d698b08cc86d9724cbf52c4fcfcebb21ef`; blob SHA workflow: `9e30f0268d452476c2f590176febf54b5152a4bf`.
+- Workflow устанавливает `libimage-exiftool-perl` из Ubuntu runner repository через `apt-get update` и `apt-get install --yes`; затем выполняет `exiftool -ver` и `command -v exiftool`.
+- После установки workflow генерирует минимальный PNG fixture, читает тип/размер изображения и проверяет round-trip запись/чтение Comment metadata. Это функциональная проверка установленного ExifTool, а не только проверка наличия бинарного файла.
+- Решение: не закреплять apt package version. Фиксация одной версии на `ubuntu-latest` без фиксации runner image и apt snapshot не даёт полной воспроизводимости, но может усложнить обновления пакета и сделать smoke workflow зависимым от доступности старой версии в Ubuntu repository. Сохранить получение актуального пакета и runtime metadata round-trip.
+- Это статическая оценка; установка apt package и ExifTool runtime отдельно в рамках assessment не запускались. Подтверждённой уязвимости нет; ISSUE-008 остаётся `OBSERVATION`.
+
+**Следующий шаг:** оценить только `.github/workflows/ffmpeg-smoke.yml` на том же критерии — есть ли разумная причина закреплять apt package version с учётом обновлений безопасности и имеющихся runtime checks. Не менять workflow без доказанного выигрыша.
