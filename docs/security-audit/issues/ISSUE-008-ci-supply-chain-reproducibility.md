@@ -113,3 +113,20 @@
 ## Следующий шаг
 
 Точечно оценить `.github/workflows/web-audit-smoke.yml` — второй npm smoke workflow без committed lockfile. Сначала проверить его фактическую структуру и существующие каталоги, затем при необходимости повторить схему с npm-generated lockfile и `npm ci`; не менять несколько workflow одновременно.
+
+
+## Post-merge evidence — PR #480 — 2026-12-13
+
+- PR #480 зафиксировал результаты PR #479 в реестре и карточке. Squash merge SHA `947f733307ebbebc6b63a10ee265fe3225dbff82`; PR CI 2/2 success.
+- Post-merge CI на точном SHA 4/4 completed/success: Security tools `49150378856`, Personal-AI-Library compatibility `49150378845`, SBOM/provenance `49150378925`, Python quality `49150378836`.
+- Это документационный PR; изменения исходного кода не вносились.
+
+## Post-merge evidence — PR #481 — 2026-12-14
+
+- В `.github/smoke-tests/web-audit/` создан постоянный npm smoke-проект: `package.json`, `package-lock.json`, HTML fixture, локальный сервер и axe-core browser test. Lockfile сгенерирован npm и закоммичен; workflow использует `npm ci --ignore-scripts`, npm cache привязан к lockfile.
+- PR #481: https://github.com/HOADF-Team/AI-Toolbox/pull/481; head SHA `152f9e5e562794c9039515ce7fc8e2ff9956fd4d`; PR CI 3/3 completed/success: Lighthouse/axe-core `49214738667`, Security tools `49214738681`, Python quality `49214738682`.
+- Squash merge и подтверждённый `main`: `0eb151db4b8de3da1b7210f3debb97dbd7aeecab`; GitHub сообщил valid signature.
+- Post-merge CI на точном SHA 4/4 completed/success: Personal-AI-Library compatibility `49232527180`, SBOM/provenance `49232527169`, Python quality `49232527312`, Security tools `49232527198`.
+- Статус ISSUE-008 остаётся `OBSERVATION`: изменение укрепляет воспроизводимость CI dependencies; подтверждённая уязвимость не установлена.
+
+**Следующий шаг:** точечно оценить mutable apt package references в одном CI workflow, не менять все workflows сразу и учитывать необходимость своевременных security updates.
