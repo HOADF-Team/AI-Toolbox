@@ -7,5 +7,10 @@ dependencies = [
   "schemathesis==4.33.1",
 ]
 
+[dependency-groups]
+audit = [
+  "pip-audit",
+]
+
 [tool.uv]
 package = false
