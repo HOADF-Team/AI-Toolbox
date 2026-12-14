@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   bootstrap:
-    name: Generate and audit rembg CPU dependency graph
+    name: Generate and inspect rembg CPU dependency graph
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -48,6 +48,7 @@ jobs:
           print("NumPy", numpy.__version__)
           PY
           uv run --project .github/smoke-tests/rembg --no-sync rembg --help
+          uv tree --project .github/smoke-tests/rembg --locked --invert --package orjson
 
       - name: Capture dependency audit without hiding findings
         shell: bash
