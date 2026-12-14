@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A local fixture used to verify web auditing tools.">
+    <title>AI-Toolbox Web Audit Fixture</title>
+  </head>
+  <body>
+    <main>
+      <h1>Web audit tools are running</h1>
+      <p>This local page is used for automated browser and accessibility checks.</p>
+      <button type="button" id="action">Run interaction</button>
+      <output id="result">Not clicked</output>
+    </main>
+    <script>
+      document.querySelector('#action').addEventListener('click', () => {
+        document.querySelector('#result').textContent = 'Interaction passed';
+      });
+    </script>
+  </body>
+</html>
