@@ -301,3 +301,19 @@ Evidence:
 - Result: pandas/Matplotlib dependency graph is now locked and audited in CI. This closes the reproducibility gap for this workflow only; it does not prove all workflows or the repository secure. ISSUE-008 remains OBSERVATION because Mockoon's upstream advisories remain unresolved.
 
 **Next uncovered scenario:** inspect only .github/workflows/crypto-research-smoke.yml. It pins ta_py==2.1.0, backtesting==0.6.6 and pytest==9.2.0 but has no committed transitive dependency lockfile. Do not repeat data-analysis, CCXT, Bandit or Schemathesis.
+
+
+## rembg CPU/CLI dependency graph — 2026-12-14
+
+- Reviewed only `.github/workflows/rembg-smoke.yml` and the rembg tool card. The workflow installed `rembg[cpu,cli]==2.0.88` with pip but did not commit a transitive dependency lockfile. The CLI extra pulled `gradio==6.33.0`, which pulled upstream `orjson==3.13.0`; `pip-audit` reported four known advisories for that upstream package.
+- Confirmed the dependency path in the resolved graph: `orjson -> gradio -> rembg[cli]`. The original smoke includes actual CPU inference, so simply removing the CLI extra would have broken the test's required behavior.
+- Evaluated Trail of Bits' `meteorjson` fork and `meteorjson-orjson` compatibility package. Their published PyPI provenance ties the compatibility package to `trailofbits/meteorjson` and its GitHub Actions publishing workflow. The upstream project explicitly states the fork is temporary and maintained through 2027-05-31; this is a temporary migration bridge, not a permanent dependency strategy.
+- Bootstrap run 49308680083 resolved 107 packages using uv 0.13.15 / Python 3.13. The lock excludes upstream `orjson`, retains Gradio and rembg CLI, and uses `meteorjson==3.13.0` plus `meteorjson-orjson==0.1.0`. Import compatibility and JSON round-trip were checked; CLI help and file-input command help passed.
+- The bootstrap run also passed real synthetic-image CPU inference. Output assertions: PNG, RGBA, 160x160, non-constant alpha. `pip-audit` reported: No known vulnerabilities found.
+- PR #501: https://github.com/HOADF-Team/AI-Toolbox/pull/501. Added `.github/smoke-tests/rembg/pyproject.toml` and `uv.lock`; `.github/workflows/rembg-smoke.yml` now pins uv 0.13.15, installs via `uv sync --locked`, runs `pip-audit`, and preserves real CPU inference.
+- PR head 2047f44b982ba8e114329b90517334300dba73c2; PR CI 3/3 completed/success: rembg smoke 49308976915, Python quality 49308977048, Security tools 49308976896.
+- Squash merge / confirmed main SHA: ae73ac51a8829d32368a57261bb6edd9ff863c3e.
+- Post-merge CI on exact main SHA 5/5 completed/success: SBOM/provenance 49309256482, rembg smoke 49309256465, Skills compatibility 49309256485, Python quality 49309256248, Security tools 49309256382.
+- Result: the rembg smoke dependency graph is now locked and audited; the vulnerable upstream `orjson` distribution is absent while Gradio/CLI and actual image inference continue to work. This is supply-chain hardening, not a confirmed vulnerability in AI-Toolbox application code. ISSUE-008 remains `OBSERVATION` because the Mockoon/Faker upstream advisory is still deferred.
+
+**Next uncovered scenario:** re-check only the deferred Mockoon/Faker upstream security update and compatible release status before considering a dependency refresh. Do not repeat rembg, crypto-research, data-analysis, CCXT, Bandit or Schemathesis assessments.
