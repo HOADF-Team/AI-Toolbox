@@ -231,3 +231,14 @@ Evidence:
 - Mockoon v9.11.0 release: https://github.com/mockoon/mockoon/releases/tag/v9.11.0
 
 **Следующий шаг:** проверить только `.github/workflows/schemathesis-smoke.yml` на наличие аналогичного незакреплённого Python dependency graph; не менять Mockoon workflow до upstream security update.
+
+
+## Post-merge evidence — PR #490 — 2026-12-14
+
+- PR #490 merged successfully: https://github.com/HOADF-Team/AI-Toolbox/pull/490.
+- PR head SHA `0221b566f790faf9433a83187164adeb08ef6960`; PR CI 2/2 completed/success: Security tools `49296104129`, Python quality `49296104018`.
+- Squash merge and confirmed `main`: `ec50e1582fb0c7c0a4bbdacff0a6295da17c1d13`.
+- Post-merge CI on that exact SHA 4/4 completed/success: Python quality `49296386456`, Security tools `49296386207`, Personal-AI-Library compatibility `49296386267`, SBOM/provenance `49296386239`.
+- The PR records assessment only; Mockoon workflow was not changed. Its unresolved upstream dependency advisories remain open, so ISSUE-008 remains `OBSERVATION`.
+
+**Next step:** assess only `.github/workflows/schemathesis-smoke.yml`; do not revisit Mockoon until Mockoon/Faker publishes a compatible patched dependency set.
