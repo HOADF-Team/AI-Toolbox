@@ -1,0 +1,15 @@
+{
+  "name": "ai-toolbox-web-audit-smoke",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Isolated Lighthouse and axe-core smoke tests for AI-Toolbox CI.",
+  "scripts": {
+    "test": "playwright test tests/axe.spec.cjs --reporter=list",
+    "audit:lighthouse": "lighthouse http://127.0.0.1:4173/ --chrome-flags=\"--headless --no-sandbox\" --output=json --output-path=./lighthouse-report.json --quiet"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "axe-core": "4.14.1",
+    "lighthouse": "13.6.0"
+  }
+}

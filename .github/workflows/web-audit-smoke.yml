@@ -6,6 +6,7 @@ on:
     paths:
       - "TOOLS/web-testing/lighthouse/**"
       - "TOOLS/web-testing/axe-core/**"
+      - ".github/smoke-tests/web-audit/**"
       - ".github/workflows/web-audit-smoke.yml"
 
 permissions:
@@ -27,62 +28,22 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: .github/smoke-tests/web-audit/package-lock.json
 
-      - name: Create isolated audit project
+      - name: Install locked web audit dependencies
+        working-directory: .github/smoke-tests/web-audit
         run: |
-          mkdir web-audit-smoke
-          cd web-audit-smoke
-          npm init -y
-          npm install --save-dev @playwright/test@1.65.1 lighthouse@13.6.0 axe-core@4.14.1
-          node --version
+          npm ci --ignore-scripts
           npm ls --depth=0
 
       - name: Install Chromium and system dependencies
-        working-directory: web-audit-smoke
+        working-directory: .github/smoke-tests/web-audit
         run: npx playwright install --with-deps chromium
 
-      - name: Create accessible local test page and server
-        working-directory: web-audit-smoke
+      - name: Start local fixture server
+        working-directory: .github/smoke-tests/web-audit
         run: |
-          mkdir tests
-          cat > fixture.html <<'EOF'
-          <!doctype html>
-          <html lang="en">
-            <head>
-              <meta charset="utf-8">
-              <meta name="viewport" content="width=device-width, initial-scale=1">
-              <meta name="description" content="A local fixture used to verify web auditing tools.">
-              <title>AI-Toolbox Web Audit Fixture</title>
-            </head>
-            <body>
-              <main>
-                <h1>Web audit tools are running</h1>
-                <p>This local page is used for automated browser and accessibility checks.</p>
-                <button type="button" id="action">Run interaction</button>
-                <output id="result">Not clicked</output>
-              </main>
-              <script>
-                document.querySelector('#action').addEventListener('click', () => {
-                  document.querySelector('#result').textContent = 'Interaction passed';
-                });
-              </script>
-            </body>
-          </html>
-          EOF
-          cat > server.cjs <<'EOF'
-          const http = require('node:http');
-          const fs = require('node:fs');
-          const path = require('node:path');
-          const file = path.join(__dirname, 'fixture.html');
-          http.createServer((req, res) => {
-            if (req.url !== '/' && req.url !== '/fixture.html') {
-              res.writeHead(404).end('Not found');
-              return;
-            }
-            res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-            fs.createReadStream(file).pipe(res);
-          }).listen(4173, '127.0.0.1');
-          EOF
           node server.cjs >server.log 2>&1 &
           echo $! > server.pid
           for attempt in $(seq 1 30); do
@@ -95,38 +56,16 @@ jobs:
             cat server.log
             exit 1
           fi
-          cat > tests/axe.spec.cjs <<'EOF'
-          const { test, expect } = require('@playwright/test');
-
-          test('axe-core finds no WCAG A/AA violations on the local fixture', async ({ page }) => {
-            await page.goto('http://127.0.0.1:4173/');
-            await expect(page).toHaveTitle('AI-Toolbox Web Audit Fixture');
-            await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
-
-            const results = await page.evaluate(async () => axe.run(document, {
-              runOnly: {
-                type: 'tag',
-                values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
-              }
-            }));
-
-            expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
-          });
-          EOF
 
       - name: Run axe-core accessibility test
-        working-directory: web-audit-smoke
-        run: npx playwright test tests/axe.spec.cjs --reporter=list
+        working-directory: .github/smoke-tests/web-audit
+        run: npm test
 
       - name: Run Lighthouse audit against the local fixture
-        working-directory: web-audit-smoke
+        working-directory: .github/smoke-tests/web-audit
         run: |
           export CHROME_PATH="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
-          npx lighthouse http://127.0.0.1:4173/ \
-            --chrome-flags="--headless --no-sandbox" \
-            --output=json \
-            --output-path=./lighthouse-report.json \
-            --quiet
+          npm run audit:lighthouse
           node - <<'EOF'
           const fs = require('node:fs');
           const report = JSON.parse(fs.readFileSync('lighthouse-report.json', 'utf8'));
@@ -145,6 +84,6 @@ jobs:
 
       - name: Stop local fixture server
         if: always()
-        working-directory: web-audit-smoke
+        working-directory: .github/smoke-tests/web-audit
         run: |
           if [ -f server.pid ]; then kill "$(cat server.pid)" || true; fi
