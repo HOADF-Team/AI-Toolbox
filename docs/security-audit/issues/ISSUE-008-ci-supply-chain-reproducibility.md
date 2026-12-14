@@ -186,4 +186,15 @@
 - Диагностический вывод `gimp --version`, проверка batch-интерпретатора и реальный headless Script-Fu smoke дают контроль установленной версии и критического режима запуска. Workflow оставлен без изменений.
 - Это статическая оценка workflow; apt install и GIMP runtime отдельно в рамках assessment не запускались. Не заявлять runtime `PASSED`; подтверждённой уязвимости или компрометации нет. ISSUE-008 остаётся `OBSERVATION`.
 
-**Следующий шаг:** не повторять оценку apt workflows curl, ExifTool, FFmpeg, Podman и GIMP. Перед новой задачей ISSUE-008 определить конкретный оставшийся mutable/transitive dependency reference по актуальному workflow; без такого evidence не создавать ещё один pinning PR.
+## Точечная оценка npm — redocly-openapi-smoke.yml — 2026-12-14
+
+- Проверен только `.github/workflows/redocly-openapi-smoke.yml` на main SHA `e8e3ebadca3423dac8b4d8f88ac0a9f64f2f2198`; blob SHA workflow: `efb3edc980a56e2dc74f94d035c94be30e79a35c`.
+- Workflow устанавливает Node.js `22.16.0`; `actions/checkout` и `actions/setup-node` закреплены полными commit SHA.
+- Redocly CLI закреплён как прямая зависимость `@redocly/cli@2.83.0`, но команда `npm install --no-save --no-package-lock` намеренно не создаёт lockfile. В репозитории нет отдельного постоянного smoke-проекта для этого workflow. Следовательно, транзитивные версии и integrity hashes не фиксируются; дерево зависимостей может изменяться между запусками при неизменной прямой версии.
+- Workflow использует Redocly для lint локальной OpenAPI fixture и выполнения Arazzo workflow против локального API fixture; это CI tooling, не production runtime.
+- Результат: подтверждён отдельный пробел воспроизводимости npm dependency graph. Уязвимость, компрометация или выполнение недоверенного кода не доказаны; статус ISSUE-008 остаётся `OBSERVATION`.
+- Безопасное направление исправления: отдельный `.github/smoke-tests/redocly/` с npm-generated `package.json` и committed `package-lock.json`, затем `npm ci` (с `--ignore-scripts` только после проверки совместимости) и cache, keyed to lockfile. Существующий workflow и его lint/Arazzo checks должны сохраниться.
+- Попытка локально сгенерировать lockfile через npm не завершилась в отведённое время из-за сетевого timeout; package-lock не создан, npm audit и runtime smoke не запускались. Не генерировать lock вручную и не заявлять исправление до успешной генерации и проверки в среде с доступом к npm registry.
+
+**Следующий шаг:** сгенерировать lockfile средствами npm в доступной среде, проверить `npm ci`, npm audit и оба Redocly smoke этапа; только затем менять workflow.
+
