@@ -317,3 +317,20 @@ Evidence:
 - Result: the rembg smoke dependency graph is now locked and audited; the vulnerable upstream `orjson` distribution is absent while Gradio/CLI and actual image inference continue to work. This is supply-chain hardening, not a confirmed vulnerability in AI-Toolbox application code. ISSUE-008 remains `OBSERVATION` because the Mockoon/Faker upstream advisory is still deferred.
 
 **Next uncovered scenario:** re-check only the deferred Mockoon/Faker upstream security update and compatible release status before considering a dependency refresh. Do not repeat rembg, crypto-research, data-analysis, CCXT, Bandit or Schemathesis assessments.
+
+
+## Mockoon/Faker upstream re-check — 2026-12-14
+
+- Rechecked the latest official Mockoon releases: latest stable remains v9.11.0, published 2026-12-03; no newer stable release is listed as of this audit.
+- Inspected upstream v9.11.0 source at exact tag: `packages/commons-server/package.json` still declares `@faker-js/faker: 9.9.0`; `packages/commons-server/src/libs/templating-helpers/faker-wrapper.ts` validates the method path and invokes the selected Faker method. The already-recorded advisory GHSA-qxc2-j82w-r537 affects Faker versions before 10.5.0 and is relevant to `helpers.fake`.
+- Therefore the previously recorded issue remains unchanged: latest Mockoon stable still carries the vulnerable Faker version; no compatible upstream patch has been published. Do not update the AI-Toolbox CLI pin to v9.11.0 merely for version freshness, do not add a lockfile that would freeze the vulnerable graph, and do not apply a semver-major downgrade or unverified override.
+- No source or workflow changes made for Mockoon. Keep this item deferred until Mockoon updates its Faker dependency to a fixed compatible version and the complete npm audit + local HTTP smoke can pass.
+
+Evidence:
+- Latest releases API: https://api.github.com/repos/mockoon/mockoon/releases (v9.11.0, published 2026-12-03).
+- Upstream CLI package at v9.11.0: https://github.com/mockoon/mockoon/blob/v9.11.0/packages/cli/package.json
+- Upstream commons-server dependencies at v9.11.0: https://github.com/mockoon/mockoon/blob/v9.11.0/packages/commons-server/package.json
+- Faker wrapper at v9.11.0: https://github.com/mockoon/mockoon/blob/v9.11.0/packages/commons-server/src/libs/templating-helpers/faker-wrapper.ts
+- Advisory: https://github.com/advisories/GHSA-qxc2-j82w-r537
+
+**Next step:** wait for a compatible Mockoon/Faker upstream security update; re-run the targeted npm audit and local OpenAPI HTTP smoke only after that release. No other ISSUE-008 workflow needs repeating.
