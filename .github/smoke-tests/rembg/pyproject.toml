@@ -4,7 +4,8 @@ version = "1.0.0"
 description = "Isolated dependencies for the rembg CPU background-removal smoke test"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-  "rembg[cpu]==2.0.88",
+  "rembg[cpu,cli]==2.0.88",
+  "meteorjson[orjson]==3.13.0",
 ]
 
 [dependency-groups]
@@ -14,3 +15,4 @@ audit = [
 
 [tool.uv]
 package = false
+exclude-dependencies = ["orjson"]
