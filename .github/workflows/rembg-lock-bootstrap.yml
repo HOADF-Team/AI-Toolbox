@@ -9,18 +9,18 @@ on:
       - ".github/workflows/rembg-lock-bootstrap.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   bootstrap:
     name: Generate and verify rembg CPU dependency graph
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -64,12 +64,55 @@ jobs:
           uv run --project .github/smoke-tests/rembg --no-sync rembg --help
           uv run --project .github/smoke-tests/rembg --no-sync rembg i --help
 
-      - name: Capture dependency audit without hiding findings
+      - name: Generate synthetic image and verify CPU inference
+        env:
+          OMP_NUM_THREADS: "2"
         shell: bash
         run: |
           set -euo pipefail
-          uv run --project .github/smoke-tests/rembg --no-sync pip-audit --format json > "$RUNNER_TEMP/rembg-pip-audit.json" || true
+          uv run --project .github/smoke-tests/rembg --no-sync python - <<'PY'
+          from PIL import Image, ImageDraw
+
+          image = Image.new("RGB", (160, 160), (245, 245, 245))
+          draw = ImageDraw.Draw(image)
+          draw.ellipse((38, 24, 122, 138), fill=(220, 35, 35))
+          draw.rectangle((72, 90, 88, 145), fill=(35, 35, 220))
+          image.save("rembg-fixture.png")
+          PY
+          uv run --project .github/smoke-tests/rembg --no-sync rembg i -m u2netp rembg-fixture.png rembg-output.png
+          uv run --project .github/smoke-tests/rembg --no-sync python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+
+          output_path = Path("rembg-output.png")
+          assert output_path.is_file() and output_path.stat().st_size > 0
+          with Image.open(output_path) as result:
+              assert result.format == "PNG", result.format
+              assert result.mode == "RGBA", result.mode
+              assert result.size == (160, 160), result.size
+              low, high = result.getchannel("A").getextrema()
+              assert low < high, (low, high)
+          print("rembg CPU inference and alpha output: PASS")
+          PY
+
+      - name: Audit the complete locked dependency graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --project .github/smoke-tests/rembg --no-sync pip-audit --format json > "$RUNNER_TEMP/rembg-pip-audit.json"
           cat "$RUNNER_TEMP/rembg-pip-audit.json"
+
+      - name: Commit generated lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/smoke-tests/rembg/uv.lock
+          if ! git diff --cached --quiet; then
+            git commit -m "build: lock rembg smoke dependencies"
+            git push origin HEAD
+          fi
 
       - name: Upload lockfile and audit evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
