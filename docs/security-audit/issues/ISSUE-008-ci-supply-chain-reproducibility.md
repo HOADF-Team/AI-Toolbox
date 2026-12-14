@@ -187,3 +187,17 @@
 - Это статическая оценка workflow; apt install и GIMP runtime отдельно в рамках assessment не запускались. Не заявлять runtime `PASSED`; подтверждённой уязвимости или компрометации нет. ISSUE-008 остаётся `OBSERVATION`.
 
 **Следующий шаг:** не повторять оценку apt workflows curl, ExifTool, FFmpeg, Podman и GIMP. Перед новой задачей ISSUE-008 определить конкретный оставшийся mutable/transitive dependency reference по актуальному workflow; без такого evidence не создавать ещё один pinning PR.
+
+
+## Redocly npm lockfile — implementation evidence — 2026-12-14
+
+- Подтверждённый исходный пробел: workflow устанавливал `@redocly/cli@2.83.0` через `npm install --no-save --no-package-lock`, поэтому dependency graph не сохранялся в Git. Это observation воспроизводимости, не finding уязвимости.
+- В PR #488 создан изолированный npm smoke-проект `.github/smoke-tests/redocly/` с `package.json` и npm-generated `package-lock.json` (lockfileVersion 3); lockfile получен от npm в GitHub Actions artifact, не написан вручную.
+- `.github/workflows/redocly-openapi-smoke.yml` использует `npm ci --prefix .github/smoke-tests/redocly --ignore-scripts`; npm cache привязан к lockfile. Добавлен `npm audit --audit-level=high`; существующие OpenAPI lint и Arazzo local API smoke сохранены.
+- Bootstrap run `49273628625`: генерация lockfile и `npm ci` успешны; `npm audit` сообщил 0 vulnerabilities; CLI version `2.83.0`; OpenAPI lint и Arazzo smoke успешны.
+- PR #488: https://github.com/HOADF-Team/AI-Toolbox/pull/488; branch `audit/issue-008-redocly-lockfile-bootstrap-2026-12-14`; head `14735cadb039422fbed6d525a466f4ad286268a4`. Финальный PR CI 3/3 `completed/success`: Python quality run `49273886167`, Redocly OpenAPI lint/API smoke run `49273886230`, Security tools run `49273886130`.
+- На момент записи PR #488 открыт; merge SHA и post-merge CI ещё отсутствуют. Не отмечать post-merge validation как PASSED до отдельной проверки main.
+- Предыдущий PR #487 содержал assessment и неверно устаревшее утверждение, что lockfile/runtime smoke ещё не выполнены. Assessment сохранён; его устаревшее состояние superseded результатами bootstrap и PR #488. PR #487 закрывается без merge, чтобы не объединять дублирующие документационные изменения.
+- ISSUE-008 остаётся `OBSERVATION`: техническое укрепление CI выполнено и PR CI прошёл, но это не исправление подтверждённой уязвимости и не доказательство безопасности всего supply chain.
+
+**Следующий шаг:** после merge PR #488 проверить новый SHA `main` и все обязательные post-merge workflows; затем выбрать следующий конкретный непокрытый workflow.
