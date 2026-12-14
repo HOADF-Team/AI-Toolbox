@@ -1,0 +1,17 @@
+[project]
+name = "ai-toolbox-data-analysis-smoke"
+version = "1.0.0"
+description = "Isolated dependency environment for the pandas and Matplotlib offline smoke test"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "pandas==3.1.1",
+  "matplotlib==3.11.2",
+]
+
+[dependency-groups]
+audit = [
+  "pip-audit",
+]
+
+[tool.uv]
+package = false
