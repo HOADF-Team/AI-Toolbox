@@ -1,0 +1,18 @@
+[project]
+name = "ai-toolbox-crypto-research-smoke"
+version = "1.0.0"
+description = "Isolated dependencies for offline crypto indicator and backtesting smoke tests"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "ta_py==2.1.0",
+  "backtesting==0.6.6",
+  "pytest==9.2.0",
+]
+
+[dependency-groups]
+audit = [
+  "pip-audit",
+]
+
+[tool.uv]
+package = false
