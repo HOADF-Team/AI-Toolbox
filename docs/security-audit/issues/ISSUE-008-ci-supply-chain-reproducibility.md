@@ -256,3 +256,17 @@ Evidence:
 - Result: the Schemathesis dependency graph is now locked and audited in CI. This closes this workflow's reproducibility gap; it does not prove all workflows or the full repository secure. ISSUE-008 remains `OBSERVATION` because Mockoon remains deferred pending compatible upstream security updates.
 
 **Next uncovered scenario:** inspect only `.github/workflows/bandit-smoke.yml`. It pins direct `bandit==1.9.4` but currently has no dedicated transitive dependency lockfile. Do not repeat Schemathesis, Mockoon, or workflows already recorded above.
+
+
+## Bandit Python dependency graph — 2026-12-14
+
+- Reviewed only `.github/workflows/bandit-smoke.yml` at main `14ee22cc23232f10c322c2fbf6278c0017fa3ac3` (workflow blob `80a29ca06a87470ad3a4cd63e21f4138afe771ef`). Direct `bandit==1.9.4` was pinned, but CI used pip install without a committed lockfile; transitive dependencies could drift between runs.
+- The smoke script `TESTS/smoke_bandit.py` invokes Bandit against safe and intentionally unsafe source fixtures, validates expected B301/B602 findings and zero findings for safe code, and does not execute fixture source. No runtime application vulnerability is asserted.
+- Bootstrap run `49300244312` generated a uv lockfile on GitHub Actions for 33 packages. Evidence: uv `0.13.15`, Python `3.13.18`, Bandit `1.9.4`, pip-audit `2.10.1`; `pip-audit` reported `No known vulnerabilities found`.
+- PR #494: https://github.com/HOADF-Team/AI-Toolbox/pull/494. Added `.github/smoke-tests/bandit/pyproject.toml` and `uv.lock`; workflow now pins uv `0.13.15`, uses `uv sync --locked`, keys cache to the lockfile, and runs locked pip-audit before the existing fixture scan.
+- PR head `34d5c87cb516660b78d2d784d1a02ee1fbfc2429`; PR CI 3/3 completed/success: Bandit smoke `49300422209`, Python quality `49300422101`, Security tools `49300422079`.
+- Squash merge / confirmed main SHA: `fc561f404c1fd3c9c74ed998686c4931e6c0b622`.
+- Post-merge CI on exact main SHA 5/5 completed/success: compatibility `49300706084`, SBOM/provenance `49300706065`, Bandit smoke `49300705915`, Python quality `49300705868`, Security tools `49300705945`.
+- Result: Bandit smoke dependency graph is now locked and audited in CI. This closes the reproducibility gap for this workflow only; it does not prove all workflows or the repository secure. ISSUE-008 remains `OBSERVATION` because Mockoon's upstream advisory remains unresolved.
+
+**Next uncovered scenario:** inspect only `.github/workflows/ccxt-smoke.yml`. It pins direct `ccxt==4.5.94` but currently has no dedicated transitive dependency lockfile. Do not repeat Schemathesis or Bandit.
