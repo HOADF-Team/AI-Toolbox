@@ -28,16 +28,14 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: .github/smoke-tests/web-audit/package-lock.json
 
-      - name: Generate and inspect lockfile (bootstrap only)
+      - name: Install locked web audit dependencies
         working-directory: .github/smoke-tests/web-audit
         run: |
-          npm install --ignore-scripts
+          npm ci --ignore-scripts
           npm ls --depth=0
-          echo "WEB_AUDIT_LOCKFILE_BASE64_BEGIN"
-          base64 -w0 package-lock.json
-          echo
-          echo "WEB_AUDIT_LOCKFILE_BASE64_END"
 
       - name: Install Chromium and system dependencies
         working-directory: .github/smoke-tests/web-audit
