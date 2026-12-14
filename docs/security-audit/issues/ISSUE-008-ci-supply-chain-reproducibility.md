@@ -163,3 +163,15 @@
 - Это статическая оценка; установка apt package и ExifTool runtime отдельно в рамках assessment не запускались. Подтверждённой уязвимости нет; ISSUE-008 остаётся `OBSERVATION`.
 
 **Следующий шаг:** оценить только `.github/workflows/ffmpeg-smoke.yml` на том же критерии — есть ли разумная причина закреплять apt package version с учётом обновлений безопасности и имеющихся runtime checks. Не менять workflow без доказанного выигрыша.
+
+
+## Точечная оценка apt — ffmpeg-smoke.yml — 2026-12-14
+
+- Проверен только `.github/workflows/ffmpeg-smoke.yml` на main SHA `641627d698b08cc86d9724cbf52c4fcfcebb21ef`; blob SHA workflow: `831a5db0794a3b26ad860f915c378a3ae3d9ff5c`.
+- Workflow выполняет `apt-get update` и `apt-get install --yes ffmpeg`; затем выводит версии `ffmpeg` и `ffprobe`, а также build configuration FFmpeg. Версия apt-пакета жёстко не закреплена.
+- Функциональный smoke генерирует синтетический MP4 с видео и аудио, проверяет через ffprobe наличие ожидаемых потоков, размер видео, sample rate и положительную длительность, затем полностью декодирует файл в null output.
+- Решение: не добавлять apt version pin. FFmpeg связан с системными библиотеками и сборочной конфигурацией runner; закрепление только пакета при mutable `ubuntu-latest` image и apt repository snapshot не обеспечит полной воспроизводимости и может ограничить получение security fixes. Вывод версии и build configuration плюс encode/probe/decode smoke дают полезный контроль фактической сборки.
+- Более строгая воспроизводимость потребовала бы фиксированного runner/container image и процесса регулярного обновления этого образа, а не одного apt pin. Для временного smoke workflow это сейчас непропорционально.
+- Это статическая оценка workflow; apt install и runtime encode/decode отдельно в рамках assessment не запускались. Уязвимость/компрометация не подтверждена; ISSUE-008 остаётся `OBSERVATION`.
+
+**Следующий шаг:** оценить только `.github/workflows/gimp-smoke.yml` по тому же критерию; не менять workflow без доказанного выигрыша.
