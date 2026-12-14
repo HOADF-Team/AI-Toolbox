@@ -130,3 +130,16 @@
 - Статус ISSUE-008 остаётся `OBSERVATION`: изменение укрепляет воспроизводимость CI dependencies; подтверждённая уязвимость не установлена.
 
 **Следующий шаг:** точечно оценить mutable apt package references в одном CI workflow, не менять все workflows сразу и учитывать необходимость своевременных security updates.
+
+
+## Точечная оценка apt — podman-smoke.yml — 2026-12-14
+
+- Проверен только `.github/workflows/podman-smoke.yml` на main SHA `f8e49accf47cb129db6d1ca9d2f782494015c72a`; blob SHA workflow: `3c3b9ecd1e16232f3a3a997886d7419ebc09e259`.
+- Workflow выполняет `sudo apt-get update`, затем `sudo apt-get install --yes podman`; версия Podman из Ubuntu runner apt repository явно не закреплена. После установки выводится `podman --version`, затем проверяются inventory detection, rootless mode и запуск изолированного контейнера.
+- Тестовый Alpine image уже закреплён по multi-platform OCI manifest digest `sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f`.
+- Решение: не добавлять жёсткий apt version pin в этот workflow. На `ubuntu-latest` доступность конкретной версии в текущем Ubuntu repository меняется вместе с runner image; pin может перестать разрешаться, повысить хрупкость CI или задержать получение security updates. Pin одного пакета при mutable runner image и apt repository snapshot также не обеспечивает полной воспроизводимости.
+- Сохранить `apt-get update` и установку актуального Podman из runner repository. Текущие проверки `podman --version`, `inventory.py` и rootless container execution дают runtime-контроль установленного инструмента. Более сильная фиксация потребовала бы контролируемого runner/container image и отдельного процесса обновления, что непропорционально этому smoke workflow.
+- Это статическая оценка workflow; apt install и фактическая версия пакета в рамках этого assessment отдельно не запускались. Не заявлять `PASSED` для runtime-поведения и не считать observation уязвимостью.
+- Результат: оставить workflow без изменения; ISSUE-008 остаётся `OBSERVATION`.
+
+**Следующий шаг:** аналогично оценить только `.github/workflows/curl-jq-smoke.yml`; не объединять несколько apt workflows в один массовый pinning PR.
