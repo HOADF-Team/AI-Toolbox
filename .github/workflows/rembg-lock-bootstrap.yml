@@ -1,0 +1,66 @@
+name: Bootstrap rembg dependency assessment
+
+on:
+  push:
+    branches:
+      - audit/issue-008-rembg-lock-bootstrap-2026-12-14
+    paths:
+      - ".github/smoke-tests/rembg/pyproject.toml"
+      - ".github/workflows/rembg-lock-bootstrap.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    name: Generate and audit rembg CPU dependency graph
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+          cache-dependency-glob: ".github/smoke-tests/rembg/pyproject.toml"
+
+      - name: Resolve and install pinned rembg CPU packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv --version
+          uv python install 3.13
+          uv lock --project .github/smoke-tests/rembg
+          uv sync --project .github/smoke-tests/rembg --locked --no-dev --group audit
+          uv run --project .github/smoke-tests/rembg --no-sync python - <<'PY'
+          import onnxruntime
+          import rembg
+          from PIL import Image
+          import numpy
+
+          print("rembg", rembg.__version__ if hasattr(rembg, "__version__") else "installed")
+          print("onnxruntime", onnxruntime.__version__)
+          print("Pillow", Image.__version__ if hasattr(Image, "__version__") else "installed")
+          print("NumPy", numpy.__version__)
+          PY
+          uv run --project .github/smoke-tests/rembg --no-sync rembg --help
+
+      - name: Capture dependency audit without hiding findings
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --project .github/smoke-tests/rembg --no-sync pip-audit --format json > "$RUNNER_TEMP/rembg-pip-audit.json" || true
+          cat "$RUNNER_TEMP/rembg-pip-audit.json"
+
+      - name: Upload lockfile and audit evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rembg-dependency-evidence
+          path: |
+            .github/smoke-tests/rembg/uv.lock
+            ${{ runner.temp }}/rembg-pip-audit.json
+          if-no-files-found: error
