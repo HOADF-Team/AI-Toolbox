@@ -52,11 +52,42 @@ jobs:
           sudo install -m 0755 syft-release/syft /usr/local/bin/syft
           syft version
 
-      - name: Generate CycloneDX SBOM for this exact checkout
+      - name: Create deterministic source archive for the attested subject
+        id: source
         shell: bash
         run: |
           set -euo pipefail
-          syft dir:"$GITHUB_WORKSPACE" -o cyclonedx-json="$RUNNER_TEMP/AI-Toolbox.sbom.cdx.json"
+          archive="$RUNNER_TEMP/AI-Toolbox-$GITHUB_SHA.tar.gz"
+          git archive --format=tar.gz --prefix=AI-Toolbox/ "$GITHUB_SHA" > "$archive"
+          test -s "$archive"
+          digest="$(sha256sum "$archive" | cut -d ' ' -f 1)"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+          printf '### Attested source\n- Commit: `%s`\n- Archive SHA-256: `%s`\n- SBOM: CycloneDX JSON\n' "$GITHUB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Extract exact attested source archive
+        id: extracted
+        env:
+          SOURCE_ARCHIVE: ${{ steps.source.outputs.archive }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_root="$RUNNER_TEMP/attested-source"
+          mkdir -p "$source_root"
+          tar -xzf "$SOURCE_ARCHIVE" -C "$source_root" --no-same-owner --no-same-permissions
+          source_dir="$source_root/AI-Toolbox"
+          test -d "$source_dir/scripts"
+          test -f "$source_dir/scripts/strict_json.py"
+          echo "source_dir=$source_dir" >> "$GITHUB_OUTPUT"
+
+      - name: Generate CycloneDX SBOM from the exact attested source archive
+        env:
+          SOURCE_DIR: ${{ steps.extracted.outputs.source_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${SOURCE_DIR:?missing extracted source directory}"
+          syft dir:"$SOURCE_DIR" -o cyclonedx-json="$RUNNER_TEMP/AI-Toolbox.sbom.cdx.json"
           python - "$RUNNER_TEMP/AI-Toolbox.sbom.cdx.json" <<'PY'
           import sys
           from pathlib import Path
@@ -71,19 +102,6 @@ jobs:
           assert document.get("bomFormat") == "CycloneDX", "Unexpected SBOM format"
           print(f"Validated CycloneDX SBOM: {len(components)} component(s)")
           PY
-
-      - name: Create deterministic source archive for the attested subject
-        id: source
-        shell: bash
-        run: |
-          set -euo pipefail
-          archive="$RUNNER_TEMP/AI-Toolbox-$GITHUB_SHA.tar.gz"
-          git archive --format=tar.gz --prefix=AI-Toolbox/ "$GITHUB_SHA" > "$archive"
-          test -s "$archive"
-          digest="$(sha256sum "$archive" | cut -d ' ' -f 1)"
-          echo "archive=$archive" >> "$GITHUB_OUTPUT"
-          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
-          printf '### Attested source\n- Commit: `%s`\n- Archive SHA-256: `%s`\n- SBOM: CycloneDX JSON\n' "$GITHUB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create signed CycloneDX SBOM attestation
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
