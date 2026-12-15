@@ -347,3 +347,13 @@ Evidence:
 - No runtime code or tests changed. This assessment does not claim that all source provenance or the repository is secure. ISSUE-008 remains `OBSERVATION`; ISSUE-002 remains `BLOCKED` pending owner-controlled branch governance.
 
 **Next step:** consider a narrow workflow hardening that generates the SBOM from the exact source archive that is later attested; separately unblock ISSUE-002 by configuring and re-verifying main branch rules.
+
+
+## Exact SBOM subject binding hardening — 2026-12-15
+
+- Based on the assessment above, changed `.github/workflows/sbom-attestation.yml` so the workflow first creates the deterministic source archive from exact `$GITHUB_SHA`, then extracts that archive into a fresh runner-temporary directory, and runs Syft against that extracted tree.
+- The CycloneDX SBOM is therefore generated from the exact archive contents later supplied as `subject-path` to both `actions/attest` steps. The previous separate scan of `$GITHUB_WORKSPACE` is removed.
+- Extraction uses `--no-same-owner --no-same-permissions` and asserts expected repository paths exist before scanning.
+- Added `TESTS/test_sbom_attestation_workflow.py` to assert step ordering, archive-to-extraction binding, Syft input, and that both attestations still use the same archive subject.
+- Validation is pending in PR CI. The SBOM/provenance workflow is configured to run on `main`, so its full attestation behavior must additionally be confirmed by post-merge CI on the exact merge SHA; do not mark this hardening PASSED before that run succeeds.
+- No application runtime code changed. This is a provenance consistency hardening, not remediation of a confirmed exploitable vulnerability.
