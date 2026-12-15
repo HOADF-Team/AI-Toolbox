@@ -357,3 +357,11 @@ Evidence:
 - Added `TESTS/test_sbom_attestation_workflow.py` to assert step ordering, archive-to-extraction binding, Syft input, and that both attestations still use the same archive subject.
 - Validation is pending in PR CI. The SBOM/provenance workflow is configured to run on `main`, so its full attestation behavior must additionally be confirmed by post-merge CI on the exact merge SHA; do not mark this hardening PASSED before that run succeeds.
 - No application runtime code changed. This is a provenance consistency hardening, not remediation of a confirmed exploitable vulnerability.
+
+
+## Exact SBOM subject binding — post-merge verification — 2026-12-15
+
+- PR #505 merged: https://github.com/HOADF-Team/AI-Toolbox/pull/505. Merge commit and exact `main` SHA: `0ab0ed5f115c4be877ff9e59aff8a6176bf749ff`.
+- Post-merge workflow run [49516947911](https://github.com/HOADF-Team/AI-Toolbox/actions/runs/49516947911) completed `success` on that exact SHA. Every step succeeded: deterministic source archive creation, extraction of that archive, CycloneDX SBOM generation from the extracted archive, SBOM attestation, SLSA provenance attestation, and both constrained `gh attestation verify` checks.
+- Python quality run [49516947783](https://github.com/HOADF-Team/AI-Toolbox/actions/runs/49516947783) completed `success`; Ruff, mypy, and the full unit test suite all passed. Other post-merge workflows also completed `success`: Security tools `49516947621` and Personal-AI-Library compatibility `49516947492`.
+- Result: exact SBOM subject binding hardening is verified and may be treated as `PASSED`. This does not close ISSUE-008: Mockoon/Faker remains deferred pending a compatible upstream security update. No application runtime code changed, and this result is not a claim that the entire repository is secure.
