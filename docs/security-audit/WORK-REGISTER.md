@@ -1,7 +1,7 @@
 # Реестр проблем и задач аудита AI-Toolbox
 
 **Репозиторий:** `HOADF-Team/AI-Toolbox`  
-**Дата пересборки:** 2026-12-13  
+**Дата пересборки:** 2026-12-15  
 **Migration baseline SHA (не текущий main):** `2d645a466a17965fbcc11a756b501e1746173de5`
 
 ## Как продолжать аудит
@@ -28,6 +28,7 @@
 | ISSUE-007 | Проверка bounded inventory command probe | `inventory.probe` | Дополнительное тестовое покрытие, уязвимость не заявлена | [Карточка](issues/ISSUE-007-inventory-command-probe-coverage.md) | PASSED | PR #461 merge `e4fce98244c3442fdba28e05a1f16b75338b86a7`; PR CI и 4 post-merge workflows — success | Не повторять без изменения кода или регрессии |
 | ISSUE-008 | Smoke workflows имеют неполную фиксацию транзитивных зависимостей и mutable image/package references | GitHub Actions | Hardening observation | [Карточка](issues/ISSUE-008-ci-supply-chain-reproducibility.md) | OBSERVATION | PR #466–#501; PR #501 merged в `ae73ac51a8829d32368a57261bb6edd9ff863c3e`; PR CI 3/3 и post-merge CI 5/5 success. rembg: lock 107 пакетов, pip-audit clean, upstream orjson исключён через официальный meteorjson shim; CPU inference passed. Crypto research: 47 пакетов; pandas/Matplotlib: 39; CCXT: 47; эти workflows locked/audited. Docs CI на `97bb70c74be6119320ea49b5267e9d278da175de` 4/4 success | Не повторять закрытые workflows; Mockoon v9.11.0 всё ещё использует уязвимый Faker 9.9.0; не менять workflow до совместимого upstream patch; recheck только после новой Mockoon/Faker release |
 | ISSUE-009 | OCSP verifier path не обнаружен; OCSP не подтверждён как поддерживаемый | PKI verifier | Непроверенная функциональная область | [Карточка](issues/ISSUE-009-ocsp-not-implemented.md) | BLOCKED | Повторная проверка 2026-12-14 на main `a73d220...`: OCSP/OCSPRequest/OCSPResponse отсутствуют в `scripts/trust_registry.py`, `scripts/trust_registry_history.py` и связанных тестах; CRL path присутствует в TSA history verifier | Вернуться только при продуктовом требовании или появлении OCSP verifier |
+| ISSUE-010 | Hard-link aliases inside directory-based artifact archives are not distinguished from standalone regular files | `safe_archive_io.py`, `runtime_run_archive.py` | Hardening observation / storage-boundary decision | [Карточка](issues/ISSUE-010-hardlink-archive-boundary.md) | OBSERVATION | Static source review + local filesystem characterization 2026-12-15; no application vulnerability or privilege escalation confirmed | Определить, могут ли source/archive roots быть доступны на запись недоверенным субъектам и требуется ли inode-self-contained archive policy |
 
 ## Что уже подтверждено и не нужно проверять повторно
 
@@ -162,3 +163,6 @@
 
 
 - ISSUE-009 recheck (2026-12-14, main `a73d220ffe629af0b31376bfbb0422be811a6be6`): проверены `scripts/trust_registry.py`, `scripts/trust_registry_history.py`, `TESTS/test_trust_registry.py`, `TESTS/test_trust_registry_history.py`. Поиск OCSP/OCSPRequest/OCSPResponse в этих четырёх файлах не дал совпадений; `trust_registry_history.py` содержит CRL-based TSA revocation path (`-crl_check`). Это подтверждает отсутствие OCSP в проверенном PKI verifier path, но не доказывает отсутствие OCSP во внешнем host stack и не является уязвимостью. Код и тесты не менялись; новые тесты не добавлялись, поскольку проверяется отсутствие незаявленной функции. ISSUE-009 переведён в `BLOCKED`: до появления продуктового требования или реализации OCSP работа не продолжается.
+
+
+- ISSUE-010 assessment (2026-12-15, base main `d92909150b26777f2ed70b6141adc528509b9bc5`): `safe_archive_io.read_regular_file` uses descriptor-relative `O_NOFOLLOW` and verifies regular-file type, but does not check `st_nlink`; `runtime_run_archive._archive_files` also accepts hard-linked regular entries. A local filesystem characterization confirmed that an in-root hard-link name can reference the same inode and bytes as a name outside the root (`st_nlink == 2`). Existing matrix coverage includes symlinks, FIFOs, sockets, path traversal and TOCTOU but no dedicated hard-link alias case. This is a hardening observation only: exploitability depends on untrusted write access to source/archive roots and host file permissions; Linux protected-hardlink policy constrains cross-owner linking. No runtime changes or tests were made because the supported storage policy is not specified. See [ISSUE-010](issues/ISSUE-010-hardlink-archive-boundary.md).
