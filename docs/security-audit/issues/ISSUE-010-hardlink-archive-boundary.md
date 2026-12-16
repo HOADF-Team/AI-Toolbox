@@ -1,7 +1,7 @@
 # ISSUE-010 — Hard-link aliases in directory-based artifact archives
 
 **Тип:** hardening observation; уязвимость не подтверждена  
-**Статус:** FIXED  
+**Статус:** PASSED  
 **Компонент:** `scripts/safe_archive_io.py::read_regular_file`, `scripts/runtime_run_archive.py::_archive_files`, archive creation and verification
 
 ## Наблюдение
@@ -59,4 +59,4 @@ The archive contract now adopts an inode-self-contained policy: source files and
 - Regression tests cover the opt-in reader behavior, source-file rejection in both archive creation APIs, and rejection of a hard-linked file during archive verification.
 - `INTEGRATION/RUNTIME-RUN-ARCHIVE.md` and `docs/security/runtime-archive-publication.md` now state the policy and descriptor-based enforcement.
 
-**Validation:** implementation and regression tests committed on branch `audit/issue-010-reject-hardlinks`. Status remains `FIXED` until targeted tests, the related test suites, and required CI complete successfully.
+**Validation — PASSED (2026-12-16):** PR #514 squash-merged; merge commit and confirmed `main` SHA `08e5b0df9693e576834d3ab2d47db7ba80eb853c`. PR CI completed 3/3 success. Post-merge CI on the exact merge SHA completed 5/5 success: Ruff and mypy `49831716435`, catalog validation `49831716523`, security tools `49831716505`, SBOM/provenance `49831716720`, external Skills mapping `49831716892`. Regression tests cover the opt-in safe reader, ordinary archive source creation and verification, and cryptographic export preflight. The finding remains a hardening observation; no privilege escalation or confidentiality breach was confirmed.
