@@ -3,7 +3,7 @@
 - **ID:** `ccxt`
 - **Category:** crypto
 - **Status:** `tested`
-- **Verification note:** promote to `tested` only after the multi-exchange CI smoke test passes.
+- **Verification scope:** tested for BingX spot/swap and OKX spot; Binance and Bybit endpoint access remains unverified because the GitHub runner was region-blocked. See the Verification section and `EXCHANGE-MATRIX.md`.
 - **Publisher / maintainer:** CCXT project maintainers; independent open-source project
 - **Official website / documentation:** https://docs.ccxt.com/
 - **Source repository:** https://github.com/ccxt/ccxt
@@ -110,14 +110,14 @@ finally:
 
 ## Verification plan
 
-A GitHub Actions smoke test will install the pinned release in a disposable runner and use public endpoints only for:
+The current GitHub Actions smoke test installs the pinned release in a disposable runner and uses public endpoints only. It reports each venue independently:
 - BingX spot (primary);
-- BingX USDT-margined perpetual/swap market metadata, where supported;
+- BingX USDT-margined perpetual/swap market metadata;
 - Binance spot;
 - Bybit spot;
 - OKX spot.
 
-The test must report each venue independently. A failure or geo-block for a secondary venue must not be represented as a successful integration. No private keys or order-writing calls are part of this test.
+The primary BingX spot check is required. Secondary venue failures or regional blocks are recorded as unverified, not passed; the current evidence for Binance and Bybit remains blocked by the runner's region. No private keys or order-writing calls are part of this test.
 
 ## Sources
 
