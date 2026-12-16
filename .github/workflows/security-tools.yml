@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -173,6 +173,36 @@ jobs:
           for finding in findings:
               print(
                   "Gitleaks finding: "
+                  f"{finding.get('File', '<unknown>')}:"
+                  f"{finding.get('StartLine', '?')} "
+                  f"rule={finding.get('RuleID', '<unknown>')} "
+                  f"description={finding.get('Description', '<no description>')}"
+              )
+          raise SystemExit(1)
+          PY
+          fi
+
+      - name: Scan Git history for exposed secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$(mktemp)"
+          trap 'rm -f "$report"' EXIT
+          if gitleaks git --redact --report-format json --report-path "$report" --exit-code 1 .; then
+            echo "Gitleaks found no exposed secrets in Git history."
+          else
+            python - "$report" <<'PY'
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "scripts")
+          from strict_json import loads_strict
+
+          findings = loads_strict(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          for finding in findings:
+              print(
+                  "Gitleaks history finding: "
+                  f"commit={finding.get('Commit', '<unknown>')} "
                   f"{finding.get('File', '<unknown>')}:"
                   f"{finding.get('StartLine', '?')} "
                   f"rule={finding.get('RuleID', '<unknown>')} "
