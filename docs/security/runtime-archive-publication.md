@@ -12,7 +12,8 @@ The implementation on `main`:
 - writes and verifies staged files relative to the retained staging descriptor;
 - publishes with Linux `renameat2(RENAME_NOREPLACE)`, with no ordinary-rename fallback;
 - removes failed staging trees through descriptor-relative traversal and checks the staging root device/inode before removing its directory entry;
-- fails closed outside Linux or when the no-replace primitive is unavailable.
+- fails closed outside Linux or when the no-replace primitive is unavailable;
+- rejects hard-linked source files and archive entries by checking `st_nlink == 1` on the opened file descriptor during source reads, archive enumeration, and verification.
 
 The implementation was merged to `main`. The complete Python quality suite passed with 587 unit tests, including the archive publication and race regressions; Ruff and mypy also passed. Catalog validation and SBOM/SLSA attestation verification passed on the preceding implementation commit. The no-replace and race regressions execute on the GitHub-hosted Ubuntu 26.04.1 runner. No filesystem type or cross-platform compatibility is claimed beyond that tested environment. Linux is the only supported publication platform; other platforms and filesystems that reject the required primitive fail closed. Same-effective-UID interference and crash durability remain outside the guarantees.
 
@@ -115,3 +116,9 @@ Do not merge an implementation until:
 - Linux `renameat2(2)`: `RENAME_NOREPLACE` fails if the destination exists, but filesystem support is required: https://man7.org/linux/man-pages/man2/rename.2.html
 - macOS `renameatx_np(2)`: `RENAME_EXCL` fails if the destination exists, subject to filesystem support: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/renameatx_np.2.html
 - Apple volume capability: `NSURLVolumeSupportsExclusiveRenamingKey`: https://developer.apple.com/documentation/foundation/urlresourcekey/volumesupportsexclusiverenamingkey
+
+## Hard-link policy for source and archive trees
+
+Directory archives are inode-self-contained: every regular file read from a source tree or accepted from an archive tree must have exactly one hard link (`fstat(fd).st_nlink == 1`). A hard link is rejected even when its directory entry is beneath the selected root, because another name for the same inode may exist outside that root.
+
+The check is made against the opened descriptor, not a path-based `stat`, and is repeated when archive bytes are read after enumeration. This closes the scan/read substitution gap for hard-link aliases. Symbolic-link and special-file rejection remain in force. The policy does not claim protection against arbitrary same-effective-UID or privileged interference with mutable directories; callers remain responsible for appropriate host storage permissions.
