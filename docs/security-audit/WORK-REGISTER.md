@@ -189,7 +189,7 @@
 Подтверждённые несоответствия исправляются в PR #510:
 
 - Две ссылки на отсутствующий `TOOLS/crypto-engines/ENGINE-COMPATIBILITY.md` заменены ссылками на существующие карточки Freqtrade и Hummingbot.
-- В `TESTS/ENVIRONMENT-DISCOVERY.md` буквальные символы `\\n\\n` заменены реальными пустыми строками.
+- В `TESTS/ENVIRONMENT-DISCOVERY.md` буквальные символы `\n\n` заменены реальными пустыми строками.
 - Уточнено, что `.github/workflows/security-tools.yml` регулярно проверяет семь инструментов, а Bandit запускается отдельным path-filtered workflow `.github/workflows/bandit-smoke.yml`.
 - `TOOLS/security/SBOM-ATTESTATION-PLAN.md` приведён в соответствие с текущим workflow: SBOM создаётся из извлечённого точного source archive; удалено устаревшее утверждение, что этот workflow валидирует Skill map внешнего репозитория.
 
