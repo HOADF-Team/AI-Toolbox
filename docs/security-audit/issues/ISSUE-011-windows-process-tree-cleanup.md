@@ -1,0 +1,58 @@
+# ISSUE-011 — Windows child-process tree cleanup boundary
+
+**Тип:** platform hardening observation; уязвимость не подтверждена  
+**Статус:** OBSERVATION — Windows support not declared; platform scope unresolved  
+**Компонент:** `scripts/bounded_process.py`, callers in inventory / preflight / runtime archive CLI  
+**Базовый SHA проверки:** `45ab66216a47b14bb799e483827a59662568316c`
+
+## Наблюдение
+
+`run_bounded_process` terminates the whole process group on POSIX, but its non-POSIX fallback terminates only the direct child:
+
+- `Popen` uses `start_new_session=os.name == "posix"`.
+- `kill_process_tree()` calls `os.killpg(process.pid, SIGKILL)` on POSIX and `process.kill()` otherwise.
+- The post-success descendant cleanup is also guarded by `if os.name == "posix"`.
+- Existing descendant lifecycle regression tests are skipped unless `os.name == "posix"`.
+
+Python 3.12 documentation specifies that on Windows `Popen.kill()` is an alias for `terminate()`, and `terminate()` invokes Win32 `TerminateProcess()` for the child process. It does not provide process-tree termination. See [Python 3.12 subprocess documentation](https://docs.python.org/3.12/library/subprocess.html#subprocess.Popen.kill).
+
+## Возможное влияние и границы
+
+On Windows, if a direct child starts a descendant that inherits stdout/stderr and then exits, the descendant may remain alive and keep the capture readers open. With a finite timeout the wrapper can eventually raise `TimeoutExpired`, but it does not terminate that descendant. With `timeout=None`, the worker joins can wait indefinitely.
+
+This behavior is confirmed by the implementation and documented `subprocess.Popen.kill()` semantics. It is **not classified as an application vulnerability**: the repository does not currently declare Windows as a supported execution platform, and the available CI evidence is Linux-based. No claim is made that an attacker can exploit this in the current supported deployment boundary.
+
+## Проверенные материалы
+
+- `scripts/bounded_process.py` — process creation, termination fallback, normal-exit cleanup and worker joins.
+- `TESTS/test_bounded_process.py` — POSIX-only tests cover normal exit, timeout, output-limit termination and detached descendants; no Windows process-tree test exists.
+- Call sites reviewed: `scripts/inventory.py`, `scripts/run_skill_preflight.py`, `scripts/runtime_archive_cli.py`. Current call sites pass finite timeouts; the public helper still accepts `timeout=None`.
+- Historical overlap checked: `BOUNDED-PROCESS-DETACHED-DESCENDANT-TIMEOUT-001` already covers POSIX detached descendants and is not duplicated here.
+
+## Изменения и проверки
+
+- Runtime code unchanged.
+- No regression test added: no Windows runner or declared Windows support contract is currently present, so a platform-specific test would not be executable in the available CI evidence.
+- Static source review completed on main SHA `45ab66216a47b14bb799e483827a59662568316c`.
+- No dynamic Windows test was run.
+
+## Решение по поддержке Windows (2026-12-16)
+
+Проверены публичные проектные документы и CI configuration:
+
+- `README.md` описывает обнаружение фактической среды исполнения и проверку совместимости с платформой, но не объявляет перечень ОС, поддерживаемых самим AI-Toolbox.
+- `AGENTS.md` требует записывать платформы для отдельных инструментов в каталоге; это не является заявлением о поддержке Windows самим репозиторием.
+- `TESTS/ENVIRONMENT-DISCOVERY.md` описывает запуск в текущем target environment, но не обещает Windows-совместимость.
+- `pyproject.toml` задаёт Python 3.12, но не задаёт classifiers или платформенный контракт.
+- Проверенный обязательный Python quality workflow использует только `ubuntu-latest`; Windows runner в проверенных CI evidence не обнаружен.
+- В проверенном коде `bounded_process.py` присутствует не-POSIX fallback, но сам по себе fallback не доказывает полноценную поддержку Windows.
+
+**Вывод:** репозиторий не объявляет Windows поддерживаемой платформой и не предоставляет Windows CI evidence. Поэтому корректный статус — **Windows support: NOT DECLARED / NOT VERIFIED**, а не «Windows поддерживается» и не «Windows официально не поддерживается». До принятия отдельного продуктового решения Windows нельзя включать в подтверждённую платформенную гарантию.
+
+## Рекомендация
+
+Не внедрять Windows Job Objects только на основании этого наблюдения. Сначала владелец проекта должен выбрать платформенную политику:
+- если Windows входит в scope — объявить поддержку, добавить Windows CI и реализовать/проверить process-tree cleanup (например, Job Object с kill-on-close);
+- если Windows вне scope — явно задокументировать POSIX-only гарантию и поведение/ограничения на других ОС.
+
+До этого runtime code остаётся без изменений, finding остаётся OBSERVATION, а Windows cleanup не считается PASSED.
