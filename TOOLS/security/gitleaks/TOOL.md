@@ -7,8 +7,9 @@
 - **License:** MIT
 
 - **Tested version:** 8.30.1
-- **CI verification:** GitHub-hosted Ubuntu Linux x86_64; Scanned the repository working tree with redacted output after verifying the official release archive SHA-256.
-- **CI record:** `TESTS/SECURITY-TOOL-SMOKE.md`
+- **CI verification:** GitHub-hosted Ubuntu Linux x86_64; verifies the official release archive SHA-256, then scans both the working tree and all Git history reachable from the full-depth checkout with redacted output.
+- **CI record:** `TESTS/SECURITY-TOOL-SMOKE.md`; `.github/workflows/security-tools.yml` (`fetch-depth: 0`).
+- **Coverage limit:** unreachable Git objects and refs/history not fetched by the checkout are outside the scan; detection remains heuristic.
 
 - **Purpose:** detect credentials, API tokens, passwords and other secret-like strings in Git history, repositories, directories and stdin.
 - **Upstream:** https://github.com/gitleaks/gitleaks
