@@ -57,7 +57,8 @@ def _file_sha256(path: Path, label: str) -> str:
     """Hash a bounded regular file through a pinned no-follow descriptor."""
     try:
         content = read_regular_file(
-            path.parent, path.name, max_bytes=16 * 1024 * 1024
+            path.parent, path.name, max_bytes=16 * 1024 * 1024,
+            require_single_link=True,
         )
         return hashlib.sha256(content).hexdigest()
     except (OSError, SafeFileError) as exc:
@@ -67,7 +68,8 @@ def _file_sha256(path: Path, label: str) -> str:
 def _public_key_spki_sha256(path: Path) -> str:
     try:
         public_key_bytes = read_regular_file(
-            path.parent, path.name, max_bytes=1024 * 1024
+            path.parent, path.name, max_bytes=1024 * 1024,
+            require_single_link=True,
         )
         completed = run_bounded_process(
             ["openssl", "pkey", "-pubin", "-inform", "PEM", "-outform", "DER"],
@@ -136,7 +138,7 @@ def _safe_directory(root: Path, relative: str) -> Path:
 
 def _read_json(root: Path, relative: str) -> Any:
     try:
-        return loads_strict(read_regular_file(root, relative).decode("utf-8"))
+        return loads_strict(read_regular_file(root, relative, require_single_link=True).decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, StrictJSONError) as exc:
         raise RuntimeArchiveVerificationError(f"invalid_archive_json:{relative}") from exc
 
@@ -145,7 +147,8 @@ def _read_registry_snapshot(path: Path) -> Any:
     """Load the archived registry from a bounded, pinned regular-file read."""
     try:
         raw = read_regular_file(
-            path.parent, path.name, max_bytes=16 * 1024 * 1024
+            path.parent, path.name, max_bytes=16 * 1024 * 1024,
+            require_single_link=True,
         )
         return loads_strict(raw.decode("utf-8"))
     except (
@@ -273,7 +276,7 @@ def verify_runtime_archive_cryptographically(
             verify_runtime_archive(archive_snapshot)
             registry_bytes = read_regular_file(
                 archive_snapshot, "trust/registry.json",
-                max_bytes=16 * 1024 * 1024,
+                max_bytes=16 * 1024 * 1024, require_single_link=True,
             )
         except (OSError, SafeFileError) as exc:
             raise RuntimeArchiveVerificationError(

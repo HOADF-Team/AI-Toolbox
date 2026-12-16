@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -242,6 +243,27 @@ class RuntimeArchiveExportTests(unittest.TestCase):
                         source, root / "archive", metadata, files
                     )
 
+    def test_export_rejects_hard_linked_source_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            contract = source / "workflow/contract.json"
+            outside = root / "outside-contract.json"
+            outside.write_bytes(contract.read_bytes())
+            contract.unlink()
+            try:
+                os.link(outside, contract)
+            except (OSError, NotImplementedError):
+                self.skipTest("hard links are unavailable on this filesystem")
+
+            with self.assertRaisesRegex(
+                RuntimeArchiveExportError, "source_hard_link_not_allowed"
+            ):
+                create_cryptographic_runtime_archive(
+                    source, root / "archive", metadata, files
+                )
+            self.assertFalse((root / "archive").exists())
+
     def test_complete_export_creates_verifier_compatible_package(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -438,11 +460,11 @@ class RuntimeArchiveExportTests(unittest.TestCase):
             outside.write_text("outside content", encoding="utf-8")
             original_read = safe_archive_io.read_regular_file
 
-            def swap_then_read(read_root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024) -> bytes:
+            def swap_then_read(read_root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024, require_single_link: bool = False) -> bytes:
                 if relative == "workflow/stages/alpha/evidence/proof.txt":
                     evidence.unlink()
                     evidence.symlink_to(outside)
-                return original_read(read_root, relative, max_bytes=max_bytes)
+                return original_read(read_root, relative, max_bytes=max_bytes, require_single_link=require_single_link)
 
             with patch("runtime_archive_export.read_regular_file", side_effect=swap_then_read):
                 with self.assertRaisesRegex(
@@ -513,11 +535,11 @@ class RuntimeArchiveExportTests(unittest.TestCase):
             outside.write_text(contract.read_text(encoding="utf-8"), encoding="utf-8")
             original_read = safe_archive_io.read_regular_file
 
-            def swap_then_read(read_root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024) -> bytes:
+            def swap_then_read(read_root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024, require_single_link: bool = False) -> bytes:
                 if relative == "workflow/contract.json":
                     contract.unlink()
                     contract.symlink_to(outside)
-                return original_read(read_root, relative, max_bytes=max_bytes)
+                return original_read(read_root, relative, max_bytes=max_bytes, require_single_link=require_single_link)
 
             with patch("runtime_archive_export.read_regular_file", side_effect=swap_then_read):
                 with self.assertRaisesRegex(

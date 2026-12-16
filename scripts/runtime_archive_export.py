@@ -57,8 +57,10 @@ def _relative(value: str) -> PurePosixPath:
 
 def _source_bytes(root: Path, relative: str) -> bytes:
     try:
-        return read_regular_file(root, relative)
+        return read_regular_file(root, relative, require_single_link=True)
     except (OSError, SafeFileError) as exc:
+        if isinstance(exc, SafeFileError) and str(exc) == "hard_link_not_allowed":
+            raise RuntimeArchiveExportError("source_hard_link_not_allowed") from exc
         raise RuntimeArchiveExportError("source_file_unavailable_or_unsafe") from exc
 
 

@@ -385,6 +385,54 @@ class RuntimeRunArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeArchiveError, "source_file_unavailable_or_unsafe"):
             create_runtime_archive(self.source, self.destination, self.metadata, files)
 
+    def test_read_regular_file_rejects_hard_link_when_policy_requires_it(self) -> None:
+        outside = self.root / "outside-report.json"
+        outside.write_bytes((self.source / "report.json").read_bytes())
+        linked = self.source / "linked-report.json"
+        try:
+            os.link(outside, linked)
+        except (OSError, NotImplementedError):
+            self.skipTest("hard links are unavailable on this filesystem")
+
+        with self.assertRaisesRegex(SafeFileError, "hard_link_not_allowed"):
+            read_regular_file(
+                self.source, "linked-report.json", require_single_link=True
+            )
+        # The default reader remains compatible for non-archive callers.
+        self.assertEqual(read_regular_file(self.source, "linked-report.json"), outside.read_bytes())
+
+    def test_create_rejects_hard_linked_source_file(self) -> None:
+        outside = self.root / "outside-source.json"
+        outside.write_bytes((self.source / "report.json").read_bytes())
+        linked = self.source / "linked-source.json"
+        try:
+            os.link(outside, linked)
+        except (OSError, NotImplementedError):
+            self.skipTest("hard links are unavailable on this filesystem")
+
+        files = {"report/runtime-report.json": "linked-source.json"}
+        with self.assertRaisesRegex(
+            RuntimeArchiveError, "source_hard_link_not_allowed"
+        ):
+            create_runtime_archive(self.source, self.destination, self.metadata, files)
+        self.assertFalse(self.destination.exists())
+
+    def test_verify_rejects_hard_linked_archive_file(self) -> None:
+        self.create()
+        target = self.destination / "report/runtime-report.json"
+        outside = self.root / "outside-archive-file.json"
+        outside.write_bytes(target.read_bytes())
+        target.unlink()
+        try:
+            os.link(outside, target)
+        except (OSError, NotImplementedError):
+            self.skipTest("hard links are unavailable on this filesystem")
+
+        with self.assertRaisesRegex(
+            RuntimeArchiveError, "archive_hard_link_not_allowed"
+        ):
+            verify_runtime_archive(self.destination)
+
     def test_unsafe_archive_path_is_rejected(self) -> None:
         files = dict(self.files)
         files["../escape.txt"] = "report.json"
@@ -622,9 +670,9 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             "run_id": "attacker-selected-run",
         }).encode("utf-8")
 
-        def substitute_on_second_metadata_read(root, relative, *, max_bytes=64 * 1024 * 1024):
+        def substitute_on_second_metadata_read(root, relative, *, max_bytes=64 * 1024 * 1024, require_single_link=False):
             nonlocal metadata_reads
-            data = original_read(root, relative, max_bytes=max_bytes)
+            data = original_read(root, relative, max_bytes=max_bytes, require_single_link=require_single_link)
             if relative == "archive.json":
                 metadata_reads += 1
                 if metadata_reads == 2:

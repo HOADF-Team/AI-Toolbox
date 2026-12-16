@@ -58,6 +58,7 @@ All JSON files that participate in hashes MUST use the repository's documented c
 
 `MANIFEST.json` is a deterministic list of every regular file except itself. Each entry contains:
 - normalized POSIX relative path;
+- a standalone regular-file inode (`st_nlink == 1`); hard-linked files MUST be rejected;
 - byte length;
 - SHA-256 digest of exact file bytes;
 - media type (or `application/octet-stream` when unknown).
@@ -86,7 +87,7 @@ The archive MUST NOT replace source commit SHAs with mutable branch names.
 A verifier MUST perform these steps in order and fail closed:
 
 1. Validate archive root and manifest structure before opening listed files.
-2. Reject symlinks and unsafe paths; enumerate the directory and compare the exact file set with the manifest.
+2. Reject symlinks, hard-linked files (`st_nlink != 1`), and unsafe paths; enumerate the directory and compare the exact file set with the manifest.
 3. Recompute file sizes and SHA-256 digests.
 4. Validate archive metadata, schema versions, run identity and exact source revisions.
 5. Validate stage count, unique stage IDs, declared order, and each next-stage input reference against the preceding output reference.
@@ -119,7 +120,7 @@ Use synthetic artifacts, temporary Ed25519 keys, a local ephemeral RFC 3161 TSA,
 - altered signature, evidence bytes, timestamp response, registry snapshot or checkpoint fails;
 - wrong signing key, revoked key, retired key outside its historical window, and TSA time outside the signed context fail;
 - broken stage order or input/output reference fails;
-- path traversal, absolute path, symlink, duplicate path, missing file and unexpected file fail;
+- path traversal, absolute path, symlink, hard-linked source/archive file, duplicate path, missing file and unexpected file fail;
 - archive can be verified after the original evidence and temporary runtime directories are removed.
 
 Tests MUST NOT contact a public TSA, external service, exchange, VPS, production key or real LLM/Skill runtime.
