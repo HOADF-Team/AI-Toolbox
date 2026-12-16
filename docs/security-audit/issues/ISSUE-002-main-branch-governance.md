@@ -91,3 +91,13 @@
 - Запрос branch-protection details возвращает HTTP 403 `Resource not accessible by integration`; эффективные детали недоступны текущей интеграции.
 - CI на точном `main` SHA `a925f7037091b4bd1a3a11af338cb136a69f12a7`: 4/4 completed/success — Security tools smoke tests run `48986484508`, SBOM/provenance run `48986484494`, Python quality run `48986484481`, Personal-AI-Library compatibility run `48986484548`.
 - Вывод: finding подтверждён доступными branch metadata и rulesets; настройка не изменилась. Статус остаётся `BLOCKED`; требуется действие владельца репозитория. Эта проверка не доказывает наличие несанкционированного write access и не относится к дефектам Python-кода.
+
+
+## Повторная проверка — актуальный main 2026-12-16
+
+- Проверенный актуальный `main` SHA: `109375268a1a03233c73cb26afe6cf017f9e78c1`.
+- GitHub branch metadata возвращает `protected: false`.
+- Repository rulesets endpoint возвращает пустой список: `[]`.
+- Запрос `branches/main/protection` возвращает HTTP 403 `Resource not accessible by integration`; effective branch-protection details недоступны текущей интеграции.
+- Все четыре workflow на точном SHA завершились `completed/success`: Python quality run `49735465726`, Personal-AI-Library compatibility run `49735465691`, SBOM/provenance run `49735465635`, Security tools smoke tests run `49735465631`.
+- Вывод: finding остаётся подтверждённым по доступным branch metadata и rulesets. Защита не включена; статус остаётся `BLOCKED`. Успешный CI не заменяет branch protection. Требуется действие владельца репозитория и повторная проверка после настройки.

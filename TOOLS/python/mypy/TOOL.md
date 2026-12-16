@@ -46,12 +46,12 @@ mypy scripts/
 
 Configure target Python version, checked files, and strictness in `pyproject.toml`. Use `--strict` only when the project is prepared to satisfy its full set of checks.
 
-## Verification
+## Source review
 
 - **Review environment:** official mypy documentation, repository, PyPI release metadata, and license file.
 - **Date:** 2026-11-26.
 - **Checks performed:** reviewed official project information, Python compatibility, current release, and license notices.
-- **Result:** source and license reviewed; runtime execution and installation not tested.
+- **Result:** source and license reviewed; CI installation and execution evidence is recorded below.
 - **Status limitation:** this record does not claim mypy is installed in the assistant runtime or on the user's computer.
 
 ## Verification

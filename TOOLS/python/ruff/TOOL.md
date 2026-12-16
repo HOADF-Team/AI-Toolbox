@@ -45,12 +45,12 @@ ruff format --check scripts/
 
 Use `ruff check --fix` or `ruff format` only after reviewing the proposed scope; these commands can change files.
 
-## Verification
+## Source review
 
 - **Review environment:** repository and official package/release metadata; no local executable detected in the current isolated runtime.
 - **Date:** 2026-11-26.
 - **Checks performed:** reviewed official project documentation, repository, PyPI release information, and license metadata.
-- **Result:** source and license reviewed; runtime execution and installation not tested.
+- **Result:** source and license reviewed; CI installation and execution evidence is recorded below.
 - **Status limitation:** this record does not claim Ruff is installed in the assistant runtime or on the user's computer.
 
 ## Verification
