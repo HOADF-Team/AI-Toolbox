@@ -35,7 +35,9 @@ A missing command means only that its name was not found on the current PATH. A 
 
 ## Current limitations
 
-Ruff and mypy are checked as both PATH commands and discoverable Python modules. Their presence does not mean that lint or type checks have been run.\n\nThe inventory is intentionally curated, not a complete software inventory. It does not inspect arbitrary directories, package managers, GUI applications, services, containers, remote hosts, other users' environments, or global Node.js package stores. Python module detection reports import discoverability, not successful imports or functional correctness. Node package resolution is relative to the current working directory and may not detect packages installed only in other projects. Version/help probes are best-effort and may return no output even when a command exists.
+Ruff and mypy are checked as both PATH commands and discoverable Python modules. Their presence does not mean that lint or type checks have been run.
+
+The inventory is intentionally curated, not a complete software inventory. It does not inspect arbitrary directories, package managers, GUI applications, services, containers, remote hosts, other users' environments, or global Node.js package stores. Python module detection reports import discoverability, not successful imports or functional correctness. Node package resolution is relative to the current working directory and may not detect packages installed only in other projects. Version/help probes are best-effort and may return no output even when a command exists.
 
 
 ## Match the inventory to the catalog
