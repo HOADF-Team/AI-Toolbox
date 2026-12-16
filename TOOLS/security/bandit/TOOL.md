@@ -105,6 +105,7 @@ A `# nosec` comment suppresses a finding on that line. Use narrow, documented su
 - **Runtime test:** intentionally unsafe source produced B301 (pickle deserialization) and B602 (subprocess with `shell=True`); the safe fixture produced zero findings. Run: https://github.com/HOADF-Team/AI-Toolbox/actions/runs/45844130119
 - **Safety:** fixtures were scanned as source text; no insecure function was executed.
 - **Additional validation:** catalog validator passed (run 45844129655); Ruff and mypy passed (run 45844129907).
+- **Repeatable CI workflow:** [`.github/workflows/bandit-smoke.yml`](../../../.github/workflows/bandit-smoke.yml) installs Bandit from the committed uv lockfile with `uv sync --locked`, runs the safe/unsafe source fixtures, and audits the locked test dependencies with pip-audit. Post-merge run [49300705915](https://github.com/HOADF-Team/AI-Toolbox/actions/runs/49300705915) passed.
 - **Scope:** confirms installation and the tested rules on this Linux CI runner. It does not verify every plugin, every platform, custom configuration, or every real-project finding.
 
 ## Security and limitations
