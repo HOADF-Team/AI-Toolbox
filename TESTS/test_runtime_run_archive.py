@@ -670,9 +670,9 @@ class RuntimeRunArchiveTests(unittest.TestCase):
             "run_id": "attacker-selected-run",
         }).encode("utf-8")
 
-        def substitute_on_second_metadata_read(root, relative, *, max_bytes=64 * 1024 * 1024):
+        def substitute_on_second_metadata_read(root, relative, *, max_bytes=64 * 1024 * 1024, require_single_link=False):
             nonlocal metadata_reads
-            data = original_read(root, relative, max_bytes=max_bytes)
+            data = original_read(root, relative, max_bytes=max_bytes, require_single_link=require_single_link)
             if relative == "archive.json":
                 metadata_reads += 1
                 if metadata_reads == 2:
