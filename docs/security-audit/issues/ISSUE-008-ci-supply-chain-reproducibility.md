@@ -365,3 +365,17 @@ Evidence:
 - Post-merge workflow run [49516947911](https://github.com/HOADF-Team/AI-Toolbox/actions/runs/49516947911) completed `success` on that exact SHA. Every step succeeded: deterministic source archive creation, extraction of that archive, CycloneDX SBOM generation from the extracted archive, SBOM attestation, SLSA provenance attestation, and both constrained `gh attestation verify` checks.
 - Python quality run [49516947783](https://github.com/HOADF-Team/AI-Toolbox/actions/runs/49516947783) completed `success`; Ruff, mypy, and the full unit test suite all passed. Other post-merge workflows also completed `success`: Security tools `49516947621` and Personal-AI-Library compatibility `49516947492`.
 - Result: exact SBOM subject binding hardening is verified and may be treated as `PASSED`. This does not close ISSUE-008: Mockoon/Faker remains deferred pending a compatible upstream security update. No application runtime code changed, and this result is not a claim that the entire repository is secure.
+
+
+## Повторная upstream-проверка Mockoon/Faker — 2026-12-16
+
+- Проверены GitHub releases API репозитория `mockoon/mockoon` и исходники точного последнего stable tag `v9.11.0`.
+- Последний stable release остаётся `v9.11.0`, опубликован 2026-12-03; более нового stable release в выдаче releases API нет.
+- В `packages/commons-server/package.json` на tag `v9.11.0` зависимость всё ещё закреплена как `"@faker-js/faker": "9.9.0"`.
+- GitHub Advisory Database указывает, что `@faker-js/faker` уязвим до `10.4.0` включительно и исправление доступно начиная с `10.5.0` (GHSA-qxc2-j82w-r537 / CVE-2026-73231).
+- Следовательно, latest stable Mockoon по-прежнему поставляет уязвимую версию Faker; совместимого upstream исправления в последнем stable tag не обнаружено. Это относится к зависимости Mockoon smoke environment, не является подтверждением уязвимости AI-Toolbox runtime.
+- Не менять закреплённый Mockoon CLI и не добавлять lockfile, который зафиксировал бы известную уязвимую транзитивную зависимость. Не форсировать override до Faker 10.x без upstream подтверждения совместимости Mockoon.
+- Текущий AI-Toolbox main на момент проверки: `2d9043966555e8e0a5f6a990bcfe4ff18ad6deba`; открытых PR нет.
+- Источники: [Mockoon v9.11.0 release](https://github.com/mockoon/mockoon/releases/tag/v9.11.0), [точный commons-server package.json](https://github.com/mockoon/mockoon/blob/v9.11.0/packages/commons-server/package.json), [Faker security advisory](https://github.com/advisories/GHSA-qxc2-j82w-r537).
+
+**Результат:** `OBSERVATION`, без изменения кода и тестов. Следующий шаг прежний: дождаться Mockoon stable release с совместимой исправленной Faker dependency; после него выполнить targeted npm audit и локальный OpenAPI HTTP smoke. Остальные сценарии ISSUE-008 повторно не проверялись.
