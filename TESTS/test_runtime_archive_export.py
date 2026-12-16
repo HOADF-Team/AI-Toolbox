@@ -242,6 +242,27 @@ class RuntimeArchiveExportTests(unittest.TestCase):
                         source, root / "archive", metadata, files
                     )
 
+    def test_export_rejects_hard_linked_source_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, files, metadata = self.make_source(root)
+            contract = source / "workflow/contract.json"
+            outside = root / "outside-contract.json"
+            outside.write_bytes(contract.read_bytes())
+            contract.unlink()
+            try:
+                os.link(outside, contract)
+            except (OSError, NotImplementedError):
+                self.skipTest("hard links are unavailable on this filesystem")
+
+            with self.assertRaisesRegex(
+                RuntimeArchiveExportError, "source_hard_link_not_allowed"
+            ):
+                create_cryptographic_runtime_archive(
+                    source, root / "archive", metadata, files
+                )
+            self.assertFalse((root / "archive").exists())
+
     def test_complete_export_creates_verifier_compatible_package(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
