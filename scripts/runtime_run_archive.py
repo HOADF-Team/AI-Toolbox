@@ -118,6 +118,19 @@ def _archive_files(root: Path | int) -> dict[str, Path]:
                             continue
                         if not entry.is_file(follow_symlinks=False):
                             raise RuntimeArchiveError("archive_non_regular_file")
+                        file_fd = os.open(
+                            entry.name,
+                            os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0),
+                            dir_fd=directory_fd,
+                        )
+                        try:
+                            file_stat = os.fstat(file_fd)
+                            if not stat.S_ISREG(file_stat.st_mode):
+                                raise RuntimeArchiveError("archive_non_regular_file")
+                            if file_stat.st_nlink != 1:
+                                raise RuntimeArchiveError("archive_hard_link_not_allowed")
+                        finally:
+                            os.close(file_fd)
                         if len(files) >= MAX_ARCHIVE_FILES + 1:
                             raise RuntimeArchiveError("archive_file_count_limit_exceeded")
                         relative_name = relative.as_posix()
@@ -352,8 +365,12 @@ def create_runtime_archive(
         write_regular_file(staging_fd, "archive.json", metadata_bytes, overwrite=False)
         for archive_name in sorted(normalized):
             try:
-                data = read_regular_file(source_base, normalized[archive_name])
+                data = read_regular_file(
+                    source_base, normalized[archive_name], require_single_link=True
+                )
             except SafeFileError as exc:
+                if str(exc) == "hard_link_not_allowed":
+                    raise RuntimeArchiveError("source_hard_link_not_allowed") from exc
                 raise RuntimeArchiveError("source_file_unavailable_or_unsafe") from exc
             total_bytes += len(data)
             if total_bytes > MAX_ARCHIVE_TOTAL_BYTES:
@@ -376,7 +393,7 @@ def create_runtime_archive(
 
         manifest_entries = []
         for relative in sorted(_archive_files(staging_fd)):
-            data = read_regular_file(staging_fd, relative)
+            data = read_regular_file(staging_fd, relative, require_single_link=True)
             manifest_entries.append({
                 "path": relative,
                 "size": len(data),
@@ -439,7 +456,8 @@ def verify_runtime_archive(
         raise RuntimeArchiveError("archive_manifest_missing")
     try:
         manifest_data = read_regular_file(
-            root, MANIFEST_NAME, max_bytes=DEFAULT_MAX_FILE_BYTES
+            root, MANIFEST_NAME, max_bytes=DEFAULT_MAX_FILE_BYTES,
+            require_single_link=True,
         )
         if manifest_validator is not None:
             manifest_validator(manifest_data)
@@ -492,7 +510,7 @@ def verify_runtime_archive(
     total_bytes = len(manifest_data)
     for relative in sorted(declared):
         try:
-            data = read_regular_file(root, relative)
+            data = read_regular_file(root, relative, require_single_link=True)
         except SafeFileError as exc:
             raise RuntimeArchiveError(f"archive_file_unavailable:{relative}") from exc
         total_bytes += len(data)
