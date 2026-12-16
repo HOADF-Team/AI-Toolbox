@@ -184,18 +184,22 @@
 
 ## Документационная проверка проекта (2026-12-16)
 
-Проведена инвентаризация документации корня репозитория, `CATALOG/`, `REQUESTS/`, всех 41 карточек инструментов в `TOOLS/`, `INTEGRATION/`, `TESTS/`, `SECURITY/` и `docs/`. Сверены пути и статусы записей `CATALOG/tools.json`, ключевые ссылки и утверждения о CI с фактическими workflow. Это проверка согласованности документации, а не повторный runtime-аудит каждого инструмента и не подтверждение всех заявленных платформ.
+Проведена инвентаризация документации корня репозитория, `CATALOG/`, `REQUESTS/`, всех 41 карточек инструментов в `TOOLS/`, `INTEGRATION/`, `TESTS/`, `SECURITY/` и `docs/`. Для каталога сверены 41 записи `CATALOG/tools.json`, существование путей и статусы (38 `tested`, 3 `reviewed`). Проверены ключевые ссылки, повторяющиеся/противоречивые разделы и утверждения о CI по фактическим workflow. Это проверка согласованности документации, а не повторный runtime-аудит каждого инструмента и не подтверждение всех заявленных платформ.
 
 Подтверждённые несоответствия исправляются в PR #510:
 
 - Две ссылки на отсутствующий `TOOLS/crypto-engines/ENGINE-COMPATIBILITY.md` заменены ссылками на существующие карточки Freqtrade и Hummingbot.
 - В `TESTS/ENVIRONMENT-DISCOVERY.md` буквальные символы `\n\n` заменены реальными пустыми строками.
-- Уточнено, что `.github/workflows/security-tools.yml` регулярно проверяет семь инструментов, а Bandit запускается отдельным path-filtered workflow `.github/workflows/bandit-smoke.yml`.
+- Уточнено, что `.github/workflows/security-tools.yml` регулярно проверяет семь инструментов, а Bandit запускается отдельным path-filtered workflow; обновлена карточка Bandit с evidence locked CI.
 - `TOOLS/security/SBOM-ATTESTATION-PLAN.md` приведён в соответствие с текущим workflow: SBOM создаётся из извлечённого точного source archive; удалено устаревшее утверждение, что этот workflow валидирует Skill map внешнего репозитория.
+- В карточках mypy и Ruff устранены повторные заголовки `Verification` и противоречивое утверждение, что установка/запуск не проверялись, хотя ниже приведены успешные CI результаты.
+- Карточка CCXT приведена к фактическому тестовому охвату: BingX spot/swap и OKX spot прошли; Binance/Bybit остаются непроверенными из-за региональных ограничений runner.
+- Карточка Gitleaks обновлена с учётом redacted scan всей reachable Git history; карточка Syft обновлена с evidence точной привязки SBOM и source archive.
+- ISSUE-002 и строка реестра актуализированы по текущему main: `protected=false`, rulesets `[]`, endpoint branch-protection details возвращает 403; CI на baseline SHA прошёл 4/4. Статус остаётся `BLOCKED`, поскольку настройка требует владельца.
 
-Изменённые документы: `CATALOG/README.md`, `CATALOG/SKILL-MAP.md`, `TESTS/ENVIRONMENT-DISCOVERY.md`, `TESTS/SECURITY-TOOL-SMOKE.md`, `TOOLS/security/README.md`, `TOOLS/security/SBOM-ATTESTATION-PLAN.md` и этот реестр.
+Изменённые документы: `CATALOG/README.md`, `CATALOG/SKILL-MAP.md`, `TESTS/ENVIRONMENT-DISCOVERY.md`, `TESTS/SECURITY-TOOL-SMOKE.md`, `TOOLS/security/README.md`, `TOOLS/security/SBOM-ATTESTATION-PLAN.md`, `TOOLS/python/mypy/TOOL.md`, `TOOLS/python/ruff/TOOL.md`, `TOOLS/crypto/ccxt/TOOL.md`, `TOOLS/security/gitleaks/TOOL.md`, `TOOLS/security/syft/TOOL.md`, `TOOLS/security/bandit/TOOL.md`, `docs/security-audit/issues/ISSUE-002-main-branch-governance.md` и этот реестр.
 
 - Ветка: `docs/project-documentation-review-2026-12-16`.
 - PR: [#510](https://github.com/HOADF-Team/AI-Toolbox/pull/510).
 - Базовый main SHA: `109375268a1a03233c73cb26afe6cf017f9e78c1`.
-- На базовом SHA все четыре workflow завершились успешно; CI PR #510 на момент записи ещё не получен. Merge не выполнен.
+- На базовом SHA все четыре workflow завершились успешно. После последних изменений PR CI будет повторно проверен на окончательном head SHA. Merge не выполнен до подтверждения всех проверок.
