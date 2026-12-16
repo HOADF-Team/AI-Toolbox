@@ -374,10 +374,10 @@ class RuntimeArchiveCryptographicVerificationTests(unittest.TestCase):
             original_read = runtime_archive_verification.read_regular_file
             artifact_reads: list[str] = []
 
-            def track_read(root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024) -> bytes:
+            def track_read(root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024, require_single_link: bool = False) -> bytes:
                 if relative.startswith("workflow/artifacts/"):
                     artifact_reads.append(relative)
-                return original_read(root, relative, max_bytes=max_bytes)
+                return original_read(root, relative, max_bytes=max_bytes, require_single_link=require_single_link)
 
             with patch(
                 "runtime_archive_verification.read_regular_file",
