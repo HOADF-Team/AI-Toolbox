@@ -1,6 +1,6 @@
 # Security tool smoke tests
 
-The `Security tools smoke tests` workflow exercises the security tools recorded in the catalog. It runs only on a disposable GitHub-hosted Ubuntu runner and uses synthetic files and ephemeral credentials.
+This document describes the seven CLI tools exercised by the `Security tools smoke tests` workflow. It runs on a disposable GitHub-hosted Ubuntu runner and uses synthetic files and ephemeral credentials. Bandit is covered separately by [bandit-smoke.yml](../.github/workflows/bandit-smoke.yml); that workflow has path-filtered push/pull-request triggers plus manual dispatch, and is not part of the seven-tool workflow described below.
 
 ## Coverage
 
