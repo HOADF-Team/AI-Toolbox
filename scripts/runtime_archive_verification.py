@@ -276,7 +276,7 @@ def verify_runtime_archive_cryptographically(
             verify_runtime_archive(archive_snapshot)
             registry_bytes = read_regular_file(
                 archive_snapshot, "trust/registry.json",
-                max_bytes=16 * 1024 * 1024,
+                max_bytes=16 * 1024 * 1024, require_single_link=True,
             )
         except (OSError, SafeFileError) as exc:
             raise RuntimeArchiveVerificationError(
