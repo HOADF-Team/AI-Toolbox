@@ -110,3 +110,13 @@
 - Запрос effective branch-protection details возвращает HTTP 403 `Resource not accessible by integration`; подробные effective settings недоступны текущей интеграции.
 - Все 7 post-merge check-runs на точном SHA завершились `completed/success`: Python quality `49739317069`, CCXT smoke `49739317072`, Validate catalog `49739317110`, Security tools `49739317138`, Bandit smoke `49739317159`, Personal-AI-Library compatibility `49739317178`, SBOM/provenance `49739317233`.
 - Вывод: finding не исправлен; статус остаётся `BLOCKED`. Успешные тесты не заменяют branch protection. Требуется действие владельца репозитория.
+
+
+## Повторная проверка после PR #516 — 2026-12-16
+
+- Актуальный `main` SHA: `2f6ef760c5ce7a421087f53e7673dfba36a49775` (PR #516, восстановление переносов строк в реестре).
+- GitHub branch metadata для `main` возвращает `protected: false`.
+- Repository rulesets endpoint возвращает пустой список: `[]`.
+- Запрос `branches/main/protection` возвращает HTTP 403 `Resource not accessible by integration`; эффективные настройки защиты через этот endpoint недоступны текущей интеграции.
+- Все 4 post-merge workflow на точном SHA завершились `completed/success`: Python quality `49863303180`, SBOM/provenance `49863303230`, Personal-AI-Library compatibility `49863303241`, Security tools `49863303302`.
+- Вывод: finding остаётся подтверждённым; статус `BLOCKED`. CI успешен, но обязательные PR/CI правила не применяются без branch protection/ruleset. Изменения настроек не выполнялись; требуется действие владельца репозитория.
