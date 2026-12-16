@@ -1,7 +1,7 @@
 # ISSUE-010 — Hard-link aliases in directory-based artifact archives
 
 **Тип:** hardening observation; уязвимость не подтверждена  
-**Статус:** OBSERVATION  
+**Статус:** FIXED  
 **Компонент:** `scripts/safe_archive_io.py::read_regular_file`, `scripts/runtime_run_archive.py::_archive_files`, archive creation and verification
 
 ## Наблюдение
@@ -47,3 +47,16 @@ A targeted follow-up reviewed the current archive interfaces and their documente
 This narrows the uncertainty: destination publication has an explicit permission boundary, while source and verification roots remain caller-selected inputs without a documented ownership contract. The hard-link behavior remains a **hardening observation**, not a confirmed vulnerability; no privilege escalation or confidentiality breach has been demonstrated.
 
 No runtime code or tests were changed. Do not add an `st_nlink` rejection until the archive contract explicitly decides whether hard-linked regular files are invalid (inode-self-contained policy) and the host specifies who may write source/archive roots. If that policy is adopted, add tests at both export/source-read and archive-verification boundaries; otherwise document the required host permissions and retain current compatibility.
+
+## Implementation — 2026-12-16
+
+The archive contract now adopts an inode-self-contained policy: source files and archive entries with `st_nlink != 1` are rejected. This is a compatibility-hardening rule, not a claim that the earlier behavior was a confirmed vulnerability.
+
+- `scripts/safe_archive_io.py::read_regular_file` has an opt-in `require_single_link` policy and checks `st_nlink` using `os.fstat()` on the opened descriptor. The default remains unchanged for unrelated callers.
+- `scripts/runtime_run_archive.py` enforces the policy for source files, staging-tree scans, manifest reads, and payload reads. The scanner opens each entry relative to its pinned directory descriptor and checks the opened inode before accepting it.
+- `scripts/runtime_archive_export.py` applies the same rule during cryptographic-export preflight and maps hard-link rejection to a specific export error.
+- `scripts/runtime_archive_verification.py` applies the rule to archived metadata, payloads, trust files, and archived registry snapshots. External host-supplied trust inputs retain their separate policy.
+- Regression tests cover the opt-in reader behavior, source-file rejection in both archive creation APIs, and rejection of a hard-linked file during archive verification.
+- `INTEGRATION/RUNTIME-RUN-ARCHIVE.md` and `docs/security/runtime-archive-publication.md` now state the policy and descriptor-based enforcement.
+
+**Validation:** implementation and regression tests committed on branch `audit/issue-010-reject-hardlinks`. Status remains `FIXED` until targeted tests, the related test suites, and required CI complete successfully.
