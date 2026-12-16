@@ -322,6 +322,39 @@
       "id": "chatgpt-space-connector",
       "required_any": [],
       "recommended": []
+    },
+    {
+      "id": "ai-product-visuals",
+      "required_any": [],
+      "recommended": [
+        "gimp",
+        "imagemagick",
+        "exiftool"
+      ]
+    },
+    {
+      "id": "ai-video-production",
+      "required_any": [],
+      "recommended": [
+        "ffmpeg"
+      ]
+    },
+    {
+      "id": "creative-portfolio-workflow",
+      "required_any": [],
+      "recommended": [
+        "git",
+        "exiftool"
+      ]
+    },
+    {
+      "id": "product-infographics",
+      "required_any": [],
+      "recommended": [
+        "gimp",
+        "imagemagick",
+        "exiftool"
+      ]
     }
   ]
 }
