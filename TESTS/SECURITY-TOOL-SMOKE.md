@@ -7,7 +7,7 @@ The `Security tools smoke tests` workflow exercises the security tools recorded 
 | Tool | CI verification | What it does not prove |
 |---|---|---|
 | pip-audit 2.10.1 | Installs the pinned CLI and audits `requirements-dev.txt` against current advisory data | No coverage of OS packages, production lockfiles, unknown vulnerabilities or malicious packages |
-| Gitleaks 8.30.1 | Verifies the official release archive checksum, runs a redacted scan of the repository working tree | No guarantee that every secret format is detected; this workflow does not scan deleted Git history |
+| Gitleaks 8.30.1 | Verifies the official release archive checksum, runs redacted scans of the working tree and the full Git history reachable from the checked-out commit | No guarantee that every secret format is detected; unreachable Git objects and history not fetched by the checkout are outside this scan |
 | Syft 1.57.1 | Verifies the official checksum manifest and release archive SHA-256, installs the pinned CLI, and generates a non-empty CycloneDX SBOM from this checkout | SBOM completeness depends on cataloger coverage; it is not a vulnerability scan or proof of integrity |
 | Cosign 3.1.5 | Installs through the official cosign-installer action with a pinned Cosign release; signs and verifies a test blob with a temporary key pair in local detached-signature compatibility mode and confirms tamper detection | Does not test keyless OIDC signing, production key custody, KMS, OCI registry publishing or build provenance |
 | Trivy 0.76.2 | Verifies the official release archive checksum and scans repository files for vulnerabilities, secrets and misconfigurations | Coverage depends on supported ecosystems and fresh databases; not a penetration test or VPS audit |
@@ -18,6 +18,7 @@ The `Security tools smoke tests` workflow exercises the security tools recorded 
 
 - The workflow has read-only repository permissions.
 - Gitleaks and Trivy archives are downloaded from their official release URLs and checked against the checksum files published with those releases.
+- The Gitleaks job fetches full commit history (`fetch-depth: 0`) and scans both the working tree and Git history with redacted reports.
 - age 1.3.2 and restic 0.20.0 are downloaded from their official release pages and checked against SHA-256 digests published in GitHub release metadata.
 - Python dependency audit is pinned to pip-audit 2.10.1.
 - The age identity, restic password and Cosign signing key pair are generated temporarily at runtime. No real credentials, exchange keys, user files, production keys or production backups are used.
