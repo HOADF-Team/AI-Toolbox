@@ -33,3 +33,17 @@ Do not classify this as a confirmed vulnerability and do not change runtime beha
 ## Next step
 
 Confirm the host storage threat model for source/archive directories; resume with a narrowly scoped implementation and regression test only if hard-link aliases must be rejected.
+
+
+## Follow-up assessment — 2026-12-16 (main `35dcc3d2d3df3592a4a3501e7595c562b2da9ae4`)
+
+A targeted follow-up reviewed the current archive interfaces and their documented storage boundary:
+
+- `scripts/runtime_archive_export.py::create_cryptographic_runtime_archive` accepts an explicit caller-supplied `source_root`, resolves it, and reads only the explicit file map through `read_regular_file`. No source-root owner or write-permission policy is enforced by this function.
+- `scripts/runtime_archive_verification.py::verify_runtime_archive_cryptographically` accepts an explicit `archive_root`; the integration contract describes the archive as untrusted input. The verifier snapshots bytes after package verification.
+- `scripts/runtime_run_archive.py` validates ownership/permissions of the **destination parent** used for publication and creates private staging directories (mode `0700`). That check does not establish a policy for the source root or an already-existing archive root.
+- `docs/security/runtime-archive-publication.md` documents the destination-parent and same-effective-UID limits, but does not define whether source/archive roots may be writable by less-trusted principals. `INTEGRATION/RUNTIME-RUN-ARCHIVE.md` requires rejection of symlinks and non-regular files but does not specify hard-link rejection.
+
+This narrows the uncertainty: destination publication has an explicit permission boundary, while source and verification roots remain caller-selected inputs without a documented ownership contract. The hard-link behavior remains a **hardening observation**, not a confirmed vulnerability; no privilege escalation or confidentiality breach has been demonstrated.
+
+No runtime code or tests were changed. Do not add an `st_nlink` rejection until the archive contract explicitly decides whether hard-linked regular files are invalid (inode-self-contained policy) and the host specifies who may write source/archive roots. If that policy is adopted, add tests at both export/source-read and archive-verification boundaries; otherwise document the required host permissions and retain current compatibility.
