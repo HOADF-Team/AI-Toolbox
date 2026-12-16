@@ -1,7 +1,7 @@
 # Реестр проблем и задач аудита AI-Toolbox
 
 **Репозиторий:** `HOADF-Team/AI-Toolbox`  
-**Дата пересборки:** 2026-12-15  
+**Дата пересборки:** 2026-12-16  
 **Migration baseline SHA (не текущий main):** `2d645a466a17965fbcc11a756b501e1746173de5`
 
 ## Как продолжать аудит
@@ -29,6 +29,7 @@
 | ISSUE-008 | Smoke workflows имеют неполную фиксацию транзитивных зависимостей и mutable image/package references | GitHub Actions | Hardening observation | [Карточка](issues/ISSUE-008-ci-supply-chain-reproducibility.md) | OBSERVATION | PR #466–#501, #504 и #505; exact SBOM subject binding подтверждён post-merge run `49516947911` на main `0ab0ed5f115c4be877ff9e59aff8a6176bf749ff`; обе аттестации созданы и проверены успешно | Ждать совместимого Mockoon/Faker security update; прочие зарегистрированные workflow не повторять без изменений |
 | ISSUE-009 | OCSP verifier path не обнаружен; OCSP не подтверждён как поддерживаемый | PKI verifier | Непроверенная функциональная область | [Карточка](issues/ISSUE-009-ocsp-not-implemented.md) | BLOCKED | Повторная проверка 2026-12-14 на main `a73d220...`: OCSP/OCSPRequest/OCSPResponse отсутствуют в `scripts/trust_registry.py`, `scripts/trust_registry_history.py` и связанных тестах; CRL path присутствует в TSA history verifier | Вернуться только при продуктовом требовании или появлении OCSP verifier |
 | ISSUE-010 | Hard-link aliases inside directory-based artifact archives are not distinguished from standalone regular files | `safe_archive_io.py`, `runtime_run_archive.py` | Hardening observation / storage-boundary decision | [Карточка](issues/ISSUE-010-hardlink-archive-boundary.md) | OBSERVATION | Static source review + local filesystem characterization 2026-12-15; no application vulnerability or privilege escalation confirmed | Определить, могут ли source/archive roots быть доступны на запись недоверенным субъектам и требуется ли inode-self-contained archive policy |
+| ISSUE-011 | Windows fallback terminates only the direct child; descendants may survive and retain capture pipes | `bounded_process.py` | Platform hardening observation; support boundary not declared | [Карточка](issues/ISSUE-011-windows-process-tree-cleanup.md) | OBSERVATION | Static review at main `45ab66216a47b14bb799e483827a59662568316c`; Python 3.12 `Popen.kill()` semantics; no Windows runtime test | Подтвердить поддержку Windows; если поддерживается — добавить Windows CI и Job Object cleanup, иначе явно ограничить гарантию POSIX |
 
 ## Что уже подтверждено и не нужно проверять повторно
 
@@ -172,3 +173,6 @@
 
 
 - SBOM subject-binding hardening (2026-12-15, base main `d8f8f44eb7fbd200802a26f7878a5c2e2281e593`): `.github/workflows/sbom-attestation.yml` now creates the exact source archive before SBOM generation, extracts it to a fresh temporary tree, and runs Syft against that extracted tree; both SBOM and SLSA attestations continue to reference that same archive. Added `TESTS/test_sbom_attestation_workflow.py` to assert ordering and subject binding. PR validation and exact-SHA post-merge SBOM/provenance run are pending; do not mark PASSED before both succeed.
+
+
+- ISSUE-011 assessment (2026-12-16, main `45ab66216a47b14bb799e483827a59662568316c`): `scripts/bounded_process.py` kills the POSIX process group but uses `Popen.kill()` on non-POSIX platforms; Python 3.12 documents Windows `kill()` as an alias for `terminate()` / `TerminateProcess()` on the direct child. Existing detached-descendant tests are POSIX-only. A Windows descendant can therefore survive and keep inherited capture pipes open; with `timeout=None`, joins may wait indefinitely. Current repository does not declare Windows support and no Windows execution was run, so this is an `OBSERVATION`, not a confirmed vulnerability. Call sites in `inventory.py`, `run_skill_preflight.py`, and `runtime_archive_cli.py` use finite timeouts. Historical POSIX case `BOUNDED-PROCESS-DETACHED-DESCENDANT-TIMEOUT-001` is already PASSED and was not duplicated. See [ISSUE-011](issues/ISSUE-011-windows-process-tree-cleanup.md). Next step: confirm Windows support before implementation.
