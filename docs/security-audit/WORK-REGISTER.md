@@ -20,7 +20,7 @@
 | ID | Проблема / задача | Компонент | Тип | Карточка | Статус | Evidence / PR | Следующий шаг |
 |---|---|---|---|---|---|---|---|
 | ISSUE-001 | Handoff stage ID позволял path traversal при чтении артефактов | `validate_handoff_payloads.py` | Подтверждённый дефект, исправлен | [Карточка](issues/ISSUE-001-handoff-stage-path-traversal.md) | PASSED | PR #440, merge `e327300f...` | Повторять только при изменении path handling |
-| ISSUE-002 | Для main не настроены branch protection / rulesets / required checks | GitHub repository settings | Конфигурационная слабость | [Карточка](issues/ISSUE-002-main-branch-governance.md) | BLOCKED | Проверка 2026-12-16 на main `109375268a1a03233c73cb26afe6cf017f9e78c1`: `protected=false`, rulesets `[]`; branch-protection details API 403; CI 4/4 success | Владелец включает правила; затем verify effective configuration |
+| ISSUE-002 | Для main не настроены branch protection / rulesets / required checks | GitHub repository settings | Конфигурационная слабость | [Карточка](issues/ISSUE-002-main-branch-governance.md) | BLOCKED | Повторная проверка после PR #510 на main `d7b767a3db9594a0a3405466965654f642df204e`: `protected=false`, rulesets `[]`; branch-protection details API 403; post-merge CI 7/7 success | Владелец включает правила; затем verify effective configuration |
 | ISSUE-003 | SSRF enforcement для будущего host network adapter не подтверждён | Внешний host/runtime | Непроверенная граница интеграции | [Карточка](issues/ISSUE-003-network-url-ssrf-boundary.md) | BLOCKED | PR #437, assessment only | Вернуться при появлении реального network adapter |
 | ISSUE-004 | ZIP/TAR extraction отсутствует, поэтому archive extraction threats не тестируются | ZIP/TAR import | Нереализованная область | [Карточка](issues/ISSUE-004-zip-tar-not-implemented.md) | BLOCKED | Историческая оценка 2026-12-10 | Вернуться при добавлении extractor |
 | ISSUE-005 | Связь approval с authenticated principal делегирована host | Approval / host auth | Граница ответственности | [Карточка](issues/ISSUE-005-approval-principal-binding.md) | BLOCKED | Assessment `5ccbe250` | Проверять на реальной host integration |
@@ -186,7 +186,7 @@
 
 Проведена инвентаризация документации корня репозитория, `CATALOG/`, `REQUESTS/`, всех 41 карточек инструментов в `TOOLS/`, `INTEGRATION/`, `TESTS/`, `SECURITY/` и `docs/`. Для каталога сверены 41 записи `CATALOG/tools.json`, существование путей и статусы (38 `tested`, 3 `reviewed`). Проверены ключевые ссылки, повторяющиеся/противоречивые разделы и утверждения о CI по фактическим workflow. Это проверка согласованности документации, а не повторный runtime-аудит каждого инструмента и не подтверждение всех заявленных платформ.
 
-Подтверждённые несоответствия исправляются в PR #510:
+Подтверждённые несоответствия исправлены в PR #510:
 
 - Две ссылки на отсутствующий `TOOLS/crypto-engines/ENGINE-COMPATIBILITY.md` заменены ссылками на существующие карточки Freqtrade и Hummingbot.
 - В `TESTS/ENVIRONMENT-DISCOVERY.md` буквальные символы `\n\n` заменены реальными пустыми строками.
@@ -195,11 +195,12 @@
 - В карточках mypy и Ruff устранены повторные заголовки `Verification` и противоречивое утверждение, что установка/запуск не проверялись, хотя ниже приведены успешные CI результаты.
 - Карточка CCXT приведена к фактическому тестовому охвату: BingX spot/swap и OKX spot прошли; Binance/Bybit остаются непроверенными из-за региональных ограничений runner.
 - Карточка Gitleaks обновлена с учётом redacted scan всей reachable Git history; карточка Syft обновлена с evidence точной привязки SBOM и source archive.
-- ISSUE-002 и строка реестра актуализированы по текущему main: `protected=false`, rulesets `[]`, endpoint branch-protection details возвращает 403; CI на baseline SHA прошёл 4/4. Статус остаётся `BLOCKED`, поскольку настройка требует владельца.
+- ISSUE-002 и строка реестра актуализированы по текущему main: `protected=false`, rulesets `[]`, endpoint branch-protection details возвращает 403; статус остаётся `BLOCKED`.
 
-Изменённые документы: `CATALOG/README.md`, `CATALOG/SKILL-MAP.md`, `TESTS/ENVIRONMENT-DISCOVERY.md`, `TESTS/SECURITY-TOOL-SMOKE.md`, `TOOLS/security/README.md`, `TOOLS/security/SBOM-ATTESTATION-PLAN.md`, `TOOLS/python/mypy/TOOL.md`, `TOOLS/python/ruff/TOOL.md`, `TOOLS/crypto/ccxt/TOOL.md`, `TOOLS/security/gitleaks/TOOL.md`, `TOOLS/security/syft/TOOL.md`, `TOOLS/security/bandit/TOOL.md`, `docs/security-audit/issues/ISSUE-002-main-branch-governance.md` и этот реестр.
+Изменённые документы в PR #510: `CATALOG/README.md`, `CATALOG/SKILL-MAP.md`, `TESTS/ENVIRONMENT-DISCOVERY.md`, `TESTS/SECURITY-TOOL-SMOKE.md`, `TOOLS/security/README.md`, `TOOLS/security/SBOM-ATTESTATION-PLAN.md`, `TOOLS/python/mypy/TOOL.md`, `TOOLS/python/ruff/TOOL.md`, `TOOLS/crypto/ccxt/TOOL.md`, `TOOLS/security/gitleaks/TOOL.md`, `TOOLS/security/syft/TOOL.md`, `TOOLS/security/bandit/TOOL.md`, `docs/security-audit/issues/ISSUE-002-main-branch-governance.md` и реестр.
 
-- Ветка: `docs/project-documentation-review-2026-12-16`.
-- PR: [#510](https://github.com/HOADF-Team/AI-Toolbox/pull/510).
-- Базовый main SHA: `109375268a1a03233c73cb26afe6cf017f9e78c1`.
-- На базовом SHA все четыре workflow завершились успешно. После последних изменений PR CI будет повторно проверен на окончательном head SHA. Merge не выполнен до подтверждения всех проверок.
+- PR #510: [docs: reconcile project guides and verification claims](https://github.com/HOADF-Team/AI-Toolbox/pull/510), squash-merged.
+- PR CI: **5/5 completed/success** на head `5a24a8cfac0b60c440e49ebd195cf6a40655d58a` — Python quality `49739131591`, Security tools `49739131600`, Validate catalog `49739131675`, Bandit `49739131608`, CCXT `49739131590`.
+- Merge SHA и актуальный `main`: `d7b767a3db9594a0a3405466965654f642df204e`.
+- Post-merge CI: **7/7 completed/success** — Python quality `49739317069`, CCXT `49739317072`, Validate catalog `49739317110`, Security tools `49739317138`, Bandit `49739317159`, compatibility `49739317178`, SBOM/provenance `49739317233`.
+- Дополнительная фиксация post-merge evidence и актуализация ISSUE-002 выполняются в PR #511.
