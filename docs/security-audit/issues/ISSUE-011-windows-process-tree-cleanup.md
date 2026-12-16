@@ -1,7 +1,7 @@
 # ISSUE-011 — Windows child-process tree cleanup boundary
 
 **Тип:** platform hardening observation; уязвимость не подтверждена  
-**Статус:** OBSERVATION  
+**Статус:** OBSERVATION — Windows support not declared; platform scope unresolved  
 **Компонент:** `scripts/bounded_process.py`, callers in inventory / preflight / runtime archive CLI  
 **Базовый SHA проверки:** `45ab66216a47b14bb799e483827a59662568316c`
 
@@ -36,6 +36,23 @@ This behavior is confirmed by the implementation and documented `subprocess.Pope
 - Static source review completed on main SHA `45ab66216a47b14bb799e483827a59662568316c`.
 - No dynamic Windows test was run.
 
-## Следующий шаг
+## Решение по поддержке Windows (2026-12-16)
 
-Confirm whether Windows is a supported platform for AI-Toolbox execution. If yes, add a Windows CI job and implement/test process-tree ownership (for example, a Windows Job Object with kill-on-close) before claiming descendant cleanup. If Windows is out of scope, document the POSIX-only process-tree guarantee and reject or clearly document unsupported Windows usage.
+Проверены публичные проектные документы и CI configuration:
+
+- `README.md` описывает обнаружение фактической среды исполнения и проверку совместимости с платформой, но не объявляет перечень ОС, поддерживаемых самим AI-Toolbox.
+- `AGENTS.md` требует записывать платформы для отдельных инструментов в каталоге; это не является заявлением о поддержке Windows самим репозиторием.
+- `TESTS/ENVIRONMENT-DISCOVERY.md` описывает запуск в текущем target environment, но не обещает Windows-совместимость.
+- `pyproject.toml` задаёт Python 3.12, но не задаёт classifiers или платформенный контракт.
+- Проверенный обязательный Python quality workflow использует только `ubuntu-latest`; Windows runner в проверенных CI evidence не обнаружен.
+- В проверенном коде `bounded_process.py` присутствует не-POSIX fallback, но сам по себе fallback не доказывает полноценную поддержку Windows.
+
+**Вывод:** репозиторий не объявляет Windows поддерживаемой платформой и не предоставляет Windows CI evidence. Поэтому корректный статус — **Windows support: NOT DECLARED / NOT VERIFIED**, а не «Windows поддерживается» и не «Windows официально не поддерживается». До принятия отдельного продуктового решения Windows нельзя включать в подтверждённую платформенную гарантию.
+
+## Рекомендация
+
+Не внедрять Windows Job Objects только на основании этого наблюдения. Сначала владелец проекта должен выбрать платформенную политику:
+- если Windows входит в scope — объявить поддержку, добавить Windows CI и реализовать/проверить process-tree cleanup (например, Job Object с kill-on-close);
+- если Windows вне scope — явно задокументировать POSIX-only гарантию и поведение/ограничения на других ОС.
+
+До этого runtime code остаётся без изменений, finding остаётся OBSERVATION, а Windows cleanup не считается PASSED.
