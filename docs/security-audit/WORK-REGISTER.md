@@ -66,7 +66,8 @@
 - `FAILED` — тест или обязательная проверка завершились ошибкой.
 - `BLOCKED` — требуется внешнее решение, реализация или доступ.
 - `OBSERVATION` — замечание по укреплению, уязвимость не подтверждена.
-- `SUPERSEDED` — заменено более актуальной записью.- `DUPLICATE` — полностью покрыто другой записью; ссылка на неё обязательна.
+- `SUPERSEDED` — заменено более актуальной записью.
+- `DUPLICATE` — полностью покрыто другой записью; ссылка на неё обязательна.
 
 Неизвестные ошибки заранее не выдумываются. Новая карточка создаётся только после появления конкретного проверяемого сценария или подтверждённого finding.
 
@@ -134,7 +135,8 @@
 - Next uncovered scenario selected from the current workflow inventory: inspect only `.github/workflows/bandit-smoke.yml` for transitive dependency reproducibility. Direct Bandit version is pinned to `1.9.4`, but no dedicated lockfile is currently present. Do not revisit Schemathesis or other already recorded workflows.
 
 
-- PR #493 (2026-12-14): документационная фиксация Schemathesis assessment и PR #492 evidence объединена в `14ee22cc23232f10c322c2fbf6278c0017fa3ac3`. PR CI 2/2 success (Python quality `49299615504`, Security tools `49299615247`); post-merge CI на точном SHA 4/4 success: Python quality `49299907375`, Security tools `49299907391`, Personal-AI-Library compatibility `49299907335`, SBOM/provenance `49299907483`.- PR #494 (2026-12-14): в `.github/smoke-tests/bandit/` добавлены изолированный `pyproject.toml` и uv lockfile; `.github/workflows/bandit-smoke.yml` переведён на `uv sync --locked`, закреплён uv `0.13.15`, cache keyed to lockfile, добавлен locked `pip-audit`. Bootstrap run `49300244312`: uv `0.13.15`, Python `3.13.18`, 33 пакета, Bandit `1.9.4`, pip-audit `2.10.1`; результат `No known vulnerabilities found`. Существующие safe/unsafe fixtures проверяются как исходный текст, не исполняются.
+- PR #493 (2026-12-14): документационная фиксация Schemathesis assessment и PR #492 evidence объединена в `14ee22cc23232f10c322c2fbf6278c0017fa3ac3`. PR CI 2/2 success (Python quality `49299615504`, Security tools `49299615247`); post-merge CI на точном SHA 4/4 success: Python quality `49299907375`, Security tools `49299907391`, Personal-AI-Library compatibility `49299907335`, SBOM/provenance `49299907483`.
+- PR #494 (2026-12-14): в `.github/smoke-tests/bandit/` добавлены изолированный `pyproject.toml` и uv lockfile; `.github/workflows/bandit-smoke.yml` переведён на `uv sync --locked`, закреплён uv `0.13.15`, cache keyed to lockfile, добавлен locked `pip-audit`. Bootstrap run `49300244312`: uv `0.13.15`, Python `3.13.18`, 33 пакета, Bandit `1.9.4`, pip-audit `2.10.1`; результат `No known vulnerabilities found`. Существующие safe/unsafe fixtures проверяются как исходный текст, не исполняются.
 - PR #494 head `34d5c87cb516660b78d2d784d1a02ee1fbfc2429`; PR CI 3/3 completed/success: Bandit smoke `49300422209`, Python quality `49300422101`, Security tools `49300422079`.
 - PR #494 squash-merged; точный новый main SHA `fc561f404c1fd3c9c74ed998686c4931e6c0b622`. Post-merge CI на этом SHA 5/5 completed/success: compatibility `49300706084`, SBOM/provenance `49300706065`, Bandit smoke `49300705915`, Python quality `49300705868`, Security tools `49300705945`.
 - Bandit smoke dependency graph теперь воспроизводим; pip-audit не обнаружил известных уязвимостей. Это hardening CI supply chain, не подтверждённая уязвимость приложения. ISSUE-008 остаётся `OBSERVATION` из-за незакрытого upstream риска Mockoon.
