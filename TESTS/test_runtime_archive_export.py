@@ -460,11 +460,11 @@ class RuntimeArchiveExportTests(unittest.TestCase):
             outside.write_text("outside content", encoding="utf-8")
             original_read = safe_archive_io.read_regular_file
 
-            def swap_then_read(read_root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024) -> bytes:
+            def swap_then_read(read_root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024, require_single_link: bool = False) -> bytes:
                 if relative == "workflow/stages/alpha/evidence/proof.txt":
                     evidence.unlink()
                     evidence.symlink_to(outside)
-                return original_read(read_root, relative, max_bytes=max_bytes)
+                return original_read(read_root, relative, max_bytes=max_bytes, require_single_link=require_single_link)
 
             with patch("runtime_archive_export.read_regular_file", side_effect=swap_then_read):
                 with self.assertRaisesRegex(
@@ -535,11 +535,11 @@ class RuntimeArchiveExportTests(unittest.TestCase):
             outside.write_text(contract.read_text(encoding="utf-8"), encoding="utf-8")
             original_read = safe_archive_io.read_regular_file
 
-            def swap_then_read(read_root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024) -> bytes:
+            def swap_then_read(read_root: Path, relative: str, *, max_bytes: int = 64 * 1024 * 1024, require_single_link: bool = False) -> bytes:
                 if relative == "workflow/contract.json":
                     contract.unlink()
                     contract.symlink_to(outside)
-                return original_read(read_root, relative, max_bytes=max_bytes)
+                return original_read(read_root, relative, max_bytes=max_bytes, require_single_link=require_single_link)
 
             with patch("runtime_archive_export.read_regular_file", side_effect=swap_then_read):
                 with self.assertRaisesRegex(
