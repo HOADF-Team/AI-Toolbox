@@ -1,7 +1,7 @@
 # Skill → Tool dependency map
 
-**Source:** `HOADF-Team/Personal-AI-Library` — 32 `SKILL.md` files at release `v0.2.0` (`1eeee807476c16753bf3093cc29f0310bc5c22df`; PR #38 merged).
-**Inventory date:** 2026-11-30.
+**Source:** `HOADF-Team/Personal-AI-Library` — 36 `SKILL.md` files on `main` at commit `7dc5ab06f3a38ca5427f18dc332991e97967f942` (preparation of `v0.3.0`, PR #81 merged).
+**Inventory date:** 2026-12-16.
 **Purpose:** map workflow instructions to concrete software capabilities. This is a discovery and planning document, not a claim that every candidate is installed, reviewed, or tested.
 
 ## Status legend
@@ -38,6 +38,7 @@
 | `github-portfolio` | Git operations, repo metadata, Pages and release workflow | Git; GitHub CLI; GitHub Actions; existing GitHub connector | Git in catalog (`tested`); GitHub CLI remains a candidate; Actions and connector are hosted capabilities |
 | `social-media` | Drafting and platform-specific publishing workflow | Native Telegram, X and GitHub interfaces/APIs | Built-in / service; drafts first, publishing only after approval; no third-party scheduler assumed |
 | `content-planning` | Calendar and editorial workflow | Spreadsheet (Google Sheets or LibreOffice Calc); calendar service | LibreOffice is in catalog (`tested`); calendar remains service/task-specific; no dedicated app needed for a simple calendar |
+| `creative-portfolio-workflow` | Creative project assets, version history, rights, approval and publication tracking | Git; ExifTool; native portfolio/publishing service | Git and ExifTool are in catalog (`tested`) for versioning and metadata review; publication remains platform-specific and requires separate approval |
 | `crypto-research` | Market research, historical data, reproducible analysis and strategy simulation | CCXT for BingX (primary), Binance, Bybit and OKX; pandas; Matplotlib; ta.py; backtesting.py | CCXT `tested` within documented scope; Binance/Bybit remain supported adapter targets but were geo-blocked in CI; ta.py and backtesting.py `tested` for selected indicators and synthetic OHLCV backtest; backtesting.py is AGPL-3.0-or-later |
 | `crypto-market-analysis` | Market data, charts, indicators and funding/open-interest inputs | CCXT for BingX (primary), Binance, Bybit and OKX; pandas; Matplotlib; ta.py for technical indicators | CCXT `tested` for BingX spot/swap and OKX spot; Binance/Bybit adapters remain in scope but endpoint connectivity is unverified due to CI runner geo-blocks; ta.py `tested` for selected SMA/RSI calls; document spot/swap support separately, with explicit units and timestamps |
 | `crypto-futures-risk` | Position sizing, leverage and liquidation/risk calculations | Python standard library / decimal; spreadsheet for independent cross-check | Built-in / lightweight; avoid paid trading terminals unless a concrete gap exists |
@@ -49,6 +50,10 @@
 | `seo-audit` | Crawl, metadata, performance and accessibility checks | Playwright; Lighthouse; Google Search Console; PageSpeed Insights; axe-core | Playwright, Lighthouse, and axe-core (`tested`) in catalog; Search Console and PageSpeed Insights are external services |
 | `business-kwork` | Requirements, estimation, deliverables and handover | Issue/project tracker; spreadsheet; document editor | Needs task-specific decision; avoid prescribing paid project-management software |
 | `research-fact-checking` | Source discovery, repository/license review and evidence capture | Browser/search; Git; GitHub API/CLI; license scanners such as ScanCode | Mostly built-in plus candidates; scanners require separate provenance/accuracy review |
+| `ai-product-visuals` | Product-identity-safe AI scene generation and visual review | Approved AI image-generation service; GIMP; ImageMagick; ExifTool | Generation is a built-in/external service, not a catalogued local tool; GIMP, ImageMagick and ExifTool are in catalog (`tested`) for local review and asset preparation; do not imply they generate images |
+| `ai-video-production` | AI video scripting, storyboard, generation, assembly and export | Approved AI video-generation service; FFmpeg | Generation is a built-in/external service, not a catalogued local tool; FFmpeg is in catalog (`tested`) for media assembly, probing and encoding, not AI generation |
+| `creative-portfolio-workflow` | Creative project assets, version history, rights, approval and publication tracking | Git; ExifTool; native portfolio/publishing service | Git and ExifTool are in catalog (`tested`) for versioning and metadata review; publication remains platform-specific and requires separate approval |
+| `product-infographics` | Fact-checked product-card planning, layout, image editing and export | GIMP; ImageMagick; ExifTool; approved AI image-generation service when needed | GIMP, ImageMagick and ExifTool are in catalog (`tested`) for editing, conversion and metadata checks; AI generation remains a service capability, not a new local tool record |
 | `product-images` | Image inspection, batch conversion, background removal and metadata | GIMP; ImageMagick; ExifTool; rembg (where suitable) | ImageMagick, ExifTool, GIMP, and rembg in catalog (`tested`) |
 | `marketplace-listings` | Image preparation, listing copy and structured product data | Image tools above; spreadsheet; native marketplace interfaces | ImageMagick, ExifTool, GIMP, and rembg (`tested`) in catalog; native marketplace interfaces remain service-specific; no universal uploader recommended |
 | `google-sheets` | Sheets API and Apps Script automation | Google Sheets / Apps Script; clasp for local Apps Script development | External service; OAuth scopes, quotas and account permissions matter |
