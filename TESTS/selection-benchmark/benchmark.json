@@ -3,9 +3,9 @@
   "benchmark_id": "skill-selection-semantic-v1",
   "source": {
     "skill_catalog": "HOADF-Team/AI-Toolbox@main CATALOG/skill-tools.json",
-    "canonical_manifests": "HOADF-Team/Personal-AI-Library@1eeee807476c16753bf3093cc29f0310bc5c22df skills/*/SKILL.md",
-    "skill_count": 32,
-    "curation": "manual synthetic cases based on all 32 canonical Skill names/descriptions and cross-skill boundaries"
+    "canonical_manifests": "HOADF-Team/Personal-AI-Library@7dc5ab06f3a38ca5427f18dc332991e97967f942 skills/*/SKILL.md",
+    "skill_count": 36,
+    "curation": "manual synthetic cases based on all 36 canonical Skill names/descriptions and cross-skill boundaries"
   },
   "scoring_policy": {
     "required": "all required_skills should be selected",
@@ -657,6 +657,8 @@
       "required_skills": [],
       "acceptable_skills": [],
       "excluded_skills": [
+        "ai-product-visuals",
+        "ai-video-production",
         "automation-vps",
         "business-kwork",
         "canva-connector",
@@ -664,6 +666,7 @@
         "code-audit",
         "connector-management",
         "content-planning",
+        "creative-portfolio-workflow",
         "crypto-futures-risk",
         "crypto-market-analysis",
         "crypto-research",
@@ -679,6 +682,7 @@
         "marketplace-listings",
         "max-bots",
         "product-images",
+        "product-infographics",
         "product-marketing",
         "python-development",
         "research-fact-checking",
@@ -702,6 +706,8 @@
       "required_skills": [],
       "acceptable_skills": [],
       "excluded_skills": [
+        "ai-product-visuals",
+        "ai-video-production",
         "automation-vps",
         "business-kwork",
         "canva-connector",
@@ -709,6 +715,7 @@
         "code-audit",
         "connector-management",
         "content-planning",
+        "creative-portfolio-workflow",
         "crypto-futures-risk",
         "crypto-market-analysis",
         "crypto-research",
@@ -724,6 +731,7 @@
         "marketplace-listings",
         "max-bots",
         "product-images",
+        "product-infographics",
         "product-marketing",
         "python-development",
         "research-fact-checking",
@@ -756,6 +764,70 @@
       "expected_order": [],
       "rationale": "Граница между интеграционной автоматизацией, календарём и созданием текстов недостаточно ясна.",
       "needs_human_review": true
+    },
+    {
+      "case_id": "single-26",
+      "kind": "single_skill",
+      "task": "Создать рекламный визуал товара в AI-сцене, сохранив точную идентичность, форму и ключевые детали исходного продукта.",
+      "required_skills": [
+        "ai-product-visuals"
+      ],
+      "acceptable_skills": [],
+      "excluded_skills": [],
+      "expected_decision": "select",
+      "expected_order": [
+        "ai-product-visuals"
+      ],
+      "rationale": "Задача требует генерации продуктового визуала с контролем идентичности товара, а не только локального редактирования фотографии.",
+      "needs_human_review": false
+    },
+    {
+      "case_id": "single-27",
+      "kind": "single_skill",
+      "task": "Подготовить сценарий и раскадровку, сгенерировать AI-видеоматериал, собрать ролик и экспортировать итоговое видео.",
+      "required_skills": [
+        "ai-video-production"
+      ],
+      "acceptable_skills": [],
+      "excluded_skills": [],
+      "expected_decision": "select",
+      "expected_order": [
+        "ai-video-production"
+      ],
+      "rationale": "Полный цикл AI-видеопроизводства является назначением ai-video-production; FFmpeg может быть вспомогательным инструментом сборки, но не заменяет этот Skill.",
+      "needs_human_review": false
+    },
+    {
+      "case_id": "single-28",
+      "kind": "single_skill",
+      "task": "Организовать творческое портфолио: версии исходников, права на материалы, согласования и публикацию готовых работ.",
+      "required_skills": [
+        "creative-portfolio-workflow"
+      ],
+      "acceptable_skills": [],
+      "excluded_skills": [],
+      "expected_decision": "select",
+      "expected_order": [
+        "creative-portfolio-workflow"
+      ],
+      "rationale": "Основная задача — управление жизненным циклом творческих материалов, правами и публикацией, а не только Git-версионирование.",
+      "needs_human_review": false
+    },
+    {
+      "case_id": "single-29",
+      "kind": "single_skill",
+      "task": "Проверить характеристики товара по источникам и подготовить наглядную инфографику с блоками фактов, подписями и экспортом изображения.",
+      "required_skills": [
+        "product-infographics"
+      ],
+      "acceptable_skills": [],
+      "excluded_skills": [],
+      "expected_decision": "select",
+      "expected_order": [
+        "product-infographics"
+      ],
+      "rationale": "Нужна фактологически проверенная инфографика товара; локальные графические редакторы поддерживают компоновку и экспорт.",
+      "needs_human_review": false
     }
   ]
 }
