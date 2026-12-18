@@ -118,6 +118,10 @@ jobs:
           fi
           docker exec "$name" hbot status --json > "$RUNNER_TEMP/hummingbot-status.json"
           cat "$RUNNER_TEMP/hummingbot-status.json"
-          jq -e '.running == true and .errors.count == 0 and .strategy != null' "$RUNNER_TEMP/hummingbot-status.json"
+          if ! jq -e '.running == true and .errors.count == 0 and .strategy != null' "$RUNNER_TEMP/hummingbot-status.json"; then
+            echo "Hummingbot engine is running but paper connector reported errors; captured container output follows."
+            docker logs "$name" || true
+            exit 1
+          fi
           docker exec "$name" hbot stop
           test "$(docker inspect --format '{{.State.Running}}' "$name")" = "false"
