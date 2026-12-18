@@ -2,7 +2,7 @@
 
 This repository is the tool inventory and verification layer for the organization's Skills.
 
-- Skills describe workflows and decision rules: [HOADF-Team/Personal-AI-Library](https://github.com/HOADF-Team/Personal-AI-Library) (32 Skills on main).
+- Skills describe workflows and decision rules: [HOADF-Team/Personal-AI-Library](https://github.com/HOADF-Team/Personal-AI-Library) (36 Skills in the current development collection; the latest published release v0.2.0 contains 32 Skills).
 - Tool records describe concrete software, provenance, licenses, installation requirements, verification evidence and limitations.
 - The [Skill → Tool map](../CATALOG/SKILL-MAP.md) connects Skills to relevant tool capabilities.
 - The machine-readable [Skill dependency map](../CATALOG/skill-tools.json) and [preflight checker](../scripts/check_skill_tools.py) compare declared prerequisites with current-runtime inventory evidence.

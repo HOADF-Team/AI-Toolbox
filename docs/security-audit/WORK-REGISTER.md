@@ -1,7 +1,7 @@
 # Реестр проблем и задач аудита AI-Toolbox
 
 **Репозиторий:** `HOADF-Team/AI-Toolbox`  
-**Дата пересборки:** 2026-12-16  
+**Дата пересборки:** 2026-12-18  
 **Migration baseline SHA (не текущий main):** `2d645a466a17965fbcc11a756b501e1746173de5`
 
 ## Как продолжать аудит
@@ -34,7 +34,7 @@
 | ISSUE-013 | Карта AI-Toolbox отставала от актуального набора Skills: четыре творческих навыка отсутствовали в картах и benchmark | `CATALOG/SKILL-MAP.md`, `CATALOG/skill-tools.json`, `TESTS/selection-benchmark/benchmark.json`, external Skills compatibility CI | Integration consistency defect; no security vulnerability | [Карточка](issues/ISSUE-013-skills-v0.3.0-map-drift.md) | PASSED | PR #518, merge/main `a8f083aea54640b5eb6d348a8708f10f1708b015`; PR CI 3/3 success; post-merge CI 5/5 success including external Skills compatibility | Не повторять без изменения external Skills inventory, карт или benchmark |
 
 ## Что уже подтверждено и не нужно проверять повторно
-- Историческая матрица содержит **102 сценария**: 98 `PASSED`, 4 `BLOCKED`. Все 102 полные строки сохранены в единственном каноническом архиве; тематические документы теперь содержат только индексы ID и уникальные пояснения.
+- Историческая матрица: исходная табличная часть архива содержит 100 строк (96 `PASSED`, 4 `BLOCKED`). Ещё два сценария — `TSA-CMS-UNRELATED-CERT-001` (PR #291) и `TRUST-REGISTRY-UNHASHABLE-POLICY-VALUES-001` (PR #446) — сохранены как narrative evidence, но не как отдельные строки исходной таблицы; PR CI и post-merge CI обоих сценариев успешны. Итого 102 уникальных ID: 98 `PASSED`, 4 `BLOCKED`. Подробная сверка внесена в `coverage-matrix.md`.
 - Исторические тесты по PKI/CRL/TSA, runtime/handoff, файлам и каталогам не удалены и не переписаны как findings.
 - В частности, malformed Skill mapping и unhashable workflow catalog fields уже имеют исторические регрессионные проверки (например, `SKILL-TOOLS-MAPPING-SCHEMA-001` — PR #430; `WORKFLOW-CATALOG-UNHASHABLE-FIELDS-001` — PR #434). Не заводить повторную задачу «malformed skill_map» без нового входа/условия, которое не покрыто этими тестами.
 - Handoff path traversal из PR #440 — отдельный подтверждённый исторический дефект, уже исправленный и проверенный; не считать его открытой проблемой.
@@ -218,3 +218,6 @@
 
 
 - PR #519 post-merge completion (2026-12-18): documentation-only PR #519 was merged at `1dba92a77600e0b047205e0b5fb25203dfed9fcc`. Post-merge CI on that exact main SHA completed **4/4 success**: Personal-AI-Library compatibility `50292179234`, SBOM/provenance `50292179338`, Security tools `50292179285`, Python quality `50292179478`. This confirms the documentation merge and current main state; ISSUE-013 remains `PASSED`.
+
+
+- Полная инвентаризация репозитория (2026-12-18, main `3e2f4ed5e929115ec2a1021e28b03313898d7e6f`): 41 карточка инструмента (38 `tested`, 3 `reviewed`), 40 Python-файлов в `scripts/`, 48 Python-файлов в `TESTS/`, 20 workflow-файлов; открытых PR нет, четыре основных workflow на точном main SHA завершились `success`. Smoke-workflows с path filters не запускаются все на каждом push. Текущий Personal-AI-Library содержит 36 Skills; `INTEGRATION/SKILLS-WORKFLOW.md` и `CATALOG/README.md` синхронизированы с этим количеством. Проверки инструментов в большинстве случаев ограничены явно указанной средой (преимущественно Ubuntu); `tested` не означает подтверждённую работу на каждой заявленной ОС.
