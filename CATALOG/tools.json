@@ -714,7 +714,7 @@
         "runtime_tested": true
       },
       "tested_version": "Hummingbot 2.18.0 (official Docker image digest sha256:3d1944b0e92c339099c4306ab405e63975248d7e63fb031ac2445e3b09cf2142)",
-      "tested_environment": "GitHub-hosted Ubuntu x86_64; Docker CLI/version and simple_pmm config creation passed; engine status reported running and container stopped cleanly. Binance paper WebSocket returned HTTP 451 and market connector did not become ready; connector/order path remains unverified, so runtime_tested=false and status remains reviewed."
+      "tested_environment": "GitHub-hosted Ubuntu x86_64 with official Docker image pinned by digest. Hummingbot 2.18.0 CLI and simple_pmm engine lifecycle passed. Strict Kraken paper connector smoke passed with zero runtime errors, paper balances of 1 BTC and 100000 USDT, and simulated BTC-USDT buy and sell orders. No credentials or live orders used; live trading, other connectors, Windows/macOS remain unverified."
     },
     {
       "id": "freqtrade",
