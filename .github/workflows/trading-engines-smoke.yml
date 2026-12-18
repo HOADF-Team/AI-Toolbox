@@ -111,7 +111,11 @@ jobs:
             -v "$RUNNER_TEMP/hummingbot/logs:/home/hummingbot/logs" \
             --entrypoint hbot "$image" start conf_paper_bot.yml --foreground
           sleep 30
-          test "$(docker inspect --format '{{.State.Running}}' "$name")" = "true"
+          if [ "$(docker inspect --format '{{.State.Running}}' "$name")" != "true" ]; then
+            echo "Hummingbot container exited during startup; captured container output follows."
+            docker logs "$name" || true
+            exit 1
+          fi
           docker exec "$name" hbot status --json > "$RUNNER_TEMP/hummingbot-status.json"
           cat "$RUNNER_TEMP/hummingbot-status.json"
           jq -e '.running == true and .errors.count == 0 and .strategy != null' "$RUNNER_TEMP/hummingbot-status.json"
