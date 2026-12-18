@@ -119,10 +119,9 @@ jobs:
           docker exec "$name" hbot status --json > "$RUNNER_TEMP/hummingbot-status.json"
           cat "$RUNNER_TEMP/hummingbot-status.json"
           jq -e '.running == true and .strategy == "simple_pmm"' "$RUNNER_TEMP/hummingbot-status.json"
-          if [ "$(jq -r '.errors.count' "$RUNNER_TEMP/hummingbot-status.json")" -gt 0 ]; then
-            echo "::warning::Hummingbot engine started, but the public paper connector did not become ready; connector functionality is not verified by this smoke test."
-            find "$RUNNER_TEMP/hummingbot/logs" -type f -name '*.log' -exec sh -c 'echo "--- $1"; tail -n 50 "$1"' _ {} \;
-          fi
+          jq -e '.errors.count == 0' "$RUNNER_TEMP/hummingbot-status.json"
+          jq -e '.balances.kraken_paper_trade.BTC > 0 and .balances.kraken_paper_trade.USDT > 0' "$RUNNER_TEMP/hummingbot-status.json"
+          jq -e '.format_status | contains("kraken_paper_trade") and contains("BTC-USDT") and contains("buy") and contains("sell")' "$RUNNER_TEMP/hummingbot-status.json"
           docker stop --time 30 "$name"
           test "$(docker inspect --format '{{.State.Running}}' "$name")" = "false"
           test "$(docker inspect --format '{{.State.ExitCode}}' "$name")" = "0"
