@@ -106,15 +106,15 @@ jobs:
           X11Forwarding no
           PermitTunnel no
           PermitTTY no
-          UsePAM no
+          UsePAM yes
           MaxAuthTries 2
           MaxSessions 1
-          LogLevel ERROR
+          LogLevel DEBUG2
           EOF
 
           sudo install -d -m 0755 /run/sshd
           sudo /usr/sbin/sshd -t -f "$tmpdir/sshd_config"
-          sudo /usr/sbin/sshd -f "$tmpdir/sshd_config"
+          sudo /usr/sbin/sshd -E "$tmpdir/sshd.log" -f "$tmpdir/sshd_config"
 
           for attempt in {1..20}; do
             if python3 - "$ssh_port" <<'PY'
@@ -150,8 +150,11 @@ jobs:
             -o ConnectTimeout=5
           )
 
-          ssh "${ssh_common[@]}" -o "UserKnownHostsFile=$tmpdir/known_hosts" \
-            "$runner_user@127.0.0.1" 'printf "openssh-local-smoke-ok\\n"' > "$tmpdir/response.txt"
+          if ! ssh "${ssh_common[@]}" -o "UserKnownHostsFile=$tmpdir/known_hosts" \
+            "$runner_user@127.0.0.1" 'printf "openssh-local-smoke-ok\\n"' > "$tmpdir/response.txt"; then
+            sudo cat "$tmpdir/sshd.log" >&2 || true
+            exit 1
+          fi
           test "$(cat "$tmpdir/response.txt")" = "openssh-local-smoke-ok"
 
           read -r wrong_key_type wrong_key_data _ < "$tmpdir/client_ed25519.pub"
