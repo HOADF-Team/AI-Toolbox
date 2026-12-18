@@ -64,7 +64,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tmpdir="$(mktemp -d)"
+          tmpdir="$(mktemp -d "$HOME/openssh-smoke.XXXXXX")"
           chmod 700 "$tmpdir"
           cleanup() {
             if [[ -f "$tmpdir/sshd.pid" ]]; then
@@ -109,13 +109,14 @@ jobs:
           UsePAM yes
           MaxAuthTries 2
           MaxSessions 1
-          LogLevel DEBUG2
+          LogLevel DEBUG1
           EOF
 
           sudo install -d -m 0755 /run/sshd
           sudo /usr/sbin/sshd -t -f "$tmpdir/sshd_config"
           sudo /usr/sbin/sshd -E "$tmpdir/sshd.log" -f "$tmpdir/sshd_config"
 
+          server_ready=false
           for attempt in {1..20}; do
             if python3 - "$ssh_port" <<'PY'
           import socket
@@ -124,10 +125,15 @@ jobs:
               pass
           PY
             then
+              server_ready=true
               break
             fi
             sleep 0.25
           done
+          if [[ "$server_ready" != true ]]; then
+            sudo cat "$tmpdir/sshd.log" >&2 || true
+            exit 1
+          fi
 
           read -r host_key_type host_key_data _ < "$tmpdir/host_ed25519.pub"
           printf '[127.0.0.1]:%s %s %s\n' "$ssh_port" "$host_key_type" "$host_key_data" > "$tmpdir/known_hosts"
