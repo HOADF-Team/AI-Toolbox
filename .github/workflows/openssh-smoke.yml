@@ -50,14 +50,14 @@ jobs:
           PY
           {
             echo "### OpenSSH package versions"
-            echo ' `'
+            echo '```text'
             cat openssh-packages.txt
-            echo '`'
+            echo '```'
             echo
             echo "### OpenSSH client version"
-            echo ' `'
+            echo '```text'
             cat openssh-version.txt
-            echo '`'
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify pinned-key local SSH and reject an unexpected host key
