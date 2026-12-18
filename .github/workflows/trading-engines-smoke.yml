@@ -88,7 +88,9 @@ jobs:
             -v "$RUNNER_TEMP/hummingbot/logs:/home/hummingbot/logs" \
             "$image" create simple_pmm --name conf_paper_bot.yml \
               --set exchange=binance_paper_trade \
-              --set trading_pair=BTC-USDT
+              --set trading_pair=BTC-USDT \
+              --set order_amount=0.0001 \
+              --set order_refresh_time=60
 
       - name: Start paper strategy, verify runtime health, and stop
         shell: bash
