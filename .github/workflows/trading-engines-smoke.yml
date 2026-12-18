@@ -1,0 +1,117 @@
+name: Trading engines smoke tests
+
+on:
+  pull_request:
+    paths:
+      - "TOOLS/crypto-engines/hummingbot/**"
+      - "TOOLS/crypto-engines/freqtrade/**"
+      - ".github/workflows/trading-engines-smoke.yml"
+      - "CATALOG/tools.json"
+      - "docs/security-audit/WORK-REGISTER.md"
+  push:
+    branches: [main]
+    paths:
+      - "TOOLS/crypto-engines/hummingbot/**"
+      - "TOOLS/crypto-engines/freqtrade/**"
+      - ".github/workflows/trading-engines-smoke.yml"
+      - "CATALOG/tools.json"
+      - "docs/security-audit/WORK-REGISTER.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  freqtrade:
+    name: Freqtrade pinned-image backtest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out AI-Toolbox
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out pinned Freqtrade release fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: freqtrade/freqtrade
+          ref: 5defb92b6064de80c19c197f7d7668015118f4ba
+          path: .ci/freqtrade
+          persist-credentials: false
+
+      - name: Verify pinned Freqtrade image and run deterministic backtest
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="freqtradeorg/freqtrade@sha256:a12ed0f7fa242f963a55bd3e55bc261f225f9cad9ee6164965ab8d45e3060837"
+          docker run --rm "$image" --version
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/.ci/freqtrade/tests/testdata/config.tests.json:/freqtrade/config.json:ro" \
+            -v "$GITHUB_WORKSPACE/.ci/freqtrade/tests:/tests:ro" \
+            "$image" backtesting \
+              --datadir /tests/testdata \
+              --strategy-path /tests/strategy/strats/ \
+              --strategy StrategyTestV3
+
+  hummingbot:
+    name: Hummingbot isolated paper-trading smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out AI-Toolbox
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify pinned Hummingbot image
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="hummingbot/hummingbot@sha256:3d1944b0e92c339099c4306ab405e63975248d7e63fb031ac2445e3b09cf2142"
+          docker run --rm --entrypoint hbot "$image" --version
+          docker run --rm --entrypoint hbot "$image" --help >/dev/null
+
+      - name: Create a disposable paper-trading strategy
+        shell: bash
+        env:
+          HBOT_PASSWORD: ci-smoke-only-password
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/hummingbot/conf" "$RUNNER_TEMP/hummingbot/data" "$RUNNER_TEMP/hummingbot/logs"
+          chmod -R 777 "$RUNNER_TEMP/hummingbot"
+          image="hummingbot/hummingbot@sha256:3d1944b0e92c339099c4306ab405e63975248d7e63fb031ac2445e3b09cf2142"
+          docker run --rm --entrypoint hbot \
+            -e HBOT_PASSWORD="$HBOT_PASSWORD" \
+            -v "$RUNNER_TEMP/hummingbot/conf:/home/hummingbot/conf" \
+            -v "$RUNNER_TEMP/hummingbot/data:/home/hummingbot/data" \
+            -v "$RUNNER_TEMP/hummingbot/logs:/home/hummingbot/logs" \
+            "$image" create simple_pmm --name conf_paper_bot.yml \
+              --set exchange=binance_paper_trade \
+              --set trading_pair=BTC-USDT
+
+      - name: Start paper strategy, verify runtime health, and stop
+        shell: bash
+        env:
+          HBOT_PASSWORD: ci-smoke-only-password
+        run: |
+          set -euo pipefail
+          image="hummingbot/hummingbot@sha256:3d1944b0e92c339099c4306ab405e63975248d7e63fb031ac2445e3b09cf2142"
+          name="hummingbot-paper-smoke"
+          cleanup() {
+            docker rm -f "$name" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker run -d --name "$name" --init \
+            -e HBOT_PASSWORD="$HBOT_PASSWORD" \
+            -v "$RUNNER_TEMP/hummingbot/conf:/home/hummingbot/conf" \
+            -v "$RUNNER_TEMP/hummingbot/data:/home/hummingbot/data" \
+            -v "$RUNNER_TEMP/hummingbot/logs:/home/hummingbot/logs" \
+            --entrypoint hbot "$image" start conf_paper_bot.yml --foreground
+          sleep 30
+          test "$(docker inspect --format '{{.State.Running}}' "$name")" = "true"
+          docker exec "$name" hbot status --json > "$RUNNER_TEMP/hummingbot-status.json"
+          cat "$RUNNER_TEMP/hummingbot-status.json"
+          jq -e '.running == true and .errors.count == 0 and .strategy != null' "$RUNNER_TEMP/hummingbot-status.json"
+          docker exec "$name" hbot stop
+          test "$(docker inspect --format '{{.State.Running}}' "$name")" = "false"
