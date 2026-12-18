@@ -55,7 +55,7 @@ jobs:
               --strategy StrategyTestV3
 
   hummingbot:
-    name: Hummingbot engine lifecycle smoke (paper config)
+    name: Hummingbot Kraken paper connector smoke
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -87,7 +87,7 @@ jobs:
             -v "$RUNNER_TEMP/hummingbot/data:/home/hummingbot/data" \
             -v "$RUNNER_TEMP/hummingbot/logs:/home/hummingbot/logs" \
             "$image" create simple_pmm --name conf_paper_bot.yml \
-              --set exchange=binance_paper_trade \
+              --set exchange=kraken_paper_trade \
               --set trading_pair=BTC-USDT \
               --set order_amount=0.0001 \
               --set order_refresh_time=60
@@ -110,7 +110,7 @@ jobs:
             -v "$RUNNER_TEMP/hummingbot/data:/home/hummingbot/data" \
             -v "$RUNNER_TEMP/hummingbot/logs:/home/hummingbot/logs" \
             --entrypoint hbot "$image" start conf_paper_bot.yml --foreground
-          sleep 30
+          sleep 60
           if [ "$(docker inspect --format '{{.State.Running}}' "$name")" != "true" ]; then
             echo "Hummingbot container exited during startup; captured container output follows."
             docker logs "$name" || true
