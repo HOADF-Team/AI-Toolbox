@@ -1,0 +1,165 @@
+name: OpenSSH client local smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "TOOLS/networking/openssh-client/**"
+      - "scripts/inventory.py"
+      - ".github/workflows/openssh-smoke.yml"
+  pull_request:
+    paths:
+      - "TOOLS/networking/openssh-client/**"
+      - "scripts/inventory.py"
+      - ".github/workflows/openssh-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  openssh-client:
+    name: Install OpenSSH client and verify local SSH safely
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install OpenSSH client and disposable local server
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends openssh-client openssh-server
+          ssh -V 2>&1 | tee openssh-version.txt
+          dpkg-query -W -f='${Package} ${Version}\n' openssh-client openssh-server | tee openssh-packages.txt
+          python3 scripts/inventory.py --pretty > inventory.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("inventory.json").read_text(encoding="utf-8"))
+          ssh = report["commands"]["ssh"]
+          assert ssh["installed"] is True, ssh
+          assert ssh["version_or_help"], ssh
+          print("inventory.py detected the installed ssh client")
+          PY
+          {
+            echo "### OpenSSH package versions"
+            echo ' `'
+            cat openssh-packages.txt
+            echo '`'
+            echo
+            echo "### OpenSSH client version"
+            echo ' `'
+            cat openssh-version.txt
+            echo '`'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify pinned-key local SSH and reject an unexpected host key
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmpdir="$(mktemp -d)"
+          chmod 700 "$tmpdir"
+          cleanup() {
+            if [[ -f "$tmpdir/sshd.pid" ]]; then
+              sudo kill "$(cat "$tmpdir/sshd.pid")" 2>/dev/null || true
+            fi
+            rm -rf "$tmpdir"
+          }
+          trap cleanup EXIT
+
+          runner_user="$(id -un)"
+          ssh_port="$(python3 - <<'PY'
+          import socket
+          with socket.socket() as sock:
+              sock.bind(("127.0.0.1", 0))
+              print(sock.getsockname()[1])
+          PY
+          )"
+
+          ssh-keygen -q -t ed25519 -N "" -f "$tmpdir/host_ed25519"
+          ssh-keygen -q -t ed25519 -N "" -f "$tmpdir/client_ed25519"
+          cp "$tmpdir/client_ed25519.pub" "$tmpdir/authorized_keys"
+          chmod 600 "$tmpdir/authorized_keys"
+
+          cat > "$tmpdir/sshd_config" <<EOF
+          Port $ssh_port
+          ListenAddress 127.0.0.1
+          HostKey $tmpdir/host_ed25519
+          PidFile $tmpdir/sshd.pid
+          AuthorizedKeysFile $tmpdir/authorized_keys
+          AllowUsers $runner_user
+          PubkeyAuthentication yes
+          AuthenticationMethods publickey
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          PermitRootLogin no
+          PermitEmptyPasswords no
+          AllowAgentForwarding no
+          AllowTcpForwarding no
+          X11Forwarding no
+          PermitTunnel no
+          PermitTTY no
+          UsePAM no
+          MaxAuthTries 2
+          MaxSessions 1
+          LogLevel ERROR
+          EOF
+
+          sudo install -d -m 0755 /run/sshd
+          sudo /usr/sbin/sshd -t -f "$tmpdir/sshd_config"
+          sudo /usr/sbin/sshd -f "$tmpdir/sshd_config"
+
+          for attempt in {1..20}; do
+            if python3 - "$ssh_port" <<'PY'
+          import socket
+          import sys
+          with socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=1):
+              pass
+          PY
+            then
+              break
+            fi
+            sleep 0.25
+          done
+
+          read -r host_key_type host_key_data _ < "$tmpdir/host_ed25519.pub"
+          printf '[127.0.0.1]:%s %s %s\n' "$ssh_port" "$host_key_type" "$host_key_data" > "$tmpdir/known_hosts"
+          chmod 600 "$tmpdir/known_hosts"
+
+          ssh_common=(
+            -F /dev/null
+            -p "$ssh_port"
+            -i "$tmpdir/client_ed25519"
+            -o IdentitiesOnly=yes
+            -o IdentityAgent=none
+            -o BatchMode=yes
+            -o PreferredAuthentications=publickey
+            -o PasswordAuthentication=no
+            -o KbdInteractiveAuthentication=no
+            -o StrictHostKeyChecking=yes
+            -o GlobalKnownHostsFile=/dev/null
+            -o UpdateHostKeys=no
+            -o ClearAllForwardings=yes
+            -o ConnectTimeout=5
+          )
+
+          ssh "${ssh_common[@]}" -o "UserKnownHostsFile=$tmpdir/known_hosts" \
+            "$runner_user@127.0.0.1" 'printf "openssh-local-smoke-ok\\n"' > "$tmpdir/response.txt"
+          test "$(cat "$tmpdir/response.txt")" = "openssh-local-smoke-ok"
+
+          read -r wrong_key_type wrong_key_data _ < "$tmpdir/client_ed25519.pub"
+          printf '[127.0.0.1]:%s %s %s\n' "$ssh_port" "$wrong_key_type" "$wrong_key_data" > "$tmpdir/wrong_known_hosts"
+          if ssh "${ssh_common[@]}" -o "UserKnownHostsFile=$tmpdir/wrong_known_hosts" \
+            "$runner_user@127.0.0.1" true >"$tmpdir/wrong-host.stdout" 2>"$tmpdir/wrong-host.stderr"; then
+            echo "SSH unexpectedly accepted an untrusted host key" >&2
+            exit 1
+          fi
+
+          echo "OpenSSH client: local public-key authentication and strict host-key rejection passed"
