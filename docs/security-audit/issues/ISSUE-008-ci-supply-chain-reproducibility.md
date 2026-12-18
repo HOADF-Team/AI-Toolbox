@@ -379,3 +379,9 @@ Evidence:
 - Источники: [Mockoon v9.11.0 release](https://github.com/mockoon/mockoon/releases/tag/v9.11.0), [точный commons-server package.json](https://github.com/mockoon/mockoon/blob/v9.11.0/packages/commons-server/package.json), [Faker security advisory](https://github.com/advisories/GHSA-qxc2-j82w-r537).
 
 **Результат:** `OBSERVATION`, без изменения кода и тестов. Следующий шаг прежний: дождаться Mockoon stable release с совместимой исправленной Faker dependency; после него выполнить targeted npm audit и локальный OpenAPI HTTP smoke. Остальные сценарии ISSUE-008 повторно не проверялись.
+
+
+## Current-state recheck (2026-12-18)
+
+- Текущий AI-Toolbox main на момент проверки: `3e2f4ed5e929115ec2a1021e28b03313898d7e6f`; в `.github/workflows/` находится 20 workflow-файлов. Предыдущая консолидированная статическая проверка охватывала 19 файлов; дополнительный `skills-compatibility.yml` проверен отдельно: workflow и job имеют только `contents: read`, `actions/checkout` закреплён полным commit SHA, `persist-credentials: false`; внешний Personal-AI-Library клонируется как validation input, а точный resolved commit записывается в job summary. Дополнительных write permissions или runtime dependencies не обнаружено. Это не заменяет повторный полный review всех 20 файлов на одном SHA.
+- Upstream recheck: latest stable Mockoon release остаётся `v9.11.0` (2026-12-03); `packages/commons-server/package.json` закрепляет `@faker-js/faker` на `9.9.0`. Совместимый stable release с исправленной зависимостью не обнаружен. Изменений в workflow и runtime не внесено; ISSUE-008 остаётся `OBSERVATION`.
