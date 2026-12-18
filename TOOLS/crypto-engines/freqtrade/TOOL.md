@@ -2,15 +2,15 @@
 
 - **ID:** `freqtrade`
 - **Category:** crypto-engines
-- **Status:** `reviewed`
+- **Status:** `tested`
 - **Publisher / maintainer:** Freqtrade open-source project and contributors
 - **Official website / documentation:** https://www.freqtrade.io/
 - **Source repository:** https://github.com/freqtrade/freqtrade
 - **License:** GPL-3.0-only
-- **Reviewed source:** upstream `develop` branch and versioned exchange documentation, 2026-11-26
-- **Runtime:** Python >= 3.12 in the reviewed current project metadata
+- **Reviewed source:** upstream release `2026.11`, pinned source commit `5defb92b6064de80c19c197f7d7668015118f4ba`
+- **Runtime:** Python >= 3.12 in the reviewed project metadata
 - **Platforms:** Linux, macOS and Windows through Docker-supported workflows
-- **Last reviewed:** 2026-11-26
+- **Last reviewed:** 2026-12-18
 
 ## What it provides
 
@@ -51,15 +51,17 @@ Freqtrade's documentation says other CCXT exchanges may sometimes work, but they
 
 ## Verification
 
-- **Source/license review:** completed against upstream `LICENSE` and `pyproject.toml`.
-- **Exchange support review:** completed against the official exchange matrix.
-- **Installation/runtime:** not tested in AI-Toolbox CI. Status remains `reviewed`.
-- **Next verification:** isolated Docker install, dry-run/paper workflow and read-only public market-data checks. No API keys or real orders.
+- **Source/license review:** completed against upstream `LICENSE` and project metadata.
+- **Installation:** passed in GitHub Actions using the official Docker image pinned by digest `sha256:a12ed0f7fa242f963a55bd3e55bc261f225f9cad9ee6164965ab8d45e3060837`; image reported Freqtrade `2026.11`.
+- **Runtime:** passed a deterministic backtest using the release's own `StrategyTestV3`, `config.tests.json`, and historical fixtures. The backtest completed and produced a strategy summary (134 trades). This validates execution of the backtesting engine only; it is not evidence of strategy profitability.
+- **CI evidence:** PR #524, workflow run `50330926080`, job `155258053654`; upstream fixture source pinned to commit `5defb92b6064de80c19c197f7d7668015118f4ba`.
+- **Safety boundary:** no exchange API credentials, account access, live orders, deposits, or withdrawals were used. Live/dry-run exchange connectivity and other operating systems were not tested.
 
 ## Sources
 
 - Official exchange support matrix: https://www.freqtrade.io/en/2026.8/exchanges/
-- Official current project metadata and dependencies: https://github.com/freqtrade/freqtrade/blob/develop/pyproject.toml
+- Official project metadata and dependencies: https://github.com/freqtrade/freqtrade/blob/develop/pyproject.toml
 - GPL-3.0 license: https://github.com/freqtrade/freqtrade/blob/develop/LICENSE
 - Freqtrade vs CCXT architecture comparison: https://github.com/ccxt/ccxt/blob/master/wiki/comparisons/ccxt-vs-freqtrade.md
 - Official installation: https://www.freqtrade.io/en/stable/installation/
+- Pinned test source: https://github.com/freqtrade/freqtrade/tree/2026.11

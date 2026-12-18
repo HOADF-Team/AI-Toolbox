@@ -706,20 +706,22 @@
         "macOS",
         "Windows via Docker or WSL (verify deployment path)"
       ],
-      "last_reviewed": "2026-11-26",
+      "last_reviewed": "2026-12-18",
       "verification": {
         "source_reviewed": true,
         "license_reviewed": true,
-        "installation_tested": false,
+        "installation_tested": true,
         "runtime_tested": false
-      }
+      },
+      "tested_version": "Hummingbot 2.18.0 (official Docker image digest sha256:3d1944b0e92c339099c4306ab405e63975248d7e63fb031ac2445e3b09cf2142)",
+      "tested_environment": "GitHub-hosted Ubuntu x86_64; Docker CLI/version and simple_pmm config creation passed; engine status reported running and container stopped cleanly. Binance paper WebSocket returned HTTP 451 and market connector did not become ready; connector/order path remains unverified, so runtime_tested=false and status remains reviewed."
     },
     {
       "id": "freqtrade",
       "name": "Freqtrade",
       "category": "crypto-engines",
       "description": "Python cryptocurrency trading bot with candle-based strategies, backtesting, hyperparameter optimization, dry-run, Telegram and web UI controls.",
-      "status": "reviewed",
+      "status": "tested",
       "record": "TOOLS/crypto-engines/freqtrade/TOOL.md",
       "official_url": "https://www.freqtrade.io/",
       "source_repository": "https://github.com/freqtrade/freqtrade",
@@ -729,13 +731,15 @@
         "macOS",
         "Windows via Docker"
       ],
-      "last_reviewed": "2026-11-26",
+      "last_reviewed": "2026-12-18",
       "verification": {
         "source_reviewed": true,
         "license_reviewed": true,
-        "installation_tested": false,
-        "runtime_tested": false
-      }
+        "installation_tested": true,
+        "runtime_tested": true
+      },
+      "tested_version": "Freqtrade 2026.11 (official Docker image digest sha256:a12ed0f7fa242f963a55bd3e55bc261f225f9cad9ee6164965ab8d45e3060837)",
+      "tested_environment": "GitHub-hosted Ubuntu x86_64; official Docker image; upstream 2026.11 test fixtures pinned to source commit 5defb92b6064de80c19c197f7d7668015118f4ba; deterministic StrategyTestV3 backtest completed with 134 trades; no exchange credentials or live orders; does not validate profitability or live exchange connectivity."
     },
     {
       "id": "mockoon-cli",
