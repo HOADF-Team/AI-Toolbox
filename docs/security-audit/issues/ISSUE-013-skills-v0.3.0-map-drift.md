@@ -1,7 +1,7 @@
 # ISSUE-013 — External Skills map drift after v0.3.0 expansion
 
 **Type:** cross-repository integration consistency defect  
-**Status:** FIXED (mapping and benchmark fixtures updated; CI evidence pending)  
+**Status:** PASSED (mapping, benchmark coverage and PR/post-merge CI verified)  
 **Components:** `CATALOG/SKILL-MAP.md`, `CATALOG/skill-tools.json`, `TESTS/selection-benchmark/benchmark.json`, benchmark documentation and Skills compatibility workflows
 
 ## Finding
@@ -48,6 +48,13 @@ The validator correctly enforces exact mapping coverage for the external reposit
 - Run catalog validation and the complete required PR CI.
 - After merge, verify all required post-merge workflows on the exact new main SHA.
 
-The first PR #518 validation exposed the secondary benchmark drift: 9 benchmark/runtime test failures (3 failures and 6 errors) because the four new IDs were missing from the benchmark. The fixture and README have now been updated; rerun focused and full CI before marking `PASSED`.
+The initial validation exposed secondary benchmark drift: 9 benchmark/runtime test failures (3 failures and 6 errors) because the four new IDs were missing from the benchmark. PR #518 was corrected to include the four benchmark cases, negative-case exclusions and README inventory update. The final PR validation then passed.
 
-No security vulnerability was confirmed. This is a CI compatibility failure caused by mapping drift.
+## Final evidence (2026-12-18)
+
+- PR #518: https://github.com/HOADF-Team/AI-Toolbox/pull/518; head `1fd6fa21b058196fd3646fcabdc538727790ab5c`; merge commit / verified `main` `a8f083aea54640b5eb6d348a8708f10f1708b015`.
+- PR CI: **3/3 completed/success** — Validate catalog `49960915496`, Security tools `49960915483`, Python quality `49960915681`. The Python job completed Ruff, mypy and the full unit test suite successfully.
+- Post-merge CI on the exact merge SHA: **5/5 completed/success** — Security tools `50256907596`, Validate catalog `50256907542`, SBOM/provenance `50256907630`, Personal-AI-Library compatibility `50256907620`, Python quality `50256907591`. The external Skills mapping compatibility job passed.
+- The final PR patch includes both maps, the 36-entry benchmark and its four new single-Skill cases, negative-case exclusions, and benchmark README update. The exact-coverage validator was not weakened.
+
+No security vulnerability was confirmed. This is a CI compatibility failure caused by mapping drift; the correction and required verification are complete.
