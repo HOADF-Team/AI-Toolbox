@@ -65,3 +65,10 @@ No security vulnerability was confirmed. This is a CI compatibility failure caus
 - PR #519 (documentation-only evidence update): https://github.com/HOADF-Team/AI-Toolbox/pull/519; merged commit and verified `main` SHA `1dba92a77600e0b047205e0b5fb25203dfed9fcc`.
 - Post-merge CI on that exact SHA: **4/4 completed/success** — Personal-AI-Library compatibility `50292179234`, SBOM/provenance `50292179338`, Security tools `50292179285`, Python quality `50292179478`.
 - The compatibility workflow passed after the docs merge; ISSUE-013 remains `PASSED`.
+
+
+## Follow-up documentation consistency check (2026-12-18)
+
+- Текущий Personal-AI-Library main: `ce011c487d208525d21ff8988f85895658757210`; единственное изменение после source snapshot `7dc5ab06f3a38ca5427f18dc332991e97967f942` — `.github/workflows/validate-skills.yml`. Состав Skill inventory не изменился: 36 Skills в текущей development collection; опубликованный release `v0.2.0` содержит 32 Skills.
+- В AI-Toolbox обнаружены и исправлены два устаревших счётчика: `CATALOG/README.md` указывал 25 workflows, а `INTEGRATION/SKILLS-WORKFLOW.md` — 32 Skills on main. Оба документа теперь указывают 36 Skills в текущей development collection и отдельно различают 32 Skills в опубликованном `v0.2.0`.
+- На AI-Toolbox main `3e2f4ed5e929115ec2a1021e28b03313898d7e6f` compatibility workflow run `50316608094` завершился `success`; карты и benchmark в этой документационной правке не менялись.
