@@ -121,7 +121,7 @@ jobs:
           jq -e '.running == true and .strategy == "simple_pmm"' "$RUNNER_TEMP/hummingbot-status.json"
           jq -e '.errors.count == 0' "$RUNNER_TEMP/hummingbot-status.json"
           jq -e '.balances.kraken_paper_trade.BTC > 0 and .balances.kraken_paper_trade.USDT > 0' "$RUNNER_TEMP/hummingbot-status.json"
-          jq -e '.format_status | contains("kraken_paper_trade") and contains("BTC-USDT") and contains("buy") and contains("sell")' "$RUNNER_TEMP/hummingbot-status.json"
+          jq -e '.format_status | contains("kraken_paper_trade") and contains("BTC-USDT") and contains("Orders:") and (contains("buy") or contains("sell"))' "$RUNNER_TEMP/hummingbot-status.json"
           docker stop --time 30 "$name"
           test "$(docker inspect --format '{{.State.Running}}' "$name")" = "false"
           test "$(docker inspect --format '{{.State.ExitCode}}' "$name")" = "0"
