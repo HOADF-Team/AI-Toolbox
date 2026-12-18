@@ -7,10 +7,10 @@
 - **Official website / documentation:** https://hummingbot.org/
 - **Source repository:** https://github.com/hummingbot/hummingbot
 - **License:** Apache-2.0
-- **Reviewed source:** upstream `master` branch, 2026-11-26
+- **Reviewed source:** upstream release `v2.18.0`
 - **Platforms:** Linux and macOS; Windows deployment should use a documented Docker/WSL path and be verified separately
-- **Installation:** source/Conda workflow or Docker; upstream currently documents the `hbot` CLI and Docker Compose deployment
-- **Last reviewed:** 2026-11-26
+- **Installation:** source/Conda workflow or Docker; upstream documents the `hbot` CLI and Docker Compose deployment
+- **Last reviewed:** 2026-12-18
 
 ## What it provides
 
@@ -21,7 +21,7 @@ Hummingbot is a strategy and execution framework, not just an exchange SDK. Its 
 - paper-trading connectors and CLI operations for bot lifecycle, status, logs and PnL;
 - a web/API-oriented operating model and encrypted exchange-key storage.
 
-The upstream README currently recommends a Conda-based source install for the `hbot` CLI or Docker Compose. The codebase is substantial; installation and operational complexity are higher than installing a single Python package.
+The upstream README recommends a Conda-based source install for the `hbot` CLI or Docker Compose. The codebase is substantial; installation and operational complexity are higher than installing a single Python package.
 
 ## Exchange compatibility relevant to HOADF-Team
 
@@ -39,7 +39,7 @@ Connector presence is not a guarantee that every product, account mode, order ty
 - Follow the official installation documentation: https://hummingbot.org/installation/
 - Prefer Docker or a disposable Linux VM for initial evaluation.
 - Do not install on the user's machine as part of catalog discovery.
-- The upstream README describes encrypted key storage; no API keys are required for source review or paper trading.
+- The upstream README describes encrypted key storage; no API keys are required for source review or paper configuration.
 - Keep live keys outside repositories and CI. Use least-privilege keys and disable withdrawals.
 - The current README describes one bot per installation for the `hbot` CLI workflow; verify multi-instance orchestration requirements before planning production deployment.
 
@@ -52,13 +52,16 @@ Connector presence is not a guarantee that every product, account mode, order ty
 ## Verification
 
 - **Source and license review:** completed against upstream README and LICENSE.
-- **Connector review:** completed against upstream connector inventory; BingX spot only, Binance and Bybit spot/perpetual.
-- **Installation/runtime:** not tested in AI-Toolbox CI. Status remains `reviewed`.
-- **Next verification:** isolated install, paper-trading connector checks, and read-only public market-data tests. No real orders or API secrets.
+- **Docker installation/CLI:** passed with official image pinned by digest `sha256:3d1944b0e92c339099c4306ab405e63975248d7e63fb031ac2445e3b09cf2142`; `hbot --version` reported `2.18.0`, and CLI help succeeded.
+- **Configuration and engine lifecycle:** generated a disposable `simple_pmm` configuration, started the engine, confirmed `hbot status` reported `running=true` and strategy `simple_pmm`, then stopped the container cleanly. The test used no exchange credentials and placed no real orders.
+- **Connector limitation:** the Binance paper connector did not become ready. Its public WebSocket handshake to `wss://stream.binance.com:9443/ws` returned HTTP 451; Hummingbot reported `Market connectors are not ready`. This is consistent with an exchange-side regional/eligibility restriction and is not evidence of a Hummingbot defect.
+- **CI evidence:** PR #524, workflow run `50330926080`, job `155258053196`.
+- **Status decision:** keep `reviewed`, not `tested`, until a supported paper connector successfully receives market data and the simulated order path is verified. Windows/macOS and other exchange connectors remain untested.
 
 ## Sources
 
-- Upstream README and current operating model: https://github.com/hummingbot/hummingbot
-- Apache-2.0 license: https://github.com/hummingbot/hummingbot/blob/master/LICENSE
-- Connector inventory: https://github.com/hummingbot/hummingbot#exchange-connectors
+- Upstream README and current operating model: https://github.com/hummingbot/hummingbot/tree/v2.18.0
+- Apache-2.0 license: https://github.com/hummingbot/hummingbot/blob/v2.18.0/LICENSE
+- Connector inventory: https://github.com/hummingbot/hummingbot/tree/v2.18.0/hummingbot/connector
 - Official installation: https://hummingbot.org/installation/
+- Official Docker Compose runtime layout: https://github.com/hummingbot/hummingbot/blob/v2.18.0/docker-compose.yml
