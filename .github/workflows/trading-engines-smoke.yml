@@ -78,7 +78,7 @@ jobs:
           HBOT_PASSWORD: ci-smoke-only-password
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/hummingbot/conf/scripts" "$RUNNER_TEMP/hummingbot/data" "$RUNNER_TEMP/hummingbot/logs"
+          mkdir -p "$RUNNER_TEMP/hummingbot/conf/connectors" "$RUNNER_TEMP/hummingbot/conf/strategies" "$RUNNER_TEMP/hummingbot/conf/controllers" "$RUNNER_TEMP/hummingbot/conf/scripts" "$RUNNER_TEMP/hummingbot/data" "$RUNNER_TEMP/hummingbot/logs" "$RUNNER_TEMP/hummingbot/certs"
           chmod -R 777 "$RUNNER_TEMP/hummingbot"
           image="hummingbot/hummingbot@sha256:3d1944b0e92c339099c4306ab405e63975248d7e63fb031ac2445e3b09cf2142"
           docker run --rm --entrypoint hbot \
