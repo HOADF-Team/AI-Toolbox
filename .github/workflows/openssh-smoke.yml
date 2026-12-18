@@ -3,7 +3,7 @@ name: OpenSSH client local smoke test
 on:
   workflow_dispatch:
   push:
-    branches: [main, test/openssh-client-local-smoke]
+    branches: [main]
     paths:
       - "TOOLS/networking/openssh-client/**"
       - "scripts/inventory.py"
