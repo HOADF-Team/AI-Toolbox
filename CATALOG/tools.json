@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "catalog_updated": "2026-11-27",
+  "catalog_updated": "2026-12-18",
   "tools": [
     {
       "id": "git",
@@ -986,7 +986,7 @@
       "name": "OpenSSH client",
       "category": "remote-access",
       "description": "SSH client for encrypted remote login and command execution; local presence does not prove host reachability or authorization.",
-      "status": "reviewed",
+      "status": "tested",
       "record": "TOOLS/networking/openssh-client/TOOL.md",
       "official_url": "https://www.openssh.com/",
       "source_repository": "https://github.com/openssh/openssh-portable",
@@ -996,13 +996,15 @@
         "macOS",
         "Windows"
       ],
-      "last_reviewed": "2026-11-27",
+      "last_reviewed": "2026-12-18",
       "verification": {
         "source_reviewed": true,
         "license_reviewed": true,
-        "installation_tested": false,
-        "runtime_tested": false
-      }
+        "installation_tested": true,
+        "runtime_tested": true
+      },
+      "tested_version": "OpenSSH_10.2p1 Ubuntu-2ubuntu3.8 (package 1:10.2p1-2ubuntu3.8)",
+      "tested_environment": "GitHub-hosted Ubuntu 26.04.1 LTS x86_64; installed openssh-client and disposable openssh-server; local loopback-only SSH using ephemeral Ed25519 keys; strict known_hosts verification; public-key command execution; rejection of an unexpected host key; inventory.py ssh detection"
     }
   ]
 }
