@@ -58,3 +58,10 @@ The initial validation exposed secondary benchmark drift: 9 benchmark/runtime te
 - The final PR patch includes both maps, the 36-entry benchmark and its four new single-Skill cases, negative-case exclusions, and benchmark README update. The exact-coverage validator was not weakened.
 
 No security vulnerability was confirmed. This is a CI compatibility failure caused by mapping drift; the correction and required verification are complete.
+
+
+## Documentation PR #519 post-merge evidence (2026-12-18)
+
+- PR #519 (documentation-only evidence update): https://github.com/HOADF-Team/AI-Toolbox/pull/519; merged commit and verified `main` SHA `1dba92a77600e0b047205e0b5fb25203dfed9fcc`.
+- Post-merge CI on that exact SHA: **4/4 completed/success** — Personal-AI-Library compatibility `50292179234`, SBOM/provenance `50292179338`, Security tools `50292179285`, Python quality `50292179478`.
+- The compatibility workflow passed after the docs merge; ISSUE-013 remains `PASSED`.
