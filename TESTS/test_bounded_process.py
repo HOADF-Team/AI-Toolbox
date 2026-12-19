@@ -26,8 +26,8 @@ class BoundedProcessTests(unittest.TestCase):
             timeout=5,
         )
         self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout, "ok\n")
-        self.assertEqual(result.stderr, "warn\n")
+        self.assertEqual(result.stdout.splitlines(), ["ok"])
+        self.assertEqual(result.stderr.splitlines(), ["warn"])
 
     def test_bounds_stdout_and_terminates_child(self) -> None:
         with self.assertRaises(ProcessOutputLimitError):

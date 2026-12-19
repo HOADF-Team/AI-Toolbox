@@ -1,7 +1,7 @@
 # ISSUE-011 — Windows child-process tree cleanup boundary
 
 **Тип:** platform hardening observation; уязвимость не подтверждена  
-**Статус:** OBSERVATION — Windows support not declared; platform scope unresolved  
+**Статус:** FIXED — Windows process-tree cleanup implemented; PR checks / post-merge verification pending  
 **Компонент:** `scripts/bounded_process.py`, callers in inventory / preflight / runtime archive CLI  
 **Базовый SHA проверки:** `45ab66216a47b14bb799e483827a59662568316c`
 
@@ -73,3 +73,43 @@ This behavior is confirmed by the implementation and documented `subprocess.Pope
 **Решение владельца:** по состоянию на 2026-12-19 вопрос включения Windows в официальный платформенный контракт отложен; это не является ни заявлением о поддержке Windows, ни решением объявить продукт POSIX-only.
 
 **Итог:** новых дефектов и регрессий в рамках этой повторной проверки не обнаружено. Runtime-код и тесты не менялись; Windows Job Objects и Windows-specific tests не добавлялись, поскольку платформа не включена в подтверждённый scope. Статус остаётся **OBSERVATION**, Windows support — **NOT DECLARED / NOT VERIFIED**. Вернуться к реализации только после отдельного решения о платформенной политике.
+
+
+## Windows runtime diagnostic (2026-12-19, PR #529)
+
+**Environment:** GitHub-hosted windows-latest runner, Microsoft Windows Server 2025 (10.0.26100), CPython 3.12.10.
+
+- Added TESTS/test_bounded_process_windows.py, a Windows-only audit probe. It starts a leader and a grandchild that inherits the capture handles, times out the leader, checks the grandchild process handle, and always cleans up the intentionally surviving grandchild with taskkill.
+- Added a windows-process-audit job to .github/workflows/python-quality.yml; it runs both the existing bounded-process tests and the Windows-specific diagnostic.
+- The existing focused suite initially exposed a test portability issue: text output used Windows CRLF, while the test asserted Unix LF. The assertions now compare splitlines(); no runtime behavior was changed.
+- On the corrected PR head, TESTS.test_bounded_process: 14 tests, 10 passed, 4 POSIX-only tests skipped.
+- TESTS.test_bounded_process_windows: 1 test passed. The probe confirmed that after the wrapper times out and terminates the direct child, the grandchild is still running. The probe then terminated that grandchild in its cleanup block.
+- Evidence: Python quality workflow run 50505152316, Windows job 155836958519; Windows job completed successfully. This successful diagnostic means the known limitation was reproduced, not fixed.
+- The initial failed Windows baseline run was corrected only for newline portability and rerun successfully. The runtime file scripts/bounded_process.py remains unchanged.
+
+**Итог:** Windows runtime behavior is now dynamically tested and the process-tree cleanup gap is confirmed. ISSUE-011 remains OBSERVATION; Windows support remains NOT DECLARED / NOT VERIFIED. If the owner includes Windows in the supported platform scope, the next engineering task is to implement reliable process-tree containment/termination and replace this observation probe with positive regression tests. Do not mark the cleanup behavior PASSED.
+
+
+## Реализация Windows process-tree cleanup (2026-12-19, PR #529)
+
+**Решение по scope:** реализована и проверяется поддержка Windows именно для run_bounded_process. Это не означает, что все инструменты и интеграции AI-Toolbox в целом уже подтверждены для Windows.
+
+**Изменение первопричины:**
+- На Windows создаётся Job Object с JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE.
+- Дочерний процесс создаётся с CREATE_SUSPENDED, назначается в Job Object, и только после успешного назначения его первичный поток возобновляется. Это не оставляет окна, в котором дочерний процесс мог бы создать потомка до включения группового контроля.
+- Для завершения используется TerminateJobObject; закрытие Job Object дополнительно обеспечивает остановку всех оставшихся процессов.
+- Группа завершается при тайм-ауте, превышении лимита вывода и штатном завершении лидера. POSIX process-group поведение оставлено без изменения.
+- Если создание/назначение Job Object или возобновление потока не удаётся, запуск завершается ошибкой, а не переходит к небезопасному прямому process.kill() fallback.
+
+**Регрессионные проверки:**
+- Windows runner: GitHub-hosted Windows Server 2025, CPython 3.12.10.
+- Существующий focused suite: 14 тестов, 10 passed, 4 POSIX-only skipped.
+- Новые Windows regression tests: **3/3 passed**:
+  1. Потомок, создаваемый сразу после старта процесса, завершается при timeout родителя.
+  2. Потомок завершается при превышении лимита вывода.
+  3. Потомок, удерживающий stdout/stderr, завершается после штатного выхода лидера.
+- Windows job: workflow run 50506389180, job 155840788361.
+- На PR head cea2e83f471ae01557cb30c98c8d269cd1f7f9b2 все обязательные проверки PR завершились успешно: Python quality 50506389180, Security tools 50506389191, Validate catalog 50506389195, Trading engines smoke 50506389139. Python quality включает Ruff, mypy и полный Linux unit suite; отдельный Windows job завершился успешно.
+- Ранее неудачные CI попытки были промежуточными: они выявили несовместимость platform-specific ctypes typing и ошибки тестовой фикстуры. Исправления включены в текущий head; неудачные попытки не считаются результатом текущей версии.
+
+**Статус:** FIXED — реализация и Windows regression tests готовы. Окончательный статус PASSED выставить только после успешного завершения всех PR checks, merge и успешного post-merge CI на точном новом main SHA.
