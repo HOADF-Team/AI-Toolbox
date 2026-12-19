@@ -99,9 +99,10 @@ class _WindowsProcessJob:
             raise self._win_error(error)
 
     def assign(self, process: subprocess.Popen[Any]) -> None:
+        import ctypes
         from ctypes import wintypes
 
-        class ThreadEntry32(self._ctypes.Structure):
+        class ThreadEntry32(ctypes.Structure):
             _fields_ = [
                 ("dwSize", wintypes.DWORD),
                 ("cntUsage", wintypes.DWORD),
