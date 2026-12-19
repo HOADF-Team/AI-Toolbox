@@ -11,7 +11,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from bounded_process import run_bounded_process  # noqa: E402
+from bounded_process import (  # noqa: E402
+    ProcessOutputLimitError,
+    run_bounded_process,
+)
 
 
 @unittest.skipUnless(os.name == "nt", "Windows Job Object regression tests")
@@ -86,6 +89,32 @@ class WindowsProcessTreeTests(unittest.TestCase):
                 run_bounded_process(
                     [sys.executable, "-c", leader_code],
                     timeout=1.5,
+                )
+
+            self._assert_process_exited(self._read_grandchild_pid(pid_file))
+
+    def test_output_limit_terminates_grandchild(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            pid_file = Path(directory) / "grandchild.pid"
+            grandchild = self._grandchild_program(pid_file)
+            leader_code = "\\n".join(
+                [
+                    "import pathlib,subprocess,sys,time",
+                    f"subprocess.Popen([sys.executable, '-c', {grandchild!r}])",
+                    "deadline=time.monotonic()+5",
+                    f"pid_file=pathlib.Path({str(pid_file)!r})",
+                    "while not pid_file.exists() and time.monotonic()<deadline:",
+                    "    time.sleep(0.05)",
+                    "print('x' * 4096, flush=True)",
+                    "time.sleep(30)",
+                ]
+            )
+
+            with self.assertRaises(ProcessOutputLimitError):
+                run_bounded_process(
+                    [sys.executable, "-c", leader_code],
+                    max_output_bytes=128,
+                    timeout=5,
                 )
 
             self._assert_process_exited(self._read_grandchild_pid(pid_file))
