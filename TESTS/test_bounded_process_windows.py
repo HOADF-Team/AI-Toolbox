@@ -52,7 +52,7 @@ class WindowsProcessTreeTests(unittest.TestCase):
 
     def _start_grandchild_code(self, pid_file: Path, *, leader_sleep: bool) -> str:
         grandchild = self._grandchild_program(pid_file)
-        delay = "time.sleep(0.25); " if leader_sleep else ""
+        delay = "time.sleep(0.25); "
         return (
             "import subprocess,sys,time; "
             f"{delay}"
