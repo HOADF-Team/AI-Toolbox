@@ -254,131 +254,133 @@ def run_bounded_process(
             windows_job.close()
         raise
     assert process is not None
-    stdout_stream = process.stdout
-    stderr_stream = process.stderr
-    assert stdout_stream is not None and stderr_stream is not None
-    output = {"stdout": bytearray(), "stderr": bytearray()}
-    exceeded = threading.Event()
+    try:
+        stdout_stream = process.stdout
+        stderr_stream = process.stderr
+        assert stdout_stream is not None and stderr_stream is not None
+        output = {"stdout": bytearray(), "stderr": bytearray()}
+        exceeded = threading.Event()
 
-    def kill_process_tree() -> None:
-        try:
-            if os.name == "posix":
-                os.killpg(process.pid, signal.SIGKILL)
-            elif windows_job is not None:
-                windows_job.terminate()
-            else:
-                process.kill()
-        except OSError:
-            pass
-
-    def terminate() -> None:
-        exceeded.set()
-        kill_process_tree()
-
-    def drain(stream: BinaryIO, name: str) -> None:
-        buffer = output[name]
-        while True:
-            chunk = cast(BufferedReader, stream).read1(_READ_CHUNK_BYTES)
-            if not chunk:
-                return
-            if len(buffer) + len(chunk) > max_output_bytes:
-                terminate()
-                return
-            buffer.extend(chunk)
-
-    def write_input() -> None:
-        if process.stdin is None:
-            return
-        try:
-            if input:
-                process.stdin.write(input)
-                process.stdin.flush()
-        except (BrokenPipeError, OSError):
-            pass
-        finally:
+        def kill_process_tree() -> None:
             try:
-                process.stdin.close()
+                if os.name == "posix":
+                    os.killpg(process.pid, signal.SIGKILL)
+                elif windows_job is not None:
+                    windows_job.terminate()
+                else:
+                    process.kill()
             except OSError:
                 pass
 
-    readers = [
-        threading.Thread(target=drain, args=(stdout_stream, "stdout"), daemon=True),
-        threading.Thread(target=drain, args=(stderr_stream, "stderr"), daemon=True),
-    ]
-    for reader in readers:
-        reader.start()
-    writer = None
-    if input is not None:
-        writer = threading.Thread(target=write_input, daemon=True)
-        writer.start()
+        def terminate() -> None:
+            exceeded.set()
+            kill_process_tree()
 
-    def join_workers() -> bool:
-        workers = ([writer] if writer is not None else []) + readers
-        cleanup_timeout = timeout
-        if cleanup_timeout is None and exceeded.is_set():
-            # Output overflow is itself a termination condition; do not let an
-            # escaped descendant keep the capture threads alive indefinitely.
-            cleanup_timeout = 1.0
-        deadline = (
-            None if cleanup_timeout is None
-            else time.monotonic() + cleanup_timeout
-        )
-        for worker in workers:
-            if deadline is None:
-                worker.join()
-            else:
-                remaining = max(0.0, deadline - time.monotonic())
-                worker.join(min(remaining, threading.TIMEOUT_MAX))
-        return any(worker.is_alive() for worker in workers)
+        def drain(stream: BinaryIO, name: str) -> None:
+            buffer = output[name]
+            while True:
+                chunk = cast(BufferedReader, stream).read1(_READ_CHUNK_BYTES)
+                if not chunk:
+                    return
+                if len(buffer) + len(chunk) > max_output_bytes:
+                    terminate()
+                    return
+                buffer.extend(chunk)
 
-    def close_finished_streams() -> None:
-        for stream, reader in zip((stdout_stream, stderr_stream), readers):
-            if not reader.is_alive():
-                stream.close()
+        def write_input() -> None:
+            if process.stdin is None:
+                return
+            try:
+                if input:
+                    process.stdin.write(input)
+                    process.stdin.flush()
+            except (BrokenPipeError, OSError):
+                pass
+            finally:
+                try:
+                    process.stdin.close()
+                except OSError:
+                    pass
 
-    try:
-        returncode = process.wait(timeout=timeout)
-        # A successful leader may still leave background descendants holding
-        # inherited pipes or running after the bounded command has completed.
-        kill_process_tree()
-    except subprocess.TimeoutExpired as exc:
-        kill_process_tree()
-        process.wait()
-        join_workers()
+        readers = [
+            threading.Thread(target=drain, args=(stdout_stream, "stdout"), daemon=True),
+            threading.Thread(target=drain, args=(stderr_stream, "stderr"), daemon=True),
+        ]
+        for reader in readers:
+            reader.start()
+        writer = None
+        if input is not None:
+            writer = threading.Thread(target=write_input, daemon=True)
+            writer.start()
+
+        def join_workers() -> bool:
+            workers = ([writer] if writer is not None else []) + readers
+            cleanup_timeout = timeout
+            if cleanup_timeout is None and exceeded.is_set():
+                # Output overflow is itself a termination condition; do not let an
+                # escaped descendant keep the capture threads alive indefinitely.
+                cleanup_timeout = 1.0
+            deadline = (
+                None if cleanup_timeout is None
+                else time.monotonic() + cleanup_timeout
+            )
+            for worker in workers:
+                if deadline is None:
+                    worker.join()
+                else:
+                    remaining = max(0.0, deadline - time.monotonic())
+                    worker.join(min(remaining, threading.TIMEOUT_MAX))
+            return any(worker.is_alive() for worker in workers)
+
+        def close_finished_streams() -> None:
+            for stream, reader in zip((stdout_stream, stderr_stream), readers):
+                if not reader.is_alive():
+                    stream.close()
+
+        try:
+            returncode = process.wait(timeout=timeout)
+            # A successful leader may still leave background descendants holding
+            # inherited pipes or running after the bounded command has completed.
+            kill_process_tree()
+        except subprocess.TimeoutExpired as exc:
+            kill_process_tree()
+            process.wait()
+            join_workers()
+            close_finished_streams()
+            raise subprocess.TimeoutExpired(
+                list(command),
+                timeout if timeout is not None else 0.0,
+                output=bytes(output["stdout"]),
+                stderr=bytes(output["stderr"]),
+            ) from exc
+
+        workers_alive = join_workers()
         close_finished_streams()
-        raise subprocess.TimeoutExpired(
-            list(command),
-            timeout if timeout is not None else 0.0,
-            output=bytes(output["stdout"]),
-            stderr=bytes(output["stderr"]),
-        ) from exc
+        if exceeded.is_set():
+            raise ProcessOutputLimitError("process_output_limit_exceeded")
+        if workers_alive:
+            # A descendant can deliberately detach from the process group while
+            # retaining inherited pipes. Never let reader/writer joins defeat the
+            # caller's timeout; leave daemon workers to finish when those handles
+            # are eventually closed by the descendant.
+            raise subprocess.TimeoutExpired(
+                list(command),
+                timeout if timeout is not None else 0.0,
+                output=bytes(output["stdout"]),
+                stderr=bytes(output["stderr"]),
+            )
 
-    workers_alive = join_workers()
-    close_finished_streams()
-    if exceeded.is_set():
-        raise ProcessOutputLimitError("process_output_limit_exceeded")
-    if workers_alive:
-        # A descendant can deliberately detach from the process group while
-        # retaining inherited pipes. Never let reader/writer joins defeat the
-        # caller's timeout; leave daemon workers to finish when those handles
-        # are eventually closed by the descendant.
-        raise subprocess.TimeoutExpired(
-            list(command),
-            timeout if timeout is not None else 0.0,
-            output=bytes(output["stdout"]),
-            stderr=bytes(output["stderr"]),
-        )
-
-    stdout: Any = bytes(output["stdout"])
-    stderr: Any = bytes(output["stderr"])
-    if text:
-        stdout = stdout.decode("utf-8", errors="replace")
-        stderr = stderr.decode("utf-8", errors="replace")
-    completed = subprocess.CompletedProcess(list(command), returncode, stdout, stderr)
-    if check and returncode != 0:
-        raise subprocess.CalledProcessError(
-            returncode, list(command), output=stdout, stderr=stderr
-        )
-    if windows_job is not None:
-        windows_job.close()
-    return completed
+        stdout: Any = bytes(output["stdout"])
+        stderr: Any = bytes(output["stderr"])
+        if text:
+            stdout = stdout.decode("utf-8", errors="replace")
+            stderr = stderr.decode("utf-8", errors="replace")
+        completed = subprocess.CompletedProcess(list(command), returncode, stdout, stderr)
+        if check and returncode != 0:
+            raise subprocess.CalledProcessError(
+                returncode, list(command), output=stdout, stderr=stderr
+            )
+        return completed
+    finally:
+        if windows_job is not None:
+            windows_job.close()
