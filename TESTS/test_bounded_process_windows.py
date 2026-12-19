@@ -96,15 +96,12 @@ class WindowsProcessTreeTests(unittest.TestCase):
     def test_output_limit_terminates_grandchild(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             pid_file = Path(directory) / "grandchild.pid"
-            grandchild = self._grandchild_program(pid_file)
-            leader_code = "\n".join(
+            grandchild = "import time; time.sleep(30)"
+            leader_code = "\\n".join(
                 [
                     "import pathlib,subprocess,sys,time",
-                    f"subprocess.Popen([sys.executable, '-c', {grandchild!r}])",
-                    "deadline=time.monotonic()+5",
-                    f"pid_file=pathlib.Path({str(pid_file)!r})",
-                    "while not pid_file.exists() and time.monotonic()<deadline:",
-                    "    time.sleep(0.05)",
+                    f"child=subprocess.Popen([sys.executable, '-c', {grandchild!r}])",
+                    f"pathlib.Path({str(pid_file)!r}).write_text(str(child.pid))",
                     "print('x' * 4096, flush=True)",
                     "time.sleep(30)",
                 ]
@@ -118,6 +115,7 @@ class WindowsProcessTreeTests(unittest.TestCase):
                 )
 
             self._assert_process_exited(self._read_grandchild_pid(pid_file))
+
 
     def test_successful_leader_exit_terminates_grandchild_holding_pipes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
