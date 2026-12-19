@@ -81,6 +81,7 @@ class _WindowsProcessJob:
         self._handle = self._kernel32.CreateJobObjectW(None, None)
         if not self._handle:
             raise ctypes.WinError(ctypes.get_last_error())
+        self._lock = threading.Lock()
 
         limits = ExtendedLimitInformation()
         # Closing the final Job Object handle must terminate every assigned process.
@@ -106,14 +107,17 @@ class _WindowsProcessJob:
 
     def terminate(self) -> None:
         # Closing the kill-on-close job also covers an API termination failure.
-        if self._handle:
-            self._kernel32.TerminateJobObject(self._handle, 1)
-            self.close()
+        with self._lock:
+            if self._handle:
+                self._kernel32.TerminateJobObject(self._handle, 1)
+                self._kernel32.CloseHandle(self._handle)
+                self._handle = None
 
     def close(self) -> None:
-        if self._handle:
-            self._kernel32.CloseHandle(self._handle)
-            self._handle = None
+        with self._lock:
+            if self._handle:
+                self._kernel32.CloseHandle(self._handle)
+                self._handle = None
 
 
 def run_bounded_process(
