@@ -52,22 +52,24 @@ class WindowsProcessTreeTests(unittest.TestCase):
 
     def _start_grandchild_code(self, pid_file: Path, *, leader_sleep: bool) -> str:
         grandchild = self._grandchild_program(pid_file)
-        delay = "time.sleep(0.25); "
-        return (
-            "import pathlib,subprocess,sys,time; "
-            f"{delay}"
-            f"subprocess.Popen([sys.executable, '-c', {grandchild!r}]); "
-            + (
-                "time.sleep(30)"
-                if leader_sleep
-                else (
-                    "deadline=time.monotonic()+5; "
-                    f"pid_file=pathlib.Path({str(pid_file)!r}); "
-                    "while not pid_file.exists() and time.monotonic()<deadline: time.sleep(0.05); "
-                    "print('leader finished', flush=True)"
-                )
+        lines = [
+            "import pathlib,subprocess,sys,time",
+            "time.sleep(0.25)",
+            f"subprocess.Popen([sys.executable, '-c', {grandchild!r}])",
+        ]
+        if leader_sleep:
+            lines.append("time.sleep(30)")
+        else:
+            lines.extend(
+                [
+                    "deadline=time.monotonic()+5",
+                    f"pid_file=pathlib.Path({str(pid_file)!r})",
+                    "while not pid_file.exists() and time.monotonic()<deadline:",
+                    "    time.sleep(0.05)",
+                    "print('leader finished', flush=True)",
+                ]
             )
-        )
+        return "\\n".join(lines)
 
     def _read_grandchild_pid(self, pid_file: Path) -> int:
         deadline = time.monotonic() + 5
