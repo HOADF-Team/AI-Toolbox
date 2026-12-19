@@ -96,7 +96,7 @@ class _WindowsProcessJob:
         ):
             error = self._get_last_error()
             self.close()
-            raise ctypes.WinError(error)
+            raise self._win_error(error)
 
     def assign(self, process: subprocess.Popen[Any]) -> None:
         from ctypes import wintypes
