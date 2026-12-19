@@ -101,11 +101,80 @@ class _WindowsProcessJob:
     def assign(self, process: subprocess.Popen[Any]) -> None:
         from ctypes import wintypes
 
+        class ThreadEntry32(self._ctypes.Structure):
+            _fields_ = [
+                ("dwSize", wintypes.DWORD),
+                ("cntUsage", wintypes.DWORD),
+                ("th32ThreadID", wintypes.DWORD),
+                ("th32OwnerProcessID", wintypes.DWORD),
+                ("tpBasePri", self._ctypes.c_long),
+                ("tpDeltaPri", self._ctypes.c_long),
+                ("dwFlags", wintypes.DWORD),
+            ]
+
         process_handle = wintypes.HANDLE(getattr(process, "_handle"))
         if not self._kernel32.AssignProcessToJobObject(self._handle, process_handle):
             error = self._get_last_error()
             self.close()
             raise self._win_error(error)
+
+        # Popen created the process suspended. Resume its primary thread only
+        # after Job Object assignment, closing the child-spawn race.
+        self._kernel32.CreateToolhelp32Snapshot.argtypes = (
+            wintypes.DWORD, wintypes.DWORD
+        )
+        self._kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        self._kernel32.Thread32First.argtypes = (
+            wintypes.HANDLE, self._ctypes.POINTER(ThreadEntry32)
+        )
+        self._kernel32.Thread32First.restype = wintypes.BOOL
+        self._kernel32.Thread32Next.argtypes = (
+            wintypes.HANDLE, self._ctypes.POINTER(ThreadEntry32)
+        )
+        self._kernel32.Thread32Next.restype = wintypes.BOOL
+        self._kernel32.OpenThread.argtypes = (
+            wintypes.DWORD, wintypes.BOOL, wintypes.DWORD
+        )
+        self._kernel32.OpenThread.restype = wintypes.HANDLE
+        self._kernel32.ResumeThread.argtypes = (wintypes.HANDLE,)
+        self._kernel32.ResumeThread.restype = wintypes.DWORD
+
+        snapshot = self._kernel32.CreateToolhelp32Snapshot(0x00000004, 0)
+        invalid_handle = self._ctypes.c_void_p(-1).value
+        if not snapshot or snapshot == invalid_handle:
+            error = self._get_last_error()
+            self.close()
+            raise self._win_error(error)
+        try:
+            entry = ThreadEntry32()
+            entry.dwSize = self._ctypes.sizeof(entry)
+            found_thread = self._kernel32.Thread32First(
+                snapshot, self._ctypes.byref(entry)
+            )
+            while found_thread:
+                if entry.th32OwnerProcessID == process.pid:
+                    thread_handle = self._kernel32.OpenThread(
+                        0x0002, False, entry.th32ThreadID
+                    )  # THREAD_SUSPEND_RESUME
+                    if not thread_handle:
+                        error = self._get_last_error()
+                        self.close()
+                        raise self._win_error(error)
+                    try:
+                        if self._kernel32.ResumeThread(thread_handle) == 0xFFFFFFFF:
+                            error = self._get_last_error()
+                            self.close()
+                            raise self._win_error(error)
+                    finally:
+                        self._kernel32.CloseHandle(thread_handle)
+                    return
+                found_thread = self._kernel32.Thread32Next(
+                    snapshot, self._ctypes.byref(entry)
+                )
+            self.close()
+            raise RuntimeError("windows_process_primary_thread_not_found")
+        finally:
+            self._kernel32.CloseHandle(snapshot)
 
     def terminate(self) -> None:
         # Closing the kill-on-close job also covers an API termination failure.
@@ -170,6 +239,7 @@ def run_bounded_process(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             start_new_session=os.name == "posix",
+            creationflags=0x00000004 if windows_job is not None else 0,
         )
         if windows_job is not None:
             # Assign before starting capture workers so all subsequently spawned
