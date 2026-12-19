@@ -105,8 +105,10 @@ class _WindowsProcessJob:
             raise self._ctypes.WinError(error)
 
     def terminate(self) -> None:
-        # The process may already have exited; cleanup must remain idempotent.
-        self._kernel32.TerminateJobObject(self._handle, 1)
+        # Closing the kill-on-close job also covers an API termination failure.
+        if self._handle:
+            self._kernel32.TerminateJobObject(self._handle, 1)
+            self.close()
 
     def close(self) -> None:
         if self._handle:
