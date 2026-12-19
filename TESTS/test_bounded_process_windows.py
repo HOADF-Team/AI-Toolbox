@@ -69,7 +69,7 @@ class WindowsProcessTreeTests(unittest.TestCase):
                     "print('leader finished', flush=True)",
                 ]
             )
-        return "\\n".join(lines)
+        return "\n".join(lines)
 
     def _read_grandchild_pid(self, pid_file: Path) -> int:
         deadline = time.monotonic() + 5
