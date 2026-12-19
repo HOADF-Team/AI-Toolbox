@@ -56,3 +56,20 @@ This behavior is confirmed by the implementation and documented `subprocess.Pope
 - если Windows вне scope — явно задокументировать POSIX-only гарантию и поведение/ограничения на других ОС.
 
 До этого runtime code остаётся без изменений, finding остаётся OBSERVATION, а Windows cleanup не считается PASSED.
+
+## Повторная проверка на актуальном main (2026-12-19)
+
+**Baseline:** `e26814c461d1e6a48f78f8c00e8119a3c3488638` (последний merge — PR #527). Открытых PR на момент проверки нет; post-merge CI на этом SHA — **5/5 completed/success** (Python quality, Security tools smoke tests, Validate catalog, Personal-AI-Library compatibility, SBOM/provenance).
+
+Повторно проверены текущие версии:
+- `scripts/bounded_process.py` (blob `a879195c57c6b485e460eefed8329b9705072ec5`);
+- `TESTS/test_bounded_process.py` (blob `ed1b96352c7e72e3b4eadbe777b77e78cb006c88`);
+- `pyproject.toml` (blob `a412f3ed6a90a5a9735b6e59cecf8bcb9069e369`);
+- `.github/workflows/python-quality.yml` (blob `5ba9e84a89f113f4b981774448f4c7002758960c`);
+- `README.md` (blob `f6c26388c4bb52b422f3b6cb88499acd14e5bdaa`).
+
+**Подтверждение реализации:** Windows fallback по-прежнему вызывает `process.kill()`; process-group cleanup после нормального завершения и тесты потомков по-прежнему ограничены POSIX. Python quality workflow использует только `ubuntu-latest`. README и `pyproject.toml` не объявляют Windows поддерживаемой ОС. Тестовый набор в CI на текущем main прошёл в составе Python quality, но это Linux-run и не является Windows runtime evidence.
+
+**Решение владельца:** по состоянию на 2026-12-19 вопрос включения Windows в официальный платформенный контракт отложен; это не является ни заявлением о поддержке Windows, ни решением объявить продукт POSIX-only.
+
+**Итог:** новых дефектов и регрессий в рамках этой повторной проверки не обнаружено. Runtime-код и тесты не менялись; Windows Job Objects и Windows-specific tests не добавлялись, поскольку платформа не включена в подтверждённый scope. Статус остаётся **OBSERVATION**, Windows support — **NOT DECLARED / NOT VERIFIED**. Вернуться к реализации только после отдельного решения о платформенной политике.
