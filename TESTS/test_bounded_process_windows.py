@@ -14,10 +14,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from bounded_process import run_bounded_process  # noqa: E402
 
 
-@unittest.skipUnless(os.name == "nt", "Windows process-tree diagnostic")
-class WindowsProcessTreeAuditTests(unittest.TestCase):
+@unittest.skipUnless(os.name == "nt", "Windows Job Object regression tests")
+class WindowsProcessTreeTests(unittest.TestCase):
     @staticmethod
-    def _is_process_running(pid: int) -> bool:
+    def _assert_process_exited(pid: int, timeout: float = 5) -> None:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.OpenProcess.argtypes = (ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)
         kernel32.OpenProcess.restype = ctypes.c_void_p
@@ -29,61 +29,70 @@ class WindowsProcessTreeAuditTests(unittest.TestCase):
         synchronize = 0x00100000
         handle = kernel32.OpenProcess(synchronize, False, pid)
         if not handle:
-            return False
+            # A process that has already exited may no longer be openable.
+            return
         try:
-            # WAIT_TIMEOUT means the process object is still running.
-            return kernel32.WaitForSingleObject(handle, 0) == 0x00000102
+            wait_object_0 = 0
+            result = kernel32.WaitForSingleObject(handle, int(timeout * 1000))
+            if result != wait_object_0:
+                raise AssertionError(
+                    f"descendant process {pid} remained alive after Job Object cleanup "
+                    f"(WaitForSingleObject={result:#x})"
+                )
         finally:
             kernel32.CloseHandle(handle)
 
-    def test_audit_current_fallback_leaves_grandchild_alive(self) -> None:
-        """Reproduce the known gap; replace this diagnostic after implementing cleanup."""
+    @staticmethod
+    def _grandchild_program(pid_file: Path) -> str:
+        return (
+            "import os,pathlib,time; "
+            f"pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid())); "
+            "time.sleep(30)"
+        )
+
+    def _start_grandchild_code(self, pid_file: Path, *, leader_sleep: bool) -> str:
+        grandchild = self._grandchild_program(pid_file)
+        delay = "time.sleep(0.25); " if leader_sleep else ""
+        return (
+            "import subprocess,sys,time; "
+            f"{delay}"
+            f"subprocess.Popen([sys.executable, '-c', {grandchild!r}]); "
+            + ("time.sleep(30)" if leader_sleep else "print('leader finished', flush=True)")
+        )
+
+    def _read_grandchild_pid(self, pid_file: Path) -> int:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not pid_file.exists():
+            time.sleep(0.05)
+        self.assertTrue(pid_file.exists(), "grandchild did not publish its PID")
+        return int(pid_file.read_text(encoding="utf-8"))
+
+    def test_timeout_terminates_grandchild(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             pid_file = Path(directory) / "grandchild.pid"
-            grandchild_code = (
-                "import os,pathlib,sys,time; "
-                f"pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid())); "
-                "time.sleep(30)"
-            )
-            leader_code = (
-                "import subprocess,sys,time; "
-                f"subprocess.Popen([sys.executable, '-c', {grandchild_code!r}]); "
-                "time.sleep(30)"
-            )
-            grandchild_pid: int | None = None
-            try:
-                with self.assertRaises(subprocess.TimeoutExpired):
-                    run_bounded_process(
-                        [sys.executable, "-c", leader_code],
-                        timeout=0.75,
-                    )
+            leader_code = self._start_grandchild_code(pid_file, leader_sleep=True)
 
-                deadline = time.monotonic() + 5
-                while time.monotonic() < deadline and not pid_file.exists():
-                    time.sleep(0.05)
-                self.assertTrue(pid_file.exists(), "grandchild did not publish its PID")
-                grandchild_pid = int(pid_file.read_text(encoding="utf-8"))
-
-                self.assertTrue(
-                    self._is_process_running(grandchild_pid),
-                    "The current Windows fallback unexpectedly terminated the grandchild; "
-                    "replace this diagnostic with a positive regression assertion.",
+            with self.assertRaises(subprocess.TimeoutExpired):
+                run_bounded_process(
+                    [sys.executable, "-c", leader_code],
+                    timeout=1.5,
                 )
-            finally:
-                # The audit intentionally reproduces an orphan; always clean it up.
-                if grandchild_pid is None and pid_file.exists():
-                    try:
-                        grandchild_pid = int(pid_file.read_text(encoding="utf-8"))
-                    except ValueError:
-                        grandchild_pid = None
-                if grandchild_pid is not None:
-                    subprocess.run(
-                        ["taskkill", "/PID", str(grandchild_pid), "/T", "/F"],
-                        capture_output=True,
-                        text=True,
-                        timeout=5,
-                        check=False,
-                    )
+
+            self._assert_process_exited(self._read_grandchild_pid(pid_file))
+
+    def test_successful_leader_exit_terminates_grandchild_holding_pipes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            pid_file = Path(directory) / "grandchild.pid"
+            leader_code = self._start_grandchild_code(pid_file, leader_sleep=False)
+
+            result = run_bounded_process(
+                [sys.executable, "-c", leader_code],
+                text=True,
+                timeout=5,
+            )
+
+            self.assertEqual(result.stdout.splitlines(), ["leader finished"])
+            self._assert_process_exited(self._read_grandchild_pid(pid_file))
 
 
 if __name__ == "__main__":
