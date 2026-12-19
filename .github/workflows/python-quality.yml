@@ -49,5 +49,5 @@ jobs:
           python-version: "3.12"
       - name: Run bounded-process baseline tests
         run: python -m unittest TESTS.test_bounded_process -v
-      - name: Reproduce Windows descendant-cleanup observation
+      - name: Run Windows process-tree regression tests
         run: python -m unittest TESTS.test_bounded_process_windows -v
