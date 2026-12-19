@@ -1,7 +1,7 @@
 # ISSUE-011 — Windows child-process tree cleanup boundary
 
 **Тип:** platform hardening observation; уязвимость не подтверждена  
-**Статус:** FIXED — Windows process-tree cleanup implemented; PR checks / post-merge verification pending  
+**Статус:** PASSED — Windows process-tree cleanup implemented and verified on PR and post-merge CI  
 **Компонент:** `scripts/bounded_process.py`, callers in inventory / preflight / runtime archive CLI  
 **Базовый SHA проверки:** `45ab66216a47b14bb799e483827a59662568316c`
 
@@ -112,4 +112,20 @@ This behavior is confirmed by the implementation and documented `subprocess.Pope
 - На PR head cea2e83f471ae01557cb30c98c8d269cd1f7f9b2 все обязательные проверки PR завершились успешно: Python quality 50506389180, Security tools 50506389191, Validate catalog 50506389195, Trading engines smoke 50506389139. Python quality включает Ruff, mypy и полный Linux unit suite; отдельный Windows job завершился успешно.
 - Ранее неудачные CI попытки были промежуточными: они выявили несовместимость platform-specific ctypes typing и ошибки тестовой фикстуры. Исправления включены в текущий head; неудачные попытки не считаются результатом текущей версии.
 
-**Статус:** FIXED — реализация и Windows regression tests готовы. Окончательный статус PASSED выставить только после успешного завершения всех PR checks, merge и успешного post-merge CI на точном новом main SHA.
+**Статус:** PASSED — реализация, Windows regression tests, PR CI и post-merge CI успешно завершены.
+
+
+## Post-merge verification (2026-12-19)
+
+- PR #529 merged by squash; merge commit and confirmed main SHA: ad13a3f689d6a2fd933cbdf8d93b132179d25c52.
+- Post-merge CI on that exact main SHA: **6/6 completed/success**:
+  - Python quality: run 50506850951; includes Ruff, mypy, full Linux unit suite and Windows bounded-process job 155842216440.
+  - Security tools smoke tests: run 50506850974.
+  - Validate catalog: run 50506851023.
+  - Validate Personal-AI-Library compatibility: run 50506850957.
+  - SBOM and build provenance attestations: run 50506850960.
+  - Trading engines smoke tests: run 50506850911.
+- Windows bounded-process regression tests on the post-merge main commit: **3/3 passed**; focused baseline: 10 passed, 4 POSIX-only skipped.
+- No open PRs at post-merge verification.
+- Final ISSUE-011 status: **PASSED** for Windows process-tree cleanup in run_bounded_process. This does not certify every AI-Toolbox tool or integration as Windows-compatible.
+
