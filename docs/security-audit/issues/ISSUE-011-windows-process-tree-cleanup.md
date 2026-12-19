@@ -104,11 +104,12 @@ This behavior is confirmed by the implementation and documented `subprocess.Pope
 **Регрессионные проверки:**
 - Windows runner: GitHub-hosted Windows Server 2025, CPython 3.12.10.
 - Существующий focused suite: 14 тестов, 10 passed, 4 POSIX-only skipped.
-- Новые Windows regression tests: **2/2 passed**:
+- Новые Windows regression tests: **3/3 passed**:
   1. Потомок, создаваемый сразу после старта процесса, завершается при timeout родителя.
-  2. Потомок, удерживающий stdout/stderr, завершается после штатного выхода лидера.
-- Windows job: workflow run 50505934320, job 155839366313.
-- На head b1ce22e8baf90ce9abc8cb07d98ca69ecfa38b6e Ruff и mypy прошли; полный Linux unit suite завершился успешно. Security tools и catalog validation также прошли. Trading engines smoke на момент этой записи ещё выполняется.
+  2. Потомок завершается при превышении лимита вывода.
+  3. Потомок, удерживающий stdout/stderr, завершается после штатного выхода лидера.
+- Windows job: workflow run 50506389180, job 155840788361.
+- На PR head cea2e83f471ae01557cb30c98c8d269cd1f7f9b2 все обязательные проверки PR завершились успешно: Python quality 50506389180, Security tools 50506389191, Validate catalog 50506389195, Trading engines smoke 50506389139. Python quality включает Ruff, mypy и полный Linux unit suite; отдельный Windows job завершился успешно.
 - Ранее неудачные CI попытки были промежуточными: они выявили несовместимость platform-specific ctypes typing и ошибки тестовой фикстуры. Исправления включены в текущий head; неудачные попытки не считаются результатом текущей версии.
 
 **Статус:** FIXED — реализация и Windows regression tests готовы. Окончательный статус PASSED выставить только после успешного завершения всех PR checks, merge и успешного post-merge CI на точном новом main SHA.
