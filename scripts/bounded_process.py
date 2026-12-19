@@ -62,7 +62,9 @@ class _WindowsProcessJob:
             ]
 
         self._ctypes = ctypes
-        self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        self._get_last_error = getattr(ctypes, "get_last_error")
+        self._win_error = getattr(ctypes, "WinError")
+        self._kernel32 = getattr(ctypes, "WinDLL")("kernel32", use_last_error=True)
         self._kernel32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
         self._kernel32.CreateJobObjectW.restype = wintypes.HANDLE
         self._kernel32.SetInformationJobObject.argtypes = (
@@ -80,7 +82,7 @@ class _WindowsProcessJob:
 
         self._handle = self._kernel32.CreateJobObjectW(None, None)
         if not self._handle:
-            raise ctypes.WinError(ctypes.get_last_error())
+            raise self._win_error(self._get_last_error())
         self._lock = threading.Lock()
 
         limits = ExtendedLimitInformation()
@@ -92,7 +94,7 @@ class _WindowsProcessJob:
             ctypes.byref(limits),
             ctypes.sizeof(limits),
         ):
-            error = ctypes.get_last_error()
+            error = self._get_last_error()
             self.close()
             raise ctypes.WinError(error)
 
@@ -101,9 +103,9 @@ class _WindowsProcessJob:
 
         process_handle = wintypes.HANDLE(getattr(process, "_handle"))
         if not self._kernel32.AssignProcessToJobObject(self._handle, process_handle):
-            error = self._ctypes.get_last_error()
+            error = self._get_last_error()
             self.close()
-            raise self._ctypes.WinError(error)
+            raise self._win_error(error)
 
     def terminate(self) -> None:
         # Closing the kill-on-close job also covers an API termination failure.
