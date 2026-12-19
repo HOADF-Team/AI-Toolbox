@@ -97,7 +97,7 @@ class WindowsProcessTreeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             pid_file = Path(directory) / "grandchild.pid"
             grandchild = "import time; time.sleep(30)"
-            leader_code = "\\n".join(
+            leader_code = "\n".join(
                 [
                     "import pathlib,subprocess,sys,time",
                     f"child=subprocess.Popen([sys.executable, '-c', {grandchild!r}])",
