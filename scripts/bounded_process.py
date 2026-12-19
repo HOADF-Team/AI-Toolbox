@@ -21,6 +21,99 @@ class ProcessOutputLimitError(ValueError):
     """Raised when a child process exceeds a captured stream limit."""
 
 
+class _WindowsProcessJob:
+    """Contain a Windows process and its descendants in a kill-on-close Job Object."""
+
+    def __init__(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        class BasicLimitInformation(ctypes.Structure):
+            _fields_ = [
+                ("PerProcessUserTimeLimit", ctypes.c_longlong),
+                ("PerJobUserTimeLimit", ctypes.c_longlong),
+                ("LimitFlags", wintypes.DWORD),
+                ("MinimumWorkingSetSize", ctypes.c_size_t),
+                ("MaximumWorkingSetSize", ctypes.c_size_t),
+                ("ActiveProcessLimit", wintypes.DWORD),
+                ("Affinity", ctypes.c_size_t),
+                ("PriorityClass", wintypes.DWORD),
+                ("SchedulingClass", wintypes.DWORD),
+            ]
+
+        class IoCounters(ctypes.Structure):
+            _fields_ = [
+                ("ReadOperationCount", ctypes.c_ulonglong),
+                ("WriteOperationCount", ctypes.c_ulonglong),
+                ("OtherOperationCount", ctypes.c_ulonglong),
+                ("ReadTransferCount", ctypes.c_ulonglong),
+                ("WriteTransferCount", ctypes.c_ulonglong),
+                ("OtherTransferCount", ctypes.c_ulonglong),
+            ]
+
+        class ExtendedLimitInformation(ctypes.Structure):
+            _fields_ = [
+                ("BasicLimitInformation", BasicLimitInformation),
+                ("IoInfo", IoCounters),
+                ("ProcessMemoryLimit", ctypes.c_size_t),
+                ("JobMemoryLimit", ctypes.c_size_t),
+                ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                ("PeakJobMemoryUsed", ctypes.c_size_t),
+            ]
+
+        self._ctypes = ctypes
+        self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        self._kernel32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+        self._kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+        self._kernel32.SetInformationJobObject.argtypes = (
+            wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD
+        )
+        self._kernel32.SetInformationJobObject.restype = wintypes.BOOL
+        self._kernel32.AssignProcessToJobObject.argtypes = (
+            wintypes.HANDLE, wintypes.HANDLE
+        )
+        self._kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
+        self._kernel32.TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
+        self._kernel32.TerminateJobObject.restype = wintypes.BOOL
+        self._kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        self._kernel32.CloseHandle.restype = wintypes.BOOL
+
+        self._handle = self._kernel32.CreateJobObjectW(None, None)
+        if not self._handle:
+            raise ctypes.WinError(ctypes.get_last_error())
+
+        limits = ExtendedLimitInformation()
+        # Closing the final Job Object handle must terminate every assigned process.
+        limits.BasicLimitInformation.LimitFlags = 0x00002000  # KILL_ON_JOB_CLOSE
+        if not self._kernel32.SetInformationJobObject(
+            self._handle,
+            9,  # JobObjectExtendedLimitInformation
+            ctypes.byref(limits),
+            ctypes.sizeof(limits),
+        ):
+            error = ctypes.get_last_error()
+            self.close()
+            raise ctypes.WinError(error)
+
+    def assign(self, process: subprocess.Popen[Any]) -> None:
+        from ctypes import wintypes
+
+        process_handle = wintypes.HANDLE(getattr(process, "_handle"))
+        if not self._kernel32.AssignProcessToJobObject(self._handle, process_handle):
+            error = self._ctypes.get_last_error()
+            self.close()
+            raise self._ctypes.WinError(error)
+
+    def terminate(self) -> None:
+        # The process may already have exited; cleanup must remain idempotent.
+        self._kernel32.TerminateJobObject(self._handle, 1)
+
+    def close(self) -> None:
+        if self._handle:
+            self._kernel32.CloseHandle(self._handle)
+            self._handle = None
+
+
 def run_bounded_process(
     command: Sequence[str],
     *,
@@ -60,13 +153,28 @@ def run_bounded_process(
     if input is not None and len(input) > MAX_PROCESS_INPUT_BYTES:
         raise ValueError("process_input_limit_exceeded")
 
-    process = subprocess.Popen(
-        list(command),
-        stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        start_new_session=os.name == "posix",
-    )
+    windows_job = _WindowsProcessJob() if os.name == "nt" else None
+    process: subprocess.Popen[Any] | None = None
+    try:
+        process = subprocess.Popen(
+            list(command),
+            stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=os.name == "posix",
+        )
+        if windows_job is not None:
+            # Assign before starting capture workers so all subsequently spawned
+            # descendants inherit the Job Object membership.
+            windows_job.assign(process)
+    except BaseException:
+        if process is not None:
+            process.kill()
+            process.wait()
+        if windows_job is not None:
+            windows_job.close()
+        raise
+    assert process is not None
     stdout_stream = process.stdout
     stderr_stream = process.stderr
     assert stdout_stream is not None and stderr_stream is not None
@@ -77,6 +185,8 @@ def run_bounded_process(
         try:
             if os.name == "posix":
                 os.killpg(process.pid, signal.SIGKILL)
+            elif windows_job is not None:
+                windows_job.terminate()
             else:
                 process.kill()
         except OSError:
@@ -151,8 +261,7 @@ def run_bounded_process(
         returncode = process.wait(timeout=timeout)
         # A successful leader may still leave background descendants holding
         # inherited pipes or running after the bounded command has completed.
-        if os.name == "posix":
-            kill_process_tree()
+        kill_process_tree()
     except subprocess.TimeoutExpired as exc:
         kill_process_tree()
         process.wait()
@@ -191,4 +300,6 @@ def run_bounded_process(
         raise subprocess.CalledProcessError(
             returncode, list(command), output=stdout, stderr=stderr
         )
+    if windows_job is not None:
+        windows_job.close()
     return completed
