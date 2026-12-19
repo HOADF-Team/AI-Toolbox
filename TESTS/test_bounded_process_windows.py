@@ -54,7 +54,6 @@ class WindowsProcessTreeTests(unittest.TestCase):
         grandchild = self._grandchild_program(pid_file)
         lines = [
             "import pathlib,subprocess,sys,time",
-            "time.sleep(0.25)",
             f"subprocess.Popen([sys.executable, '-c', {grandchild!r}])",
         ]
         if leader_sleep:
