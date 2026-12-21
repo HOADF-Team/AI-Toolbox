@@ -398,3 +398,11 @@ Evidence:
 - В этом проходе выполнена проверка upstream release metadata и точных package manifests; `npm audit` и фактический OpenAPI HTTP smoke не запускались, поскольку совместимая безопасная версия upstream пока отсутствует. Runtime/workflow не менялись.
 
 **Результат:** `OBSERVATION`, совместимое upstream исправление не обнаружено. Следующий шаг — повторить только эту upstream-проверку после нового stable Mockoon release; тогда выполнить `npm audit`, проверить фактическое дерево установки и локальный OpenAPI HTTP smoke. Остальные сценарии ISSUE-008 не повторялись.
+
+
+## PR #535 post-merge verification — 2026-12-21
+
+- PR #535 merged successfully; exact resulting `main` SHA: `2ca73ec3e7c2b7ebe1b01b3d4d9c5da757070242`.
+- GitHub Actions queried for the exact merge SHA and `push` event returned five completed successful workflows: Python quality (`50801782723`), Security tools smoke tests (`50801782690`), Trading engines smoke tests (`50801782636`), SBOM and build provenance attestations (`50801782710`), Personal-AI-Library compatibility (`50801782641`).
+- This confirms post-merge CI did run; it corrects the earlier provisional report that no runs were visible at the time of the first query.
+- No runtime or workflow code changed in PR #535. ISSUE-008 remains `OBSERVATION`: the Mockoon/Faker upstream dependency has no compatible fixed release yet. Do not mark the observation `PASSED` or `FAILED` based only on documentation CI.
