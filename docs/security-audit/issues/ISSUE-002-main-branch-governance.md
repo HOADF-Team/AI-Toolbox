@@ -1,7 +1,7 @@
 # ISSUE-002 — Отсутствие защиты main branch
 
 **Тип:** подтверждённая конфигурационная слабость GitHub  
-**Статус:** BLOCKED (finding подтверждён; исправление требует настройки GitHub)  
+**Статус:** PASSED (repository ruleset активен; enforcement наблюдался на реальном PR)  
 **Компонент:** GitHub repository settings — `main` branch protection / rulesets
 
 ## Суть
@@ -120,3 +120,13 @@
 - Запрос `branches/main/protection` возвращает HTTP 403 `Resource not accessible by integration`; эффективные настройки защиты через этот endpoint недоступны текущей интеграции.
 - Все 4 post-merge workflow на точном SHA завершились `completed/success`: Python quality `49863303180`, SBOM/provenance `49863303230`, Personal-AI-Library compatibility `49863303241`, Security tools `49863303302`.
 - Вывод: finding остаётся подтверждённым; статус `BLOCKED`. CI успешен, но обязательные PR/CI правила не применяются без branch protection/ruleset. Изменения настроек не выполнялись; требуется действие владельца репозитория.
+
+
+## Итоговая проверка — 2026-12-21
+
+- Актуальный baseline `main`: `5adef222a47c677c2a2fadd611469eccd453d268`. Открыт PR #532 Dependabot (`ruff` 0.17.7 → 0.17.8); этот PR использован только для наблюдения enforcement, не изменялся и не объединялся.
+- Repository ruleset `30113908` (`Protect main`) подтверждён через GitHub API: `enforcement=active`; target — `refs/heads/main`; правила запрещают deletion и non-fast-forward, требуют PR и четыре обязательных CI contexts: `Ruff and mypy`, `Install and exercise security tools in an isolated runner`, `Validate external Skills mapping`, `Generate, attest and verify source SBOM`. `strict_required_status_checks_policy=true`; bypass actors пусты, `current_user_can_bypass=never`.
+- На PR #532 head `02a6f1d40cd216c9f27a04cc44c3d3748088b5b3` GitHub API вернул `mergeable_state=blocked`. На head присутствовали успешные check-runs `Ruff and mypy`, `Windows bounded-process runtime`, `Install and exercise security tools in an isolated runner`; два обязательных context (`Validate external Skills mapping`, `Generate, attest and verify source SBOM`) отсутствовали. PR оставался заблокированным. Это практическое подтверждение применения required-check policy; PR не объединяли.
+- Branch metadata показывает `protected=false`, но это поле отражает classic branch protection. Оно не отменяет отдельный repository ruleset, который API подтверждает как активный.
+- Все пять push workflows на точном main SHA завершились `completed/success`: SBOM/provenance `50507345922`, Personal-AI-Library compatibility `50507345858`, Security tools `50507345964`, Python quality `50507345877`, Trading engines `50507345861`.
+- **Вывод:** исходная слабость устранена настройкой активного ruleset; обязательные проверки реально блокируют PR при неполном наборе checks. ISSUE-002 — `PASSED` в пределах проверенной конфигурации и наблюдаемого PR.
