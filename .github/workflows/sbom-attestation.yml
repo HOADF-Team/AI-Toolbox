@@ -1,6 +1,7 @@
 name: SBOM and build provenance attestations
 
 on:
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
@@ -13,9 +14,66 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  attest:
+  validate-pr:
     name: Generate, attest and verify source SBOM
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the pull request source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Install pinned Syft and verify the official release checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          cd "$tmp"
+          syft_version="1.57.1"
+          syft_archive="syft_${syft_version}_linux_amd64.tar.gz"
+          checksums_file="syft_${syft_version}_checksums.txt"
+          curl --fail --silent --show-error --location \
+            "https://github.com/anchore/syft/releases/download/v${syft_version}/${syft_archive}" \
+            -o "$syft_archive"
+          curl --fail --silent --show-error --location \
+            "https://github.com/anchore/syft/releases/download/v${syft_version}/${checksums_file}" \
+            -o "$checksums_file"
+          echo "92466b2b1a4695ee908f8a1567f4ff074e0fbb4f34da28463927a2630901fe2c  ${checksums_file}" | sha256sum --check -
+          grep "  ${syft_archive}$" "$checksums_file" | sha256sum --check -
+          mkdir syft-release
+          tar -xzf "$syft_archive" -C syft-release syft
+          sudo install -m 0755 syft-release/syft /usr/local/bin/syft
+          syft version
+
+      - name: Generate and validate unsigned pull-request SBOM
+        shell: bash
+        run: |
+          set -euo pipefail
+          syft dir:. -o cyclonedx-json="$RUNNER_TEMP/AI-Toolbox.sbom.cdx.json"
+          python - "$RUNNER_TEMP/AI-Toolbox.sbom.cdx.json" <<'PY'
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "scripts")
+          from strict_json import loads_strict
+
+          path = Path(sys.argv[1])
+          document = loads_strict(path.read_text(encoding="utf-8"))
+          components = document.get("components")
+          assert isinstance(components, list) and components, "SBOM is empty or invalid"
+          assert document.get("bomFormat") == "CycloneDX", "Unexpected SBOM format"
+          print(f"Validated CycloneDX SBOM: {len(components)} component(s)")
+          PY
+          printf '### Pull request SBOM validation\n- Generated and validated CycloneDX SBOM for this PR commit.\n- This check is unsigned and has read-only permissions; signed attestations are produced only after changes reach main.\n' >> "$GITHUB_STEP_SUMMARY"
+
+  attest:
+    name: Publish signed source SBOM attestations
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
