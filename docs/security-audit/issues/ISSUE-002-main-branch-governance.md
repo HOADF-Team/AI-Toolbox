@@ -1,7 +1,7 @@
 # ISSUE-002 — Отсутствие защиты main branch
 
 **Тип:** подтверждённая конфигурационная слабость GitHub  
-**Статус:** PASSED (repository ruleset активен; enforcement наблюдался на реальном PR)  
+**Статус:** FIXED (правила активны; PR triggers исправлены, CI и enforcement verification pending)  
 **Компонент:** GitHub repository settings — `main` branch protection / rulesets
 
 ## Суть
@@ -122,11 +122,17 @@
 - Вывод: finding остаётся подтверждённым; статус `BLOCKED`. CI успешен, но обязательные PR/CI правила не применяются без branch protection/ruleset. Изменения настроек не выполнялись; требуется действие владельца репозитория.
 
 
-## Итоговая проверка — 2026-12-21
 
-- Актуальный baseline `main`: `5adef222a47c677c2a2fadd611469eccd453d268`. Открыт PR #532 Dependabot (`ruff` 0.17.7 → 0.17.8); этот PR использован только для наблюдения enforcement, не изменялся и не объединялся.
-- Repository ruleset `30113908` (`Protect main`) подтверждён через GitHub API: `enforcement=active`; target — `refs/heads/main`; правила запрещают deletion и non-fast-forward, требуют PR и четыре обязательных CI contexts: `Ruff and mypy`, `Install and exercise security tools in an isolated runner`, `Validate external Skills mapping`, `Generate, attest and verify source SBOM`. `strict_required_status_checks_policy=true`; bypass actors пусты, `current_user_can_bypass=never`.
-- На PR #532 head `02a6f1d40cd216c9f27a04cc44c3d3748088b5b3` GitHub API вернул `mergeable_state=blocked`. На head присутствовали успешные check-runs `Ruff and mypy`, `Windows bounded-process runtime`, `Install and exercise security tools in an isolated runner`; два обязательных context (`Validate external Skills mapping`, `Generate, attest and verify source SBOM`) отсутствовали. PR оставался заблокированным. Это практическое подтверждение применения required-check policy; PR не объединяли.
-- Branch metadata показывает `protected=false`, но это поле отражает classic branch protection. Оно не отменяет отдельный repository ruleset, который API подтверждает как активный.
-- Все пять push workflows на точном main SHA завершились `completed/success`: SBOM/provenance `50507345922`, Personal-AI-Library compatibility `50507345858`, Security tools `50507345964`, Python quality `50507345877`, Trading engines `50507345861`.
-- **Вывод:** исходная слабость устранена настройкой активного ruleset; обязательные проверки реально блокируют PR при неполном наборе checks. ISSUE-002 — `PASSED` в пределах проверенной конфигурации и наблюдаемого PR.
+## Повторная проверка и исправление CI triggers — 2026-12-21
+
+- Ruleset `30113908` подтверждён как `enforcement=active` для `refs/heads/main`. Он требует PR и четыре CI contexts; bypass actors отсутствуют.
+- На PR #532 и первоначальном head PR #533 check-runs показали, что `Validate external Skills mapping` и `Generate, attest and verify source SBOM` не запускаются. Проверка Actions API подтвердила, что на PR head создавались только Python quality, Trading engines smoke tests и Security tools smoke tests.
+- Причина подтверждена исходниками:
+  - `.github/workflows/skills-compatibility.yml` слушал только `push` в `main`, а job имел дополнительное условие `github.ref == 'refs/heads/main'`.
+  - `.github/workflows/sbom-attestation.yml` слушал только `push` в `main`. Он выдаёт `id-token: write` и `attestations: write` для подписания provenance/SBOM, поэтому нельзя просто запускать этот privileged job на PR.
+- Исправление в PR #533:
+  - Skills mapping workflow запускается также на `pull_request`; ограничение job только на main удалено. Workflow остаётся read-only.
+  - SBOM workflow запускает отдельный PR job с тем же required check context, который только генерирует и проверяет CycloneDX SBOM с `contents: read`. Подписывающий job переименован и остаётся только для push в `main` с job-level `id-token: write` и `attestations: write`. PR validation не получает права подписывать attestations.
+- Ruleset и фактический blocking подтверждены, но исправление ещё не PASSED: нужно дождаться PR #533 CI и проверить, что все четыре required contexts появляются и успешно завершаются на одном PR head. До этого PR #533 не объединять.
+- Базовый main SHA: `5adef222a47c677c2a2fadd611469eccd453d268`. PR #532 не изменялся и не объединялся. Post-merge CI на baseline main: 5/5 success (runs `50507345922`, `50507345858`, `50507345964`, `50507345877`, `50507345861`).
+- **Статус ISSUE-002: FIXED, pending CI verification.** Не считать PASSED до успешного прохождения всех четырёх required contexts, merge и post-merge проверки.
