@@ -1,6 +1,7 @@
 name: Validate Personal-AI-Library compatibility
 
 on:
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
@@ -15,7 +16,6 @@ concurrency:
 jobs:
   validate:
     name: Validate external Skills mapping
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -1,7 +1,7 @@
 # ISSUE-002 — Отсутствие защиты main branch
 
 **Тип:** подтверждённая конфигурационная слабость GitHub  
-**Статус:** BLOCKED (finding подтверждён; исправление требует настройки GitHub)  
+**Статус:** FIXED (правила активны; PR triggers исправлены, CI и enforcement verification pending)  
 **Компонент:** GitHub repository settings — `main` branch protection / rulesets
 
 ## Суть
@@ -120,3 +120,19 @@
 - Запрос `branches/main/protection` возвращает HTTP 403 `Resource not accessible by integration`; эффективные настройки защиты через этот endpoint недоступны текущей интеграции.
 - Все 4 post-merge workflow на точном SHA завершились `completed/success`: Python quality `49863303180`, SBOM/provenance `49863303230`, Personal-AI-Library compatibility `49863303241`, Security tools `49863303302`.
 - Вывод: finding остаётся подтверждённым; статус `BLOCKED`. CI успешен, но обязательные PR/CI правила не применяются без branch protection/ruleset. Изменения настроек не выполнялись; требуется действие владельца репозитория.
+
+
+
+## Повторная проверка и исправление CI triggers — 2026-12-21
+
+- Ruleset `30113908` подтверждён как `enforcement=active` для `refs/heads/main`. Он требует PR и четыре CI contexts; bypass actors отсутствуют.
+- На PR #532 и первоначальном head PR #533 check-runs показали, что `Validate external Skills mapping` и `Generate, attest and verify source SBOM` не запускаются. Проверка Actions API подтвердила, что на PR head создавались только Python quality, Trading engines smoke tests и Security tools smoke tests.
+- Причина подтверждена исходниками:
+  - `.github/workflows/skills-compatibility.yml` слушал только `push` в `main`, а job имел дополнительное условие `github.ref == 'refs/heads/main'`.
+  - `.github/workflows/sbom-attestation.yml` слушал только `push` в `main`. Он выдаёт `id-token: write` и `attestations: write` для подписания provenance/SBOM, поэтому нельзя просто запускать этот privileged job на PR.
+- Исправление в PR #533:
+  - Skills mapping workflow запускается также на `pull_request`; ограничение job только на main удалено. Workflow остаётся read-only.
+  - SBOM workflow запускает отдельный PR job с тем же required check context, который только генерирует и проверяет CycloneDX SBOM с `contents: read`. Подписывающий job переименован и остаётся только для push в `main` с job-level `id-token: write` и `attestations: write`. PR validation не получает права подписывать attestations.
+- Ruleset и фактический blocking подтверждены, но исправление ещё не PASSED: нужно дождаться PR #533 CI и проверить, что все четыре required contexts появляются и успешно завершаются на одном PR head. До этого PR #533 не объединять.
+- Базовый main SHA: `5adef222a47c677c2a2fadd611469eccd453d268`. PR #532 не изменялся и не объединялся. Post-merge CI на baseline main: 5/5 success (runs `50507345922`, `50507345858`, `50507345964`, `50507345877`, `50507345861`).
+- **Статус ISSUE-002: FIXED, pending CI verification.** Не считать PASSED до успешного прохождения всех четырёх required contexts, merge и post-merge проверки.
