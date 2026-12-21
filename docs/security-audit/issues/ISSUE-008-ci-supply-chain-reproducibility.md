@@ -385,3 +385,16 @@ Evidence:
 
 - Текущий AI-Toolbox main на момент проверки: `3e2f4ed5e929115ec2a1021e28b03313898d7e6f`; в `.github/workflows/` находится 20 workflow-файлов. Предыдущая консолидированная статическая проверка охватывала 19 файлов; дополнительный `skills-compatibility.yml` проверен отдельно: workflow и job имеют только `contents: read`, `actions/checkout` закреплён полным commit SHA, `persist-credentials: false`; внешний Personal-AI-Library клонируется как validation input, а точный resolved commit записывается в job summary. Дополнительных write permissions или runtime dependencies не обнаружено. Это не заменяет повторный полный review всех 20 файлов на одном SHA.
 - Upstream recheck: latest stable Mockoon release остаётся `v9.11.0` (2026-12-03); `packages/commons-server/package.json` закрепляет `@faker-js/faker` на `9.9.0`. Совместимый stable release с исправленной зависимостью не обнаружен. Изменений в workflow и runtime не внесено; ISSUE-008 остаётся `OBSERVATION`.
+
+
+## Повторная upstream-проверка Mockoon/Faker — 2026-12-21
+
+- Проверен актуальный workflow AI-Toolbox на main `72daee8fa08a259c9ffd2661b51d3219e0f9526d`: `.github/workflows/mockoon-smoke.yml` устанавливает `@mockoon/cli@9.10.0`, запускает импорт/валидацию OpenAPI и локальный HTTP smoke на loopback.
+- Проверен официальный latest stable release Mockoon через GitHub Releases API: `v9.11.0`, опубликован 2026-12-03. Более нового stable release API не возвращает.
+- Точные upstream manifests на tag `v9.11.0`: `@mockoon/cli` зависит от `@mockoon/commons-server@9.11.0`; manifest `packages/commons-server/package.json` по-прежнему закрепляет `@faker-js/faker@9.9.0`. Для сравнения, manifest `v9.10.0` также закрепляет Faker `9.9.0`. Следовательно, обновление текущего workflow с CLI 9.10.0 до 9.11.0 не устраняет advisory.
+- GitHub Security Advisory `GHSA-qxc2-j82w-r537` указывает affected versions `<=10.4.0`, patched version `10.5.0`. Mockoon latest stable пока не перешёл на исправленную версию.
+- Не обновлять workflow до 9.11.0 под видом security fix и не добавлять npm override на Faker 10.x без upstream compatibility evidence: это могло бы создать неподтверждённое сочетание зависимостей. Не добавлять lockfile, фиксирующий известную уязвимую транзитивную версию.
+- Источники: [Mockoon v9.11.0 release](https://github.com/mockoon/mockoon/releases/tag/v9.11.0), [v9.11.0 commons-server manifest](https://github.com/mockoon/mockoon/blob/v9.11.0/packages/commons-server/package.json), [v9.10.0 commons-server manifest](https://github.com/mockoon/mockoon/blob/v9.10.0/packages/commons-server/package.json), [Faker advisory](https://github.com/advisories/GHSA-qxc2-j82w-r537).
+- В этом проходе выполнена проверка upstream release metadata и точных package manifests; `npm audit` и фактический OpenAPI HTTP smoke не запускались, поскольку совместимая безопасная версия upstream пока отсутствует. Runtime/workflow не менялись.
+
+**Результат:** `OBSERVATION`, совместимое upstream исправление не обнаружено. Следующий шаг — повторить только эту upstream-проверку после нового stable Mockoon release; тогда выполнить `npm audit`, проверить фактическое дерево установки и локальный OpenAPI HTTP smoke. Остальные сценарии ISSUE-008 не повторялись.
