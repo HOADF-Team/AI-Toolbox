@@ -1,7 +1,7 @@
 # ISSUE-002 — Отсутствие защиты main branch
 
 **Тип:** подтверждённая конфигурационная слабость GitHub  
-**Статус:** FIXED (правила активны; PR triggers исправлены, CI и enforcement verification pending)  
+**Статус:** PASSED (ruleset enforcement и обязательные проверки подтверждены на PR и после объединения)  
 **Компонент:** GitHub repository settings — `main` branch protection / rulesets
 
 ## Суть
@@ -136,3 +136,15 @@
 - Ruleset и фактический blocking подтверждены, но исправление ещё не PASSED: нужно дождаться PR #533 CI и проверить, что все четыре required contexts появляются и успешно завершаются на одном PR head. До этого PR #533 не объединять.
 - Базовый main SHA: `5adef222a47c677c2a2fadd611469eccd453d268`. PR #532 не изменялся и не объединялся. Post-merge CI на baseline main: 5/5 success (runs `50507345922`, `50507345858`, `50507345964`, `50507345877`, `50507345861`).
 - **Статус ISSUE-002: FIXED, pending CI verification.** Не считать PASSED до успешного прохождения всех четырёх required contexts, merge и post-merge проверки.
+
+
+## Итоговая проверка — 2026-12-21
+
+- PR #533 успешно объединён; merge commit и подтверждённый актуальный `main`: `efe65ee55f3457f1e9bcd3735bc32342cbe74580`.
+- Ruleset `30113908` повторно прочитан после объединения: `enforcement=active`, target `refs/heads/main`, обязательны PR и четыре status contexts; список bypass actors пуст.
+- На PR head `28b289a9c23a827a1a1566bd38b6a9e23463a679` все четыре обязательные проверки завершились успешно: Ruff and mypy; Install and exercise security tools in an isolated runner; Validate external Skills mapping; Generate, attest and verify source SBOM.
+- Подписание SBOM/provenance на PR намеренно пропущено. Вместо него на PR выполняется отдельная read-only unsigned SBOM validation с `contents: read`; привилегированная подпись остаётся только в push-to-main job.
+- Post-merge CI на точном SHA `efe65ee55f3457f1e9bcd3735bc32342cbe74580`: **5/5 completed/success** — Python quality (`50793404790`), Security tools smoke tests (`50793404772`), Trading engines smoke tests (`50793404683`), SBOM and build provenance attestations (`50793404695`), Personal-AI-Library compatibility (`50793404646`).
+- GitHub подтверждает, что `main` указывает на merge SHA; PR #533 закрыт как merged.
+- **Вывод: ISSUE-002 PASSED.** Подтверждено применение PR-only updates и успешных обязательных проверок. Ограничение: проверка не доказывает безопасность всех остальных настроек репозитория.
+- Следующая доступная задача: ISSUE-008 — повторно оценить зависимость Mockoon/Faker после появления совместимого upstream release; до этого не выполнять бесполезные повторные проверки.
