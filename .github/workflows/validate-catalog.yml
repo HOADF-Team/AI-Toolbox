@@ -29,8 +29,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Check out public Personal-AI-Library main branch
-        # Validate against the merged, canonical Skills catalog.
-        run: git clone --depth 1 --branch main https://github.com/HOADF-Team/Personal-AI-Library.git Personal-AI-Library
+        # Validate against the merged, canonical Skills catalog and record its exact revision.
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch main https://github.com/HOADF-Team/Personal-AI-Library.git Personal-AI-Library
+          skills_commit="$(git -C Personal-AI-Library rev-parse HEAD)"
+          [[ "$skills_commit" =~ ^[0-9a-f]{40}$ ]]
+          printf '### External Skills validation input\n- Repository: `HOADF-Team/Personal-AI-Library`\n- Commit: `%s`\n- Role: validation input only; not packaged as a runtime dependency\n' "$skills_commit" >> "$GITHUB_STEP_SUMMARY"
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
