@@ -146,6 +146,25 @@ class HandoffPayloadSchemaTests(unittest.TestCase):
         self.assertEqual(report["status"], "failed")
         self.assertIn("artifact_0_invalid_stage_id", report["errors"])
 
+    def test_workflow_required_fields_must_match_schema_registry(self) -> None:
+        added = copy.deepcopy(self.workflow)
+        added["stages"][0]["required_fields"].append("field_missing_from_schema")
+        report = validate_stage_payloads(added, self.interfaces, self.schemas, self.artifacts)
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("crypto-security:required_fields_schema_mismatch", report["errors"])
+
+        removed = copy.deepcopy(self.workflow)
+        removed["stages"][0]["required_fields"].remove("risk")
+        report = validate_stage_payloads(removed, self.interfaces, self.schemas, self.artifacts)
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("crypto-security:required_fields_schema_mismatch", report["errors"])
+
+        malformed = copy.deepcopy(self.workflow)
+        malformed["stages"][0]["required_fields"] = ["risk", []]
+        report = validate_stage_payloads(malformed, self.interfaces, self.schemas, self.artifacts)
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("crypto-security:invalid_required_fields", report["errors"])
+
     def test_missing_and_unexpected_stage_artifacts_fail(self) -> None:
         missing = copy.deepcopy(self.artifacts[:-1])
         report = self.report(missing)
