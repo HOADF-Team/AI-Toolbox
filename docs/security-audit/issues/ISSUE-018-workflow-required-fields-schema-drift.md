@@ -1,7 +1,7 @@
 # ISSUE-018 — Workflow required fields can drift from payload schemas
 
 **Type:** confirmed validation-contract consistency defect  
-**Status:** FIXED (PR validation pending)  
+**Status:** PASSED  
 **Component:** `scripts/handoff_payload_schemas.py`, `validate_stage_payloads()`, `CATALOG/workflows/workflows.json`, `CATALOG/handoff-payload-schemas.json`
 
 ## Finding
@@ -18,10 +18,10 @@ Workflow stages declare `required_fields`, but the field-level payload validator
 ## Evidence and validation
 
 - Baseline main: `b7c079d97236276628e509b490b86c132ca0b733`.
-- Branch: `fix/handoff-required-fields-schema-consistency`.
-- Changed files: `scripts/handoff_payload_schemas.py`, `TESTS/test_handoff_payload_schemas.py`, this issue card.
-- Focused and CI results: pending PR validation.
-- Status remains FIXED until required PR checks and post-merge CI pass.
+- Fix PR [#547](https://github.com/HOADF-Team/AI-Toolbox/pull/547) squash-merged.
+- Verified merge/main SHA: `ecfbf611f194cd24ba27815db68da63db041dc1d`.
+- Regression tests cover required fields added/removed only in workflow and malformed required-field entries.
+- All 5 required PR checks passed; post-merge CI on exact main SHA: 5/5 success.
 
 ## Scope
 
