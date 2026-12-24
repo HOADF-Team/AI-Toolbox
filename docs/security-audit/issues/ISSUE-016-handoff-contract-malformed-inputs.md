@@ -1,7 +1,7 @@
 # ISSUE-016 — Malformed handoff contracts can crash the validator
 
 **Type:** confirmed input-validation / fail-closed robustness defect  
-**Status:** FIXED (PR validation pending)  
+**Status:** PASSED  
 **Component:** `scripts/handoff_contract.py::validate_handoff_chain`, `scripts/validate_handoff_chain.py::main`
 
 ## Root cause
@@ -21,10 +21,10 @@ This is a robustness and input-validation defect in a local file-based validator
 ## Evidence and validation
 
 - Baseline main: `a95696e792b9d19c96db834143d2cd471e81b278`.
-- Branch: `fix/handoff-contract-malformed-inputs`.
-- Changed files: `scripts/handoff_contract.py`, `scripts/validate_handoff_chain.py`, `TESTS/test_handoff_contract.py`.
-- Focused and full test results: pending PR CI, including an explicit regression that empty workflows cannot pass.
-- Status remains FIXED until the tests and required checks pass and post-merge CI is confirmed.
+- Fix PR [#545](https://github.com/HOADF-Team/AI-Toolbox/pull/545) squash-merged.
+- Verified merge/main SHA: `635ae13e0fd93613f9b6bd3bb8140b3187a70a52`.
+- Regression tests cover malformed contract/stage/artifact/rule structures, empty workflows, and CLI rejection before artifact path access.
+- All 5 required PR checks passed; post-merge CI on exact main SHA: 5/5 success.
 
 ## Scope
 
