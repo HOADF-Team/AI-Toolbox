@@ -161,6 +161,8 @@ def verify_integrity_bundle(
     """Verify payload/evidence hashes, Ed25519 signature, and optional RFC 3161 time proof."""
     if not isinstance(envelope, dict) or not isinstance(bundle, dict):
         raise IntegrityVerificationError("envelope_and_bundle_must_be_objects")
+    if bundle.get("bundle_version") != "1.0":
+        raise IntegrityVerificationError("unsupported_integrity_bundle_version")
     if not isinstance(require_trusted_timestamp, bool):
         raise IntegrityVerificationError("invalid_require_trusted_timestamp_policy")
     if not isinstance(require_tsa_revocation, bool):
