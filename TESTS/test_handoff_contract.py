@@ -180,6 +180,11 @@ class GenericHandoffContractTests(unittest.TestCase):
         self.assertEqual(report["status"], "failed")
         self.assertIn("artifact_objects", report["errors"])
 
+    def test_empty_contract_cannot_pass_handoff_validation(self) -> None:
+        report = validate_handoff_chain({"stages": []}, [], {})
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("stages_non_empty", report["errors"])
+
     def test_cli_rejects_non_object_stage_before_artifact_path_access(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
