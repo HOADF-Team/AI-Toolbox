@@ -1,7 +1,7 @@
 # ISSUE-020 — Duplicate handoff rule identifiers make validation reports ambiguous
 
 **Type:** confirmed validation/report-integrity defect  
-**Status:** FIXED (PR validation pending)  
+**Status:** PASSED  
 **Component:** `scripts/handoff_contract.py`
 
 ## Finding
@@ -21,9 +21,13 @@ The generic handoff validator accepted multiple rules with the same non-empty `i
 - Baseline main: `64b422425c69405d19b718c0b8e66b139b0370c5`.
 - Reproduction: append a second rule using the first rule's ID; prior validator emitted two checks with the same ID and did not reject the contract for identifier duplication.
 - Branch: `fix/handoff-contract-unique-rule-ids`.
-- Changed files: `scripts/handoff_contract.py`, `TESTS/test_handoff_contract.py`, this issue card.
-- Focused and CI results: pending PR validation. The PR was extended to cover cross-namespace collisions; wait for the refreshed required checks. Do not mark PASSED before successful required checks and post-merge CI.
+- Fix PR: [#549](https://github.com/HOADF-Team/AI-Toolbox/pull/549), squash-merged.
+- Fix merge / verified main SHA: `96b2e012696514c81a8eb06d8f58965e3d0ac59a`.
+- Changed implementation and regression tests: `scripts/handoff_contract.py`, `TESTS/test_handoff_contract.py`.
+- Regression coverage: duplicate rule IDs, collision with generated stage-check IDs, and collision with a caller-supplied diagnostic ID.
+- PR validation on final head `28fbc0b75e4225e31fdab8c371c8ada0ceadaacd`: all 5 required workflows completed successfully; signed publication job was skipped as expected for a pull request.
+- Post-merge CI on exact main SHA `96b2e012696514c81a8eb06d8f58965e3d0ac59a`: all 5 workflows completed successfully — Python quality, security tools, catalog validation, Personal-AI-Library compatibility, and SBOM/build provenance.
 
 ## Scope
 
-This finding concerns uniqueness of declarative rule IDs and their report entries. Stage IDs and artifact references have separate existing uniqueness checks.
+This finding concerns uniqueness of declarative rule IDs and their report entries. Stage IDs and artifact references have separate existing uniqueness checks. PASSED applies to this finding and its regression/CI evidence; it is not a statement that the entire handoff subsystem or repository is free of defects.
