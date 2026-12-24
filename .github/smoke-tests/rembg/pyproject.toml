@@ -6,6 +6,7 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
   "rembg[cpu,cli]==2.0.88",
   "meteorjson[orjson]==3.13.0",
+  "pillow==13.1.0.dev0",
 ]
 
 [dependency-groups]
@@ -16,3 +17,6 @@ audit = [
 [tool.uv]
 package = false
 exclude-dependencies = ["orjson"]
+
+[tool.uv.sources]
+pillow = { git = "https://github.com/python-pillow/Pillow", rev = "f1d7ae17507a9131ee5f7599dd045a6ef4d40e08" }
