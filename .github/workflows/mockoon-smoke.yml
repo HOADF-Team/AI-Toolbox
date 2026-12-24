@@ -41,6 +41,7 @@ jobs:
           echo "$GITHUB_WORKSPACE/.github/smoke-tests/mockoon-cli/node_modules/.bin" >> "$GITHUB_PATH"
           npm ls @mockoon/cli @mockoon/commons-server @faker-js/faker
           npm audit --audit-level=high
+          npm run test:faker-security
           ./node_modules/.bin/mockoon-cli --version
           node --version
           cd ../../..
@@ -116,3 +117,11 @@ jobs:
           assert isinstance(data.get("message"), str), data
           print("Mockoon OpenAPI mock HTTP response schema: PASS")
           PY
+
+      - name: Preserve npm-generated lockfile for review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mockoon-smoke-package-lock
+          path: .github/smoke-tests/mockoon-cli/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
