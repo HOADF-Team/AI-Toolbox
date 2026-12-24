@@ -447,7 +447,8 @@ def verify_runtime_archive(
         root = Path(archive_root)
         if root.is_symlink() or not root.is_dir():
             raise RuntimeArchiveError("archive_root_must_be_directory")
-        root = root.resolve(strict=True)
+        # Keep the caller's path intact: descriptor-relative traversal below
+        # must reject symlinks in every component, including parent directories.
     files = _archive_files(root)
     if len(files) - 1 > MAX_ARCHIVE_FILES:
         raise RuntimeArchiveError("archive_file_count_limit_exceeded")
