@@ -406,3 +406,13 @@ Evidence:
 - GitHub Actions queried for the exact merge SHA and `push` event returned five completed successful workflows: Python quality (`50801782723`), Security tools smoke tests (`50801782690`), Trading engines smoke tests (`50801782636`), SBOM and build provenance attestations (`50801782710`), Personal-AI-Library compatibility (`50801782641`).
 - This confirms post-merge CI did run; it corrects the earlier provisional report that no runs were visible at the time of the first query.
 - No runtime or workflow code changed in PR #535. ISSUE-008 remains `OBSERVATION`: the Mockoon/Faker upstream dependency has no compatible fixed release yet. Do not mark the observation `PASSED` or `FAILED` based only on documentation CI.
+
+## Upstream recheck — Mockoon v9.12.0 — 2026-12-24
+
+- Checked the official Mockoon GitHub Releases API. Latest stable release is `v9.12.0`, published 2026-12-21; it is not a prerelease or draft.
+- Reviewed the exact `v9.12.0` upstream manifests for `@mockoon/cli` and `@mockoon/commons-server`. The CLI depends on `@mockoon/commons-server@9.12.0`; that package still pins `@faker-js/faker@9.9.0`.
+- The exact v9.12.0 source therefore retains the previously identified vulnerable Faker dependency. The release does not provide the compatible upstream fix needed to safely update this smoke workflow.
+- AI-Toolbox `.github/workflows/mockoon-smoke.yml` still pins `@mockoon/cli@9.10.0`; it performs OpenAPI import/validation and a local loopback HTTP smoke. No workflow/runtime change was made.
+- Do not upgrade to Mockoon 9.12.0 as a security fix, add a forced Faker 10.x override, or commit a lockfile that freezes the known affected transitive version without upstream compatibility evidence.
+- This pass checked release metadata and exact upstream manifests only. `npm audit`, dependency installation/tree inspection, and the OpenAPI HTTP smoke were not run because the latest stable upstream still carries the affected dependency.
+- Result remains `OBSERVATION`: no AI-Toolbox runtime vulnerability or compromise is established. Recheck after a later Mockoon stable release changes the Faker dependency; then run targeted `npm audit`, inspect the resolved dependency tree, and execute the local OpenAPI HTTP smoke.
