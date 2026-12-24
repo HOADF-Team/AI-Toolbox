@@ -6,11 +6,13 @@ on:
     branches: [main]
     paths:
       - "TOOLS/api-mocking/mockoon-cli/**"
+      - ".github/smoke-tests/mockoon-cli/**"
       - "scripts/inventory.py"
       - ".github/workflows/mockoon-smoke.yml"
   pull_request:
     paths:
       - "TOOLS/api-mocking/mockoon-cli/**"
+      - ".github/smoke-tests/mockoon-cli/**"
       - "scripts/inventory.py"
       - ".github/workflows/mockoon-smoke.yml"
 
