@@ -38,12 +38,16 @@ def _matches_type(value: Any, expected: str) -> bool:
 def _validate_value(value: Any, spec: dict[str, Any], path: str) -> list[str]:
     errors: list[str] = []
     expected = spec.get("type")
-    if expected not in _TYPES:
+    if not isinstance(expected, str) or expected not in _TYPES:
         return [f"{path}:unsupported_type"]
     if not _matches_type(value, expected):
         return [f"{path}:expected_{expected}"]
-    if "enum" in spec and value not in spec["enum"]:
-        errors.append(f"{path}:value_not_in_enum")
+    if "enum" in spec:
+        enum_values = spec["enum"]
+        if not isinstance(enum_values, list) or not enum_values:
+            errors.append(f"{path}:invalid_enum_schema")
+        elif value not in enum_values:
+            errors.append(f"{path}:value_not_in_enum")
     if expected == "array" and "items" in spec:
         item_spec = spec["items"]
         if not isinstance(item_spec, dict):
@@ -54,7 +58,11 @@ def _validate_value(value: Any, spec: dict[str, Any], path: str) -> list[str]:
     if expected == "object":
         properties = spec.get("properties", {})
         required = spec.get("required", [])
-        if not isinstance(properties, dict) or not isinstance(required, list):
+        if (
+            not isinstance(properties, dict)
+            or not isinstance(required, list)
+            or any(not isinstance(name, str) for name in required)
+        ):
             errors.append(f"{path}:invalid_object_schema")
         else:
             for name in required:
@@ -68,7 +76,6 @@ def _validate_value(value: Any, spec: dict[str, Any], path: str) -> list[str]:
                         errors.extend(_validate_value(value[name], child_spec, f"{path}.{name}"))
     return errors
 
-
 def _validate_schema_spec(spec: Any, path: str) -> list[str]:
     """Validate the supported schema subset without validating an instance."""
     if not isinstance(spec, dict):
@@ -78,7 +85,7 @@ def _validate_schema_spec(spec: Any, path: str) -> list[str]:
     if unknown:
         errors.append(f"{path}:unsupported_schema_keywords:{sorted(unknown)}")
     expected = spec.get("type")
-    if expected not in _TYPES:
+    if not isinstance(expected, str) or expected not in _TYPES:
         return errors + [f"{path}:unsupported_type"]
     if "enum" in spec:
         values = spec["enum"]
@@ -113,7 +120,6 @@ def _validate_schema_spec(spec: Any, path: str) -> list[str]:
             if missing:
                 errors.append(f"{path}:required_property_not_declared:{missing}")
     return errors
-
 
 def validate_payload_schemas(catalog: dict[str, Any]) -> dict[str, Any]:
     errors: list[str] = []
@@ -157,56 +163,151 @@ def validate_stage_payloads(
     workflow: dict[str, Any], interfaces: dict[str, Any], schemas: dict[str, Any],
     artifacts: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    interface_map = {entry.get("skill_id"): entry for entry in interfaces.get("interfaces", []) if isinstance(entry, dict)}
+    """Validate a complete stage-to-artifact handoff; malformed inputs fail closed."""
     errors: list[str] = []
     checks: list[dict[str, Any]] = []
-    by_stage = {item.get("stage"): item for item in artifacts if isinstance(item, dict)}
-    if len(by_stage) != len(artifacts):
-        errors.append("duplicate_or_invalid_stage_artifact")
+    workflow_id = workflow.get("workflow_id", "unnamed") if isinstance(workflow, dict) else "unnamed"
 
-    for stage in workflow.get("stages", []):
-        if not isinstance(stage, dict):
-            errors.append("invalid_workflow_stage")
-            continue
-        stage_id = stage.get("id")
-        iface = interface_map.get(stage.get("skill_id"))
-        artifact = by_stage.get(stage_id)
-        if iface is None or artifact is None:
-            errors.append(f"{stage_id}:missing_interface_or_payload")
-            continue
-        declared = stage.get("produces")
-        if not isinstance(declared, list):
-            errors.append(f"{stage_id}:missing_declared_outputs")
-            continue
-        allowed = set(iface.get("produces", []))
-        for artifact_type in declared:
-            schema_fields = [entry for entry in schemas.get("artifacts", [])
-                             if isinstance(entry, dict) and entry.get("artifact_type") == artifact_type]
-            supported = artifact_type in allowed and bool(schema_fields)
-            checks.append({"id": f"{stage_id}.{artifact_type}.schema_exists", "passed": supported})
-            if not supported:
-                errors.append(f"{stage_id}:{artifact_type}:missing_or_unsupported_schema")
+    if not isinstance(workflow, dict):
+        errors.append("workflow_must_be_object")
+    if not isinstance(interfaces, dict):
+        errors.append("interfaces_catalog_must_be_object")
+    if not isinstance(artifacts, list):
+        errors.append("stage_artifacts_must_be_array")
+    if errors:
+        return {"schema_version": "1.0", "workflow_id": workflow_id,
+                "status": "failed", "checks": checks, "errors": errors}
+
+    schema_report = validate_payload_schemas(schemas)
+    if schema_report["status"] != "passed":
+        errors.extend(f"schema_catalog:{error}" for error in schema_report["errors"])
+        return {"schema_version": "1.0", "workflow_id": workflow_id,
+                "status": "failed", "checks": checks, "errors": errors}
+
+    stages = workflow.get("stages")
+    if not isinstance(stages, list) or not stages:
+        errors.append("workflow_stages_must_be_non_empty_array")
+
+    interface_entries = interfaces.get("interfaces")
+    if not isinstance(interface_entries, list) or not interface_entries:
+        errors.append("interfaces_must_be_non_empty_array")
+
+    interface_map: dict[str, dict[str, Any]] = {}
+    if isinstance(interface_entries, list):
+        for index, entry in enumerate(interface_entries):
+            if not isinstance(entry, dict):
+                errors.append(f"interface_{index}_must_be_object")
                 continue
-            for field_schema in schema_fields:
-                field = field_schema["field"]
-                required = field_schema.get("required", True)
-                if field not in artifact:
-                    if required:
-                        errors.append(f"{stage_id}.{artifact_type}.{field}:missing_required")
-                        checks.append({"id": f"{stage_id}.{field}.present", "passed": False})
+            skill_id = entry.get("skill_id")
+            produces = entry.get("produces")
+            if not isinstance(skill_id, str) or not skill_id:
+                errors.append(f"interface_{index}_invalid_skill_id")
+                continue
+            if skill_id in interface_map:
+                errors.append(f"duplicate_interface_skill_id:{skill_id}")
+                continue
+            if (
+                not isinstance(produces, list)
+                or not produces
+                or any(not isinstance(item, str) or not item for item in produces)
+                or len(produces) != len(set(produces))
+            ):
+                errors.append(f"{skill_id}:invalid_interface_produces")
+                continue
+            interface_map[skill_id] = entry
+
+    by_stage: dict[str, dict[str, Any]] = {}
+    if isinstance(artifacts, list):
+        for index, item in enumerate(artifacts):
+            if not isinstance(item, dict):
+                errors.append(f"artifact_{index}_must_be_object")
+                continue
+            stage_id = item.get("stage")
+            if not isinstance(stage_id, str) or not stage_id:
+                errors.append(f"artifact_{index}_invalid_stage_id")
+                continue
+            if stage_id in by_stage:
+                errors.append(f"duplicate_stage_artifact:{stage_id}")
+                continue
+            by_stage[stage_id] = item
+
+    schema_by_type: dict[str, list[dict[str, Any]]] = {}
+    for entry in schemas["artifacts"]:
+        schema_by_type.setdefault(entry["artifact_type"], []).append(entry)
+
+    seen_stage_ids: set[str] = set()
+    if isinstance(stages, list):
+        for index, stage in enumerate(stages):
+            if not isinstance(stage, dict):
+                errors.append(f"workflow_stage_{index}_must_be_object")
+                continue
+            stage_id = stage.get("id")
+            skill_id = stage.get("skill_id")
+            declared = stage.get("produces")
+            if not isinstance(stage_id, str) or not stage_id:
+                errors.append(f"workflow_stage_{index}_invalid_id")
+                continue
+            if stage_id in seen_stage_ids:
+                errors.append(f"duplicate_workflow_stage:{stage_id}")
+                continue
+            seen_stage_ids.add(stage_id)
+            if not isinstance(skill_id, str) or not skill_id:
+                errors.append(f"{stage_id}:invalid_skill_id")
+                continue
+            iface = interface_map.get(skill_id)
+            if iface is None:
+                errors.append(f"{stage_id}:missing_skill_interface")
+                continue
+            if (
+                not isinstance(declared, list)
+                or not declared
+                or any(not isinstance(item, str) or not item for item in declared)
+                or len(declared) != len(set(declared))
+            ):
+                errors.append(f"{stage_id}:invalid_declared_outputs")
+                continue
+            allowed = set(iface["produces"])
+            artifact = by_stage.get(stage_id)
+            if artifact is None:
+                errors.append(f"{stage_id}:missing_stage_artifact")
+                continue
+            for artifact_type in declared:
+                supported = artifact_type in allowed and bool(schema_by_type.get(artifact_type))
+                checks.append({"id": f"{stage_id}.{artifact_type}.schema_exists",
+                               "passed": supported})
+                if not supported:
+                    errors.append(f"{stage_id}:{artifact_type}:missing_or_unsupported_schema")
                     continue
-                spec = {key: value for key, value in field_schema.items()
-                        if key not in {"artifact_type", "field", "required"}}
-                field_errors = _validate_value(artifact[field], spec, f"{stage_id}.{field}")
-                checks.append({"id": f"{stage_id}.{field}.valid", "passed": not field_errors,
-                               "errors": field_errors})
-                errors.extend(field_errors)
-    return {"schema_version": "1.0", "workflow_id": workflow.get("workflow_id", "unnamed"),
+                for field_schema in schema_by_type[artifact_type]:
+                    field = field_schema["field"]
+                    required = field_schema.get("required", True)
+                    if field not in artifact:
+                        if required:
+                            errors.append(f"{stage_id}.{artifact_type}.{field}:missing_required")
+                            checks.append({"id": f"{stage_id}.{field}.present", "passed": False})
+                        continue
+                    spec = {key: value for key, value in field_schema.items()
+                            if key not in {"artifact_type", "field", "required"}}
+                    field_errors = _validate_value(artifact[field], spec, f"{stage_id}.{field}")
+                    checks.append({"id": f"{stage_id}.{field}.valid", "passed": not field_errors,
+                                   "errors": field_errors})
+                    errors.extend(field_errors)
+
+    expected_stage_ids = seen_stage_ids
+    actual_stage_ids = set(by_stage)
+    if actual_stage_ids != expected_stage_ids:
+        missing = sorted(expected_stage_ids - actual_stage_ids)
+        unexpected = sorted(actual_stage_ids - expected_stage_ids)
+        if missing:
+            errors.append(f"missing_stage_artifacts:{missing}")
+        if unexpected:
+            errors.append(f"unexpected_stage_artifacts:{unexpected}")
+
+    return {"schema_version": "1.0", "workflow_id": workflow_id,
             "status": "passed" if not errors else "failed", "checks": checks, "errors": errors,
             "limitations": ["Validates declared fields and primitive/nested types only.",
                             "Does not execute Skills, validate reasoning, or grant permissions.",
                             "Payload provenance and semantic accuracy require separate verification."]}
-
 
 def load_json(path: Path) -> dict[str, Any]:
     raw = read_regular_file(
