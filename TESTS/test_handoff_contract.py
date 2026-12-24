@@ -5,6 +5,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "TESTS" / "fixtures" / "inter-skill-demo"
 sys.path.insert(0, str(ROOT / "scripts"))
 from handoff_contract import validate_handoff_chain  # noqa: E402
-from validate_handoff_chain import read_object  # noqa: E402
+from validate_handoff_chain import main as validate_handoff_chain_main, read_object  # noqa: E402
 
 
 class GenericHandoffContractTests(unittest.TestCase):
@@ -151,6 +152,58 @@ class GenericHandoffContractTests(unittest.TestCase):
             oversized.write_bytes(b" " * (16 * 1024 * 1024 + 1))
             with self.assertRaises(OSError):
                 read_object(oversized)
+
+
+    def test_malformed_contract_and_artifact_shapes_fail_without_crashing(self) -> None:
+        malformed_contracts = (
+            ({**self.contract, "stages": "not-an-array"}, "stages_array"),
+            ({**self.contract, "stages": [None]}, "stage_objects"),
+            ({**self.contract, "rules": [None]}, "rule_0.object"),
+            ({**self.contract, "rules": [{
+                "id": "bad_values", "path": "incident_events",
+                "type": "ordered_values", "values": "not-an-array",
+            }]}, "bad_values"),
+            ({**self.contract, "rules": [{
+                "id": "bad_item_field", "path": "incident_events",
+                "type": "forbid_values", "item_field": [],
+            }]}, "bad_item_field"),
+            ({**self.contract, "rules": [{
+                "id": "bad_type", "path": "incident_events", "type": [],
+            }]}, "bad_type"),
+        )
+        for contract, expected_error in malformed_contracts:
+            with self.subTest(expected_error=expected_error):
+                report = validate_handoff_chain(contract, self.artifacts, self.context)
+                self.assertEqual(report["status"], "failed")
+                self.assertIn(expected_error, report["errors"])
+
+        bad_artifacts = copy.deepcopy(self.artifacts)
+        bad_artifacts[0] = None
+        report = validate_handoff_chain(self.contract, bad_artifacts, self.context)
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("artifact_objects", report["errors"])
+
+    def test_empty_contract_cannot_pass_handoff_validation(self) -> None:
+        report = validate_handoff_chain({"stages": []}, [], {})
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("stages_non_empty", report["errors"])
+
+    def test_cli_rejects_non_object_stage_before_artifact_path_access(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            contract_path = root / "contract.json"
+            artifacts_dir = root / "artifacts"
+            artifacts_dir.mkdir()
+            contract_path.write_text('{"stages":[null]}', encoding="utf-8")
+            with patch("sys.argv", [
+                "validate_handoff_chain",
+                "--contract", str(contract_path),
+                "--artifacts-dir", str(artifacts_dir),
+            ]):
+                with self.assertRaises(SystemExit) as raised:
+                    validate_handoff_chain_main()
+            self.assertEqual(raised.exception.code, 2)
+            self.assertEqual(list(artifacts_dir.iterdir()), [])
 
 if __name__ == "__main__":
     unittest.main()
