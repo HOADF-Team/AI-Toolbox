@@ -110,7 +110,7 @@ class HandoffPayloadSchemaTests(unittest.TestCase):
     def test_duplicate_stage_artifact_fails(self):
         bad = copy.deepcopy(self.artifacts)
         bad.append(copy.deepcopy(bad[0]))
-        self.assertIn("duplicate_or_invalid_stage_artifact", self.report(bad)["errors"])
+        self.assertTrue(any("duplicate_stage_artifact" in error for error in self.report(bad)["errors"]))
 
 
 
