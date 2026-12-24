@@ -271,6 +271,28 @@ def validate_stage_payloads(
             if artifact is None:
                 errors.append(f"{stage_id}:missing_stage_artifact")
                 continue
+            required_fields = stage.get("required_fields", [])
+            if (
+                not isinstance(required_fields, list)
+                or any(not isinstance(field, str) or not field for field in required_fields)
+                or len(required_fields) != len(set(required_fields))
+            ):
+                errors.append(f"{stage_id}:invalid_required_fields")
+                required_fields = []
+
+            declared_field_schemas = [
+                field_schema
+                for artifact_type in declared
+                for field_schema in schema_by_type.get(artifact_type, [])
+            ]
+            schema_required_fields = {
+                field_schema["field"]
+                for field_schema in declared_field_schemas
+                if field_schema.get("required", True)
+            }
+            if set(required_fields) != schema_required_fields:
+                errors.append(f"{stage_id}:required_fields_schema_mismatch")
+
             for artifact_type in declared:
                 supported = artifact_type in allowed and bool(schema_by_type.get(artifact_type))
                 checks.append({"id": f"{stage_id}.{artifact_type}.schema_exists",
