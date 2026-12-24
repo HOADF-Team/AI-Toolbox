@@ -4,6 +4,7 @@ import copy
 import json
 from contextlib import redirect_stdout
 from io import StringIO
+from unittest.mock import patch
 import sys
 import tempfile
 import unittest
