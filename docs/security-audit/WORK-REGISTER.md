@@ -2,7 +2,7 @@
 
 **Репозиторий:** `HOADF-Team/AI-Toolbox`  
 **Дата пересборки:** 2026-12-24
-**Последняя синхронизация:** ветка `audit/history-anchor-cross-chain-binding`, базовый SHA `490473b2da688f2b30472e63b283d9ae92eaafc9`  
+**Последняя синхронизация:** `main` SHA `20a777786ba6da9412b608619292955f30222a3c` (PR #554 merged; post-merge CI 5/5 success)  
 **Migration baseline SHA (не текущий main):** `2d645a466a17965fbcc11a756b501e1746173de5`
 
 ## Как продолжать аудит
@@ -41,7 +41,7 @@
 | ISSUE-019 | Handoff rule могла успешно ссылаться на неизвестную или пустую workflow stage | `scripts/handoff_contract.py` | Подтверждённый validation false-positive, исправлен | [Карточка](issues/ISSUE-019-handoff-rule-unknown-stage.md) | PASSED | PR #548 merged; main `64b422425c69405d19b718c0b8e66b139b0370c5`; post-merge CI 5/5 success | Не повторять без нового сценария ссылочной целостности |
 | ISSUE-020 | Повторяющиеся rule IDs и коллизии report check IDs нарушали однозначность handoff validation report | `scripts/handoff_contract.py` | Подтверждённый defect идентификаторов отчёта, исправлен | [Карточка](issues/ISSUE-020-handoff-duplicate-rule-ids.md) | PASSED | PR #549 merged; main `96b2e012696514c81a8eb06d8f58965e3d0ac59a`; post-merge CI 5/5 success; документация PR #550 merged в текущий main | Не повторять без нового пространства идентификаторов или регрессии |
 | ISSUE-021 | Verifier не проверял внешний формат bundle_version | `scripts/artifact_integrity.py::verify_integrity_bundle` | Подтверждённый дефект проверки формата, исправлен и проверен | [Карточка](issues/ISSUE-021-integrity-bundle-version-validation.md) | PASSED | PR #552 merged; main `71195ba3b13afbfb1aa4376e9aa1b88a719140a5`; post-merge CI 8 success, 1 expected skip | Не повторять без изменения integrity bundle format contract или нового malformed-version сценария |
-| ISSUE-022 | Подписанный history anchor должен быть привязан к предъявленной цепочке, а не к другой корректно подписанной истории | `scripts/trust_registry_history.py`, `TESTS/test_trust_registry_history.py` | Проверка полноты регрессионного покрытия; уязвимость не подтверждена | [Карточка](issues/ISSUE-022-history-anchor-cross-chain-binding.md) | IN_PROGRESS | Добавлен сценарий двух валидных цепочек с одним log_id и одним доверенным ключом; CI ожидается | Выполнить целевой тест, связанный набор, PR CI и post-merge CI |
+| ISSUE-022 | Подписанный history anchor должен быть привязан к предъявленной цепочке, а не к другой корректно подписанной истории | `scripts/trust_registry_history.py`, `TESTS/test_trust_registry_history.py` | Проверка полноты регрессионного покрытия; уязвимость не подтверждена | [Карточка](issues/ISSUE-022-history-anchor-cross-chain-binding.md) | PASSED | PR #554 squash-merged в `20a777786ba6da9412b608619292955f30222a3c`; PR CI 5/5 и post-merge CI 5/5 success | Не повторять без изменения anchor/checkpoint verifier или регрессии |
 
 ## Что уже подтверждено и не нужно проверять повторно
 - Историческая матрица: исходная табличная часть архива содержит 100 строк (96 `PASSED`, 4 `BLOCKED`). Ещё два сценария — `TSA-CMS-UNRELATED-CERT-001` (PR #291) и `TRUST-REGISTRY-UNHASHABLE-POLICY-VALUES-001` (PR #446) — сохранены как narrative evidence, но не как отдельные строки исходной таблицы; PR CI и post-merge CI обоих сценариев успешны. Итого 102 уникальных ID: 98 `PASSED`, 4 `BLOCKED`. Подробная сверка внесена в `coverage-matrix.md`.
@@ -53,6 +53,10 @@
 - PR #469 (2026-12-12): документационная фиксация post-merge evidence для PR #468. Объединён в `80a70c235aa00678392438819652087a4ee06f06`; post-merge CI на точном main SHA — 4/4 success: Python quality `48971871114`, Security tools `48971871121`, compatibility `48971871126`, SBOM/provenance `48971871162`.
 - Governance recheck (2026-12-12): на main `80a70c235aa00678392438819652087a4ee06f06` branch metadata показывает `protected=false`, rulesets endpoint — `[]`; branch-protection details API недоступен (403). ISSUE-002 остаётся `BLOCKED`.
 - PR #470 (2026-12-12): документационная актуализация ISSUE-002 объединена в `ca9ff8a2b5cb1c9add95c5e33173dd01c348d7f1`. PR CI 2/2 success; post-merge CI на точном merge SHA 4/4 completed/success: Python quality `48975618281`, Security tools `48975618273`, Personal-AI-Library compatibility `48975618239`, SBOM/provenance `48975618332`. Актуальный `main` подтверждён на этом SHA; открытых PR нет. ISSUE-002 остаётся `BLOCKED`.
+
+
+
+- **ISSUE-022 final verification (2026-12-24):** PR #554 squash-merged; confirmed `main` SHA `20a777786ba6da9412b608619292955f30222a3c`. Added regression `test_signed_anchor_from_another_valid_history_cannot_authenticate_this_chain`: two independently valid chains share `log_id`, trusted Ed25519 key and key ID; a genuine signature over the foreign chain checkpoint is rejected against the presented chain with `history_head_checkpoint_mismatch`. Production verifier unchanged; no vulnerability confirmed, regression-coverage gap closed. PR CI 5/5 success. Post-merge CI on exact main SHA 5/5 completed/success: Trading engines `51633334449`, Skills compatibility `51633334572`, Python quality `51633334592`, Security tools `51633334628`, SBOM/provenance `51633334561`. ISSUE-022 status: PASSED for this cross-chain binding scenario only. Next uncovered task: re-evaluate ISSUE-008 only when Mockoon/Faker upstream compatibility changes; otherwise select the next unchecked item from the current register.
 
 ## История и тематические материалы
 
