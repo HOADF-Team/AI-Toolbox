@@ -235,7 +235,6 @@ def validate_stage_payloads(
     for entry in schemas["artifacts"]:
         schema_by_type.setdefault(entry["artifact_type"], []).append(entry)
 
-    valid_stages: list[tuple[str, dict[str, Any], dict[str, Any], dict[str, Any]]] = []
     seen_stage_ids: set[str] = set()
     if isinstance(stages, list):
         for index, stage in enumerate(stages):
@@ -272,7 +271,6 @@ def validate_stage_payloads(
             if artifact is None:
                 errors.append(f"{stage_id}:missing_stage_artifact")
                 continue
-            valid_stages.append((stage_id, stage, iface, artifact))
             for artifact_type in declared:
                 supported = artifact_type in allowed and bool(schema_by_type.get(artifact_type))
                 checks.append({"id": f"{stage_id}.{artifact_type}.schema_exists",
