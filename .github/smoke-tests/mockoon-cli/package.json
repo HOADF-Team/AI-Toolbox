@@ -7,7 +7,8 @@
     "@mockoon/cli": "9.12.0"
   },
   "overrides": {
-    "@faker-js/faker": "10.5.0"
+    "@faker-js/faker": "10.5.0",
+    "minimatch": "11.0.10"
   },
   "scripts": {
     "test:faker-security": "node test-faker-security.mjs"
