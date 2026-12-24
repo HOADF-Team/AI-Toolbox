@@ -415,3 +415,19 @@ Evidence:
 - The upstream result is unchanged: Mockoon v9.12.0's `@mockoon/commons-server@9.12.0` still pins `@faker-js/faker@9.9.0`; the workflow remains on CLI 9.10.0. No forced override, unsafe version bump, or lockfile was added.
 - Result remains `OBSERVATION`. `npm audit`, resolved dependency-tree inspection, and local OpenAPI HTTP smoke remain deferred until a compatible Mockoon release updates Faker. No runtime/workflow code or tests changed in this documentation synchronization.
 - PR #537 is superseded by the fresh current-main documentation branch and should be closed after its replacement PR is opened.
+
+
+## Mockoon/Faker CVE-2026-73231 remediation experiment — 2026-12-24
+
+- Confirmed upstream advisory GHSA-qxc2-j82w-r537 / CVE-2026-73231: `@faker-js/faker` versions through 10.4.0 are affected; 10.5.0 is the first patched release. The vulnerable behavior is in `faker.helpers.fake`, where crafted templates can reach the JavaScript `Function` constructor. CVSS 3.1: 7.8 High.
+- Exact Mockoon 9.12.0 upstream `@mockoon/commons-server/package.json` pins `@faker-js/faker@9.9.0`. Its `FakerWrapper` validates the two-part helper path but permits `helpers.fake` and forwards its arguments. The AI-Toolbox workflow previously installed Mockoon CLI 9.10.0 globally; its dependency chain also resolves the vulnerable 9.9.0 package. This is a confirmed vulnerable dependency in the isolated CI smoke toolchain, not evidence that AI-Toolbox's Python runtime is remotely exploitable.
+- PR #541 tests an isolated npm project using Mockoon CLI 9.12.0 and root npm override `@faker-js/faker: 10.5.0`. GitHub Actions run 51525462944 on head `ab03c7aad3014ce168e4615b28a0967e5746639e` completed the Mockoon smoke successfully:
+  - `npm ls` resolved `@mockoon/cli@9.12.0 -> @mockoon/commons-server@9.12.0 -> @faker-js/faker@10.5.0 overridden`.
+  - A harmless execution-marker regression for the vulnerable nested-function resolution pattern passed.
+  - Mockoon CLI version check, inventory detection, OpenAPI import/validation, and loopback HTTP response check passed.
+  - `npm audit --audit-level=high` passed. npm reported four separate moderate advisories in transitive `minimatch`; they are not the Faker CVE and are not silently suppressed from the report.
+- The first experimental run failed only because the inventory probe did not see the local CLI on PATH; the workflow was corrected to export the isolated binary path, and the subsequent Mockoon smoke run passed.
+- npm generated a package-lock artifact (workflow artifact 17743690438; SHA-256 `e9f879fba6f7c840eb0a14b5ed8264962220c84e938329084b1c732c64580351`). The lockfile is not yet committed, and the workflow currently uses `npm install` for this experiment rather than `npm ci`. Therefore the dependency override is proven compatible for the tested scenario, but reproducible installation and the complete remediation are not yet finished.
+- PR #541: https://github.com/HOADF-Team/AI-Toolbox/pull/541. Do not merge until the npm-generated lockfile is committed, workflow uses `npm ci`, final PR CI is green, and exact-SHA post-merge CI passes. Keep ISSUE-008 at `OBSERVATION` because other dependency-drift observations remain open; do not mark the entire issue PASSED based on this one sub-scenario.
+
+**Next step:** commit the npm-generated lockfile, switch the isolated project to `npm ci`, rerun the focused Mockoon/Faker regression and full required CI, then verify post-merge CI on the exact new main SHA.
