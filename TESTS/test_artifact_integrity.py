@@ -106,6 +106,25 @@ class ArtifactIntegrityTests(unittest.TestCase):
                 ):
                     self.verify(bundle=bad)
 
+    def test_unsupported_or_missing_bundle_version_fails_closed(self) -> None:
+        for invalid_version in ("2.0", "", [], {}):
+            with self.subTest(bundle_version=repr(invalid_version)):
+                bad = copy.deepcopy(self.bundle)
+                bad["bundle_version"] = invalid_version
+                with self.assertRaisesRegex(
+                    IntegrityVerificationError,
+                    "unsupported_integrity_bundle_version",
+                ):
+                    self.verify(bundle=bad)
+
+        missing = copy.deepcopy(self.bundle)
+        missing.pop("bundle_version")
+        with self.assertRaisesRegex(
+            IntegrityVerificationError,
+            "unsupported_integrity_bundle_version",
+        ):
+            self.verify(bundle=missing)
+
     def test_deeply_nested_json_fails_with_typed_integrity_error(self) -> None:
         nested_payload: dict[str, object] = {}
         cursor = nested_payload
