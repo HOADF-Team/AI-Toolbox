@@ -38,6 +38,7 @@ jobs:
         working-directory: .github/smoke-tests/mockoon-cli
         run: |
           npm install
+          echo "$GITHUB_WORKSPACE/.github/smoke-tests/mockoon-cli/node_modules/.bin" >> "$GITHUB_PATH"
           npm ls @mockoon/cli @mockoon/commons-server @faker-js/faker
           npm audit --audit-level=high
           ./node_modules/.bin/mockoon-cli --version
