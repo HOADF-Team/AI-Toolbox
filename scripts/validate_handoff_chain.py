@@ -28,10 +28,23 @@ def main() -> int:
     args = parser.parse_args()
 
     contract = read_object(args.contract)
-    artifacts = [
-        read_object(args.artifacts_dir / f"{stage['id']}.json")
-        for stage in contract["stages"]
-    ]
+    stages = contract.get("stages")
+    if not isinstance(stages, list):
+        parser.error("contract stages must be an array")
+    artifacts = []
+    for index, stage in enumerate(stages):
+        if not isinstance(stage, dict):
+            parser.error(f"contract stage {index} must be an object")
+        stage_id = stage.get("id")
+        if (
+            not isinstance(stage_id, str)
+            or not stage_id
+            or len(stage_id) > 128
+            or any(character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for character in stage_id)
+            or stage_id in {".", ".."}
+        ):
+            parser.error(f"contract stage {index} has an invalid stage id")
+        artifacts.append(read_object(args.artifacts_dir / f"{stage_id}.json"))
     context = read_object(args.context) if args.context else {}
     report = validate_handoff_chain(contract, artifacts, context)
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
