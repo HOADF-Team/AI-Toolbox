@@ -1,7 +1,7 @@
 # ISSUE-015 — Runtime archive verifier followed symlinked parent paths
 
 **Тип:** подтверждённый дефект path validation  
-**Статус:** FIXED (PR validation pending)  
+**Статус:** PASSED  
 **Компонент:** `scripts/runtime_run_archive.py::verify_runtime_archive`
 
 ## Первопричина
@@ -19,11 +19,11 @@
 ## Проверки и evidence
 
 - Baseline main: `59d01045d28d262c9697f4faeaa747deb1abade5`.
-- PR: https://github.com/HOADF-Team/AI-Toolbox/pull/544
-- Изменены `scripts/runtime_run_archive.py` и `TESTS/test_runtime_run_archive.py`.
-- Регрессионный тест добавлен; обязательный PR CI выполняется. До завершения всех обязательных проверок статус остаётся FIXED, не PASSED.
-- Область вывода: проверка корневого пути runtime archive. Это не означает, что весь файловый API библиотеки проверен полностью.
+- Fix PR [#544](https://github.com/HOADF-Team/AI-Toolbox/pull/544) squash-merged.
+- Verified merge/main SHA: `a95696e792b9d19c96db834143d2cd471e81b278`.
+- Public-API symlink-parent regression test added in `TESTS/test_runtime_run_archive.py`; implementation fix in `scripts/runtime_run_archive.py`.
+- Required PR checks passed; post-merge CI on exact main SHA: 5/5 success.
 
-## Следующий шаг
+## Область вывода
 
-Дождаться успешного focused/full Python test suite и всех обязательных PR checks; после merge проверить post-merge CI на точном новом main SHA и синхронизировать WORK-REGISTER.
+Проверка относится к корневому пути runtime archive и публичному verifier API; весь файловый API библиотеки этим не считается полностью проверенным.
