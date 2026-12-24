@@ -177,6 +177,9 @@ def validate_handoff_chain(
         if not isinstance(rule_id, str) or not rule_id.strip():
             check(f"rule_{index}.id", False, "rule id must be a non-empty string")
             continue
+        if not isinstance(kind, str) or not kind:
+            check(rule_id, False, "rule type must be a non-empty string")
+            continue
         if not isinstance(path, str) or not path:
             check(rule_id, False, "rule path must be a non-empty string")
             continue
