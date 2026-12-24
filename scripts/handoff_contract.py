@@ -66,7 +66,24 @@ def validate_handoff_chain(
         if not passed:
             errors.append(check_id)
 
+    if not isinstance(contract, dict):
+        check("contract_object", False, "contract must be an object")
+        contract = {}
+    if not isinstance(artifacts, list):
+        check("artifacts_array", False, "artifacts must be an array")
+        artifacts = []
+    elif any(not isinstance(artifact, dict) for artifact in artifacts):
+        check("artifact_objects", False, "every artifact must be an object")
+        artifacts = [artifact if isinstance(artifact, dict) else {} for artifact in artifacts]
+
     stages = contract.get("stages", [])
+    if not isinstance(stages, list):
+        check("stages_array", False, "contract stages must be an array")
+        stages = []
+    elif any(not isinstance(stage, dict) for stage in stages):
+        check("stage_objects", False, "every contract stage must be an object")
+        stages = [stage if isinstance(stage, dict) else {} for stage in stages]
+
     expected_ids = [stage.get("id") for stage in stages]
     actual_ids = [artifact.get("stage") for artifact in artifacts]
     check("stage_sequence", actual_ids == expected_ids,
@@ -79,7 +96,7 @@ def validate_handoff_chain(
     indexed: dict[str, dict[str, Any]] = {}
     seen_stage_ids: set[str] = set()
     for index, stage_spec in enumerate(stages):
-        stage_id = stage_spec.get("id", f"stage-{index}")
+        stage_id = stage_spec.get("id")
         valid_stage_id = isinstance(stage_id, str) and bool(stage_id.strip())
         check(f"stage_{index}.id_valid", valid_stage_id,
               "stage id must be a non-empty string")
@@ -104,11 +121,22 @@ def validate_handoff_chain(
             seen_stage_ids.add(stage_id)
             indexed[stage_id] = artifact
 
-        for field in stage_spec.get("required_fields", []):
+        required_fields = stage_spec.get("required_fields", [])
+        if not isinstance(required_fields, list) or any(
+            not isinstance(field, str) or not field for field in required_fields
+        ):
+            check(f"stage_{index}.required_fields", False,
+                  "required_fields must be an array of non-empty strings")
+            required_fields = []
+        for field in required_fields:
             value = _get_path(artifact, field)
             check(f"{stage_id}.required.{field}", value is not None and value != "",
                   f"required field {field!r} must be present")
         evidence_field = stage_spec.get("evidence_field", "evidence")
+        if not isinstance(evidence_field, str) or not evidence_field:
+            check(f"stage_{index}.evidence_field", False,
+                  "evidence_field must be a non-empty string")
+            evidence_field = "evidence"
         if stage_spec.get("require_evidence", True):
             evidence = _get_path(artifact, evidence_field)
             valid_evidence = (
@@ -119,19 +147,38 @@ def validate_handoff_chain(
             check(f"{stage_id}.evidence", valid_evidence,
                   f"{evidence_field} must contain location and observation for each item")
 
+    if context is not None and not isinstance(context, dict):
+        check("context_object", False, "context must be an object")
+        context = {}
     all_data = {"context": context or {}, "artifacts": artifacts}
     secret_paths = _secret_paths(all_data)
     check("secret_redaction", not secret_paths,
           "secret-like values must be absent or explicitly redacted"
           + (f"; paths={secret_paths}" if secret_paths else ""))
 
-    for rule in contract.get("rules", []):
-        rule_id = rule["id"]
+    rules = contract.get("rules", [])
+    if not isinstance(rules, list):
+        check("rules_array", False, "contract rules must be an array")
+        rules = []
+    for index, rule in enumerate(rules):
+        if not isinstance(rule, dict):
+            check(f"rule_{index}.object", False, "every contract rule must be an object")
+            continue
+        rule_id = rule.get("id")
+        path = rule.get("path")
+        kind = rule.get("type")
+        if not isinstance(rule_id, str) or not rule_id.strip():
+            check(f"rule_{index}.id", False, "rule id must be a non-empty string")
+            continue
+        if not isinstance(path, str) or not path:
+            check(rule_id, False, "rule path must be a non-empty string")
+            continue
         stage_id = rule.get("stage")
+        if stage_id is not None and not isinstance(stage_id, str):
+            check(rule_id, False, "rule stage must be a string when provided")
+            continue
         source = indexed.get(stage_id, {}) if isinstance(stage_id, str) and stage_id else all_data
-        path = rule["path"]
         value = _get_path(source, path)
-        kind = rule["type"]
         passed = False
         detail = f"{stage_id or 'workflow'}.{path}={value!r}"
         if kind == "equals":
