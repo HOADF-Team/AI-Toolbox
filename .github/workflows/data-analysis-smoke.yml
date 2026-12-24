@@ -53,6 +53,7 @@ jobs:
           uv --version
           uv python install 3.13
           uv sync --project .github/smoke-tests/data-analysis --locked --no-dev --group audit
+          uv run --project .github/smoke-tests/data-analysis --no-sync python TESTS/smoke_pillow_imagemath_security.py
           uv run --project .github/smoke-tests/data-analysis --no-sync pip-audit
           uv run --project .github/smoke-tests/data-analysis --no-sync python -c "import pandas, matplotlib; print('pandas', pandas.__version__); print('matplotlib', matplotlib.__version__)"
 
