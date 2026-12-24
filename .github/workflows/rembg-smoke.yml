@@ -28,6 +28,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install Pillow source-build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libjpeg-dev
+
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -41,6 +46,7 @@ jobs:
           uv --version
           uv python install 3.13
           uv sync --project .github/smoke-tests/rembg --locked --no-dev --group audit
+          uv run --project .github/smoke-tests/rembg --no-sync python TESTS/smoke_pillow_imagemath_security.py
           uv run --project .github/smoke-tests/rembg --no-sync pip-audit
           uv run --project .github/smoke-tests/rembg --no-sync rembg --help
           uv run --project .github/smoke-tests/rembg --no-sync rembg i --help
