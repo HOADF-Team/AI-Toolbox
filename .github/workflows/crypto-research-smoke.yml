@@ -50,6 +50,7 @@ jobs:
           uv --version
           uv python install 3.13
           uv sync --project .github/smoke-tests/crypto-research --locked --no-dev --group audit
+          uv run --project .github/smoke-tests/crypto-research --no-sync python TESTS/smoke_pillow_imagemath_security.py
           uv run --project .github/smoke-tests/crypto-research --no-sync pip-audit
           uv run --project .github/smoke-tests/crypto-research --no-sync python -c "import ta_py, backtesting, pandas, pytest; print('ta_py, backtesting, pandas', pandas.__version__, 'pytest', pytest.__version__)"
 
