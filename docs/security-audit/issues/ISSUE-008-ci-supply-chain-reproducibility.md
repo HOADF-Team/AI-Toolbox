@@ -440,3 +440,15 @@ Evidence:
 - The committed npm lockfile is still absent and the workflow still uses `npm install`; reproducibility remains incomplete. Keep ISSUE-008 at `OBSERVATION`.
 
 **Next step:** obtain and commit the generated `package-lock.json`, change the workflow to `npm ci`, then rerun the Mockoon smoke and all required PR checks.
+
+
+## Mockoon/Faker remediation experiment — final CI recheck (2026-12-24)
+
+- PR #541 final documentation head: `809cc570fae94ce16fb0a1243bbeace7135b919c`; branch `fix/mockoon-faker-cve-2026-73231`; PR remains open and draft, mergeable, not merged.
+- Re-queried PR workflows for this exact head. All six completed successfully: Trading engines `51572379530`, Personal-AI-Library compatibility `51572379402`, Mockoon smoke `51572379408`, SBOM/provenance `51572379490`, Python quality `51572379326`, Security tools `51572379420`.
+- The Mockoon workflow run produced a fresh npm-generated lockfile artifact `17762148881` (25,121 bytes; SHA-256 `b2c30bb245ec9b2c46e9cfe12b90d62e57a114db7fc714e5aba000d3792918ff`). The artifact is available until 2026-12-31, but `.github/smoke-tests/mockoon-cli/package-lock.json` is still absent from the branch. The workflow still runs `npm install`, not `npm ci`.
+- The path-filter correction is validated: the Mockoon workflow ran on the final head after changes under `.github/smoke-tests/mockoon-cli/**`.
+- Therefore Faker/minimatch override behavior, harmless Faker execution-marker regression, npm audit, inventory detection, and OpenAPI loopback HTTP smoke are validated in the current runner installation. The installation is not yet reproducible from a committed lockfile. Do not mark the remediation complete or merge PR #541 until the artifact is committed as the lockfile, workflow is changed to `npm ci`, and the focused smoke plus full required CI pass again.
+- ISSUE-008 remains `OBSERVATION`; this PR addresses one Mockoon dependency scenario only and does not close the remaining supply-chain drift observations.
+
+**Next step:** commit the generated lockfile, replace `npm install` with `npm ci`, and rerun the focused Mockoon smoke and all required checks.
