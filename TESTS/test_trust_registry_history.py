@@ -1797,6 +1797,61 @@ class TrustRegistryHistoryTests(unittest.TestCase):
                     "another-log",
                 )
 
+    def test_signed_anchor_from_another_valid_history_cannot_authenticate_this_chain(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            records, _, public_key = self._signed_anchor(root)
+
+            # Create a different, internally valid history with the same log ID
+            # and sign its checkpoint with the same trusted anchor key.
+            foreign_first = build_history_record(
+                self.event("foreign-evt-1", "key_added"), 1
+            )
+            foreign_second = build_history_record(
+                self.event("foreign-evt-2", "key_retired"),
+                2,
+                foreign_first["event_sha256"],
+            )
+            foreign_records = [foreign_first, foreign_second]
+            foreign_checkpoint = build_history_checkpoint(foreign_records)
+            foreign_statement = build_history_anchor_statement(
+                "security-key-lifecycle",
+                foreign_checkpoint,
+                "2026-11-28T12:00:00Z",
+                "external-anchor-2026",
+            )
+
+            from artifact_integrity import canonical_json_bytes
+            statement_path = root / "foreign-anchor.json"
+            signature_path = root / "foreign-anchor.sig"
+            statement_path.write_bytes(canonical_json_bytes(foreign_statement))
+            subprocess.run(
+                [
+                    "openssl", "pkeyutl", "-sign", "-inkey",
+                    str(root / "anchor-private.pem"), "-rawin",
+                    "-in", str(statement_path), "-out", str(signature_path),
+                ],
+                check=True, capture_output=True, timeout=15,
+            )
+            foreign_anchor = {
+                **foreign_statement,
+                "signature": base64.b64encode(
+                    signature_path.read_bytes()
+                ).decode("ascii"),
+            }
+
+            # Prove this is not a bad-signature or wrong-log-ID case.
+            with self.assertRaisesRegex(
+                RegistryHistoryError, "history_head_checkpoint_mismatch"
+            ):
+                verify_history_anchor(
+                    records,
+                    foreign_anchor,
+                    public_key,
+                    "external-anchor-2026",
+                    "security-key-lifecycle",
+                )
+
     def test_signed_external_anchor_rejects_changed_checkpoint(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             records, anchor, public_key = self._signed_anchor(Path(temp_dir))
