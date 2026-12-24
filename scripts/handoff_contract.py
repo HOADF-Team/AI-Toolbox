@@ -66,9 +66,13 @@ def validate_handoff_chain(
     def check(check_id: str, passed: bool, detail: str) -> None:
         nonlocal duplicate_check_index
         if check_id in seen_check_ids:
-            duplicate_check_index += 1
             original_id = check_id
-            check_id = f"duplicate_check_id_{duplicate_check_index}"
+            while True:
+                duplicate_check_index += 1
+                diagnostic_id = f"duplicate_check_id_{duplicate_check_index}"
+                if diagnostic_id not in seen_check_ids:
+                    break
+            check_id = diagnostic_id
             passed = False
             detail = (
                 f"report check identifier {original_id!r} collides with an earlier check; "
