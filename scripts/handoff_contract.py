@@ -167,6 +167,12 @@ def validate_handoff_chain(
     if not isinstance(rules, list):
         check("rules_array", False, "contract rules must be an array")
         rules = []
+    rule_id_counts: dict[str, int] = {}
+    for candidate in rules:
+        if isinstance(candidate, dict):
+            candidate_id = candidate.get("id")
+            if isinstance(candidate_id, str) and candidate_id.strip():
+                rule_id_counts[candidate_id] = rule_id_counts.get(candidate_id, 0) + 1
     for index, rule in enumerate(rules):
         if not isinstance(rule, dict):
             check(f"rule_{index}.object", False, "every contract rule must be an object")
@@ -176,6 +182,10 @@ def validate_handoff_chain(
         kind = rule.get("type")
         if not isinstance(rule_id, str) or not rule_id.strip():
             check(f"rule_{index}.id", False, "rule id must be a non-empty string")
+            continue
+        if rule_id_counts.get(rule_id, 0) > 1:
+            check(f"rule_{index}.id_unique", False,
+                  f"rule id {rule_id!r} is duplicated; rule ids must be unique")
             continue
         if not isinstance(kind, str) or not kind:
             check(rule_id, False, "rule type must be a non-empty string")
