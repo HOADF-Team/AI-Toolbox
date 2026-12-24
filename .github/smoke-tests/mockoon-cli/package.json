@@ -8,5 +8,8 @@
   },
   "overrides": {
     "@faker-js/faker": "10.5.0"
+  },
+  "scripts": {
+    "test:faker-security": "node test-faker-security.mjs"
   }
 }
