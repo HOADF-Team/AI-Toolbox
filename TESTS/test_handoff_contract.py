@@ -159,6 +159,14 @@ class GenericHandoffContractTests(unittest.TestCase):
             ({**self.contract, "stages": "not-an-array"}, "stages_array"),
             ({**self.contract, "stages": [None]}, "stage_objects"),
             ({**self.contract, "rules": [None]}, "rule_0.object"),
+            ({**self.contract, "rules": [{
+                "id": "bad_values", "path": "incident_events",
+                "type": "ordered_values", "values": "not-an-array",
+            }]}, "bad_values"),
+            ({**self.contract, "rules": [{
+                "id": "bad_item_field", "path": "incident_events",
+                "type": "forbid_values", "item_field": [],
+            }]}, "bad_item_field"),
         )
         for contract, expected_error in malformed_contracts:
             with self.subTest(expected_error=expected_error):
