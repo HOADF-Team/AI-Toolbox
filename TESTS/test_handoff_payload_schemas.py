@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import copy
 import json
+from contextlib import redirect_stdout
+from io import StringIO
 import sys
 import tempfile
 import unittest
@@ -11,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "TESTS" / "fixtures" / "inter-skill-demo"
 sys.path.insert(0, str(ROOT / "scripts"))
 from handoff_payload_schemas import load_json, validate_payload_schemas, validate_stage_payloads  # noqa: E402
+from validate_handoff_payloads import main as validate_handoff_payloads_main  # noqa: E402
 
 
 class HandoffPayloadSchemaTests(unittest.TestCase):
@@ -108,6 +111,80 @@ class HandoffPayloadSchemaTests(unittest.TestCase):
         bad.append(copy.deepcopy(bad[0]))
         self.assertIn("duplicate_or_invalid_stage_artifact", self.report(bad)["errors"])
 
+
+
+    def test_empty_workflow_cannot_pass_payload_validation(self) -> None:
+        empty_workflow = {"workflow_id": "empty", "stages": []}
+        report = validate_stage_payloads(
+            empty_workflow, self.interfaces, self.schemas, []
+        )
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("workflow_stages_must_be_non_empty_array", report["errors"])
+
+    def test_schema_with_unhashable_type_fails_without_exception(self) -> None:
+        malformed = copy.deepcopy(self.schemas)
+        malformed["artifacts"][0]["type"] = []
+        report = validate_payload_schemas(malformed)
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("artifact_schema_0:unsupported_type", report["errors"])
+
+    def test_malformed_interface_and_artifact_records_fail_closed(self) -> None:
+        bad_interfaces = copy.deepcopy(self.interfaces)
+        bad_interfaces["interfaces"][0]["skill_id"] = []
+        report = validate_stage_payloads(
+            self.workflow, bad_interfaces, self.schemas, self.artifacts
+        )
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("interface_0_invalid_skill_id", report["errors"])
+
+        bad_artifacts = copy.deepcopy(self.artifacts)
+        bad_artifacts[0]["stage"] = []
+        report = validate_stage_payloads(
+            self.workflow, self.interfaces, self.schemas, bad_artifacts
+        )
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("artifact_0_invalid_stage_id", report["errors"])
+
+    def test_missing_and_unexpected_stage_artifacts_fail(self) -> None:
+        missing = copy.deepcopy(self.artifacts[:-1])
+        report = self.report(missing)
+        self.assertEqual(report["status"], "failed")
+        self.assertTrue(any("missing_stage_artifacts" in error for error in report["errors"]))
+
+        unexpected = copy.deepcopy(self.artifacts)
+        unexpected[0]["stage"] = "unlisted-stage"
+        report = self.report(unexpected)
+        self.assertEqual(report["status"], "failed")
+        self.assertTrue(any("unexpected_stage_artifacts" in error for error in report["errors"]))
+
+    def test_cli_rejects_empty_workflow(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            workflow_path = root / "workflows.json"
+            interfaces_path = root / "interfaces.json"
+            schemas_path = root / "schemas.json"
+            artifacts_dir = root / "artifacts"
+            artifacts_dir.mkdir()
+            workflow_path.write_text(json.dumps({
+                "workflows": [{
+                    "workflow_id": "empty",
+                    "catalog_status": "reviewed_fixture",
+                    "stages": [],
+                }]
+            }), encoding="utf-8")
+            interfaces_path.write_text(json.dumps(self.interfaces), encoding="utf-8")
+            schemas_path.write_text(json.dumps(self.schemas), encoding="utf-8")
+            stdout = StringIO()
+            with patch("sys.argv", [
+                "validate_handoff_payloads",
+                "--workflow", str(workflow_path),
+                "--interfaces", str(interfaces_path),
+                "--schemas", str(schemas_path),
+                "--artifacts-dir", str(artifacts_dir),
+            ]), redirect_stdout(stdout):
+                result = validate_handoff_payloads_main()
+            self.assertEqual(result, 1)
+            self.assertIn("workflow_stages_must_be_non_empty_array", stdout.getvalue())
 
     def test_cli_json_reader_rejects_symlink_and_oversized_files(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
