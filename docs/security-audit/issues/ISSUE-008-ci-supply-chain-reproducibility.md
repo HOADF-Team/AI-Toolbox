@@ -431,3 +431,12 @@ Evidence:
 - PR #541: https://github.com/HOADF-Team/AI-Toolbox/pull/541. Do not merge until the npm-generated lockfile is committed, workflow uses `npm ci`, final PR CI is green, and exact-SHA post-merge CI passes. Keep ISSUE-008 at `OBSERVATION` because other dependency-drift observations remain open; do not mark the entire issue PASSED based on this one sub-scenario.
 
 **Next step:** commit the npm-generated lockfile, switch the isolated project to `npm ci`, rerun the focused Mockoon/Faker regression and full required CI, then verify post-merge CI on the exact new main SHA.
+
+
+## Mockoon follow-up: minimatch audit and workflow trigger coverage — 2026-12-24
+
+- Follow-up PR head `4f9eed24686dd7fecf269e77fa0d1e517ab21ddb` pins the isolated project's npm root override to `minimatch@11.0.10` in addition to Faker 10.5.0. The Mockoon job run `51565511296` completed successfully: `npm ls` resolved Faker 10.5.0 as overridden, both npm audit invocations reported `found 0 vulnerabilities`, the harmless CVE-2026-73231 execution-marker regression passed, inventory detection passed, and the OpenAPI loopback HTTP response check passed. This supersedes the earlier observation of four moderate minimatch advisories for the prior dependency tree; do not report those advisories as still present in this tested configuration.
+- Static review found a separate CI coverage gap: `.github/workflows/mockoon-smoke.yml` path filters watched `TOOLS/api-mocking/mockoon-cli/**` but omitted the actual isolated project directory `.github/smoke-tests/mockoon-cli/**`. A package or regression-test-only change could therefore fail to trigger this workflow. Added the missing path to both `push` and `pull_request` filters in commit `ab1b1a2e747a35bedd4f88ba84232d4ad44e6824`. The updated workflow was fetched back from the PR branch and both filters were confirmed. CI for this new head was queued at the time of this note; do not mark the change validated until the new run completes.
+- The committed npm lockfile is still absent and the workflow still uses `npm install`; reproducibility remains incomplete. Keep ISSUE-008 at `OBSERVATION`.
+
+**Next step:** obtain and commit the generated `package-lock.json`, change the workflow to `npm ci`, then rerun the Mockoon smoke and all required PR checks.
