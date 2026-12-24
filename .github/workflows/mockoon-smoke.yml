@@ -34,11 +34,15 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install pinned Mockoon CLI
+      - name: Install patched Mockoon CLI dependency graph
+        working-directory: .github/smoke-tests/mockoon-cli
         run: |
-          npm install --global @mockoon/cli@9.10.0
-          mockoon-cli --version
+          npm install
+          npm ls @mockoon/cli @mockoon/commons-server @faker-js/faker
+          npm audit --audit-level=high
+          ./node_modules/.bin/mockoon-cli --version
           node --version
+          cd ../../..
           python3 scripts/inventory.py --pretty > inventory.json
           python3 - <<'PY'
           import json
