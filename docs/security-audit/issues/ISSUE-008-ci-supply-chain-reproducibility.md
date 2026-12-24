@@ -406,3 +406,12 @@ Evidence:
 - GitHub Actions queried for the exact merge SHA and `push` event returned five completed successful workflows: Python quality (`50801782723`), Security tools smoke tests (`50801782690`), Trading engines smoke tests (`50801782636`), SBOM and build provenance attestations (`50801782710`), Personal-AI-Library compatibility (`50801782641`).
 - This confirms post-merge CI did run; it corrects the earlier provisional report that no runs were visible at the time of the first query.
 - No runtime or workflow code changed in PR #535. ISSUE-008 remains `OBSERVATION`: the Mockoon/Faker upstream dependency has no compatible fixed release yet. Do not mark the observation `PASSED` or `FAILED` based only on documentation CI.
+
+## Current-main documentation synchronization — 2026-12-24
+
+- Current `main` at synchronization start: `dd4a62745b36f86def9eee565fd9f24d7c31f55f`.
+- Existing PR #537 (`4e2882e3bb46f69a9fde3fdc444d39446eebc70c`) targeted stale base `26f45b06bfbb509f64d668b277a7a2499e159f4a`; GitHub reported `mergeable=false`, `mergeable_state=dirty`. Its diff was documentation-only and contained the 2026-12-24 upstream recheck in this card plus the corresponding register update.
+- Reapplied that evidence on a fresh branch created from the current `main`, rather than merging the stale branch. This preserves intervening documentation, including the ISSUE-014 Pillow remediation and post-merge evidence.
+- The upstream result is unchanged: Mockoon v9.12.0's `@mockoon/commons-server@9.12.0` still pins `@faker-js/faker@9.9.0`; the workflow remains on CLI 9.10.0. No forced override, unsafe version bump, or lockfile was added.
+- Result remains `OBSERVATION`. `npm audit`, resolved dependency-tree inspection, and local OpenAPI HTTP smoke remain deferred until a compatible Mockoon release updates Faker. No runtime/workflow code or tests changed in this documentation synchronization.
+- PR #537 is superseded by the fresh current-main documentation branch and should be closed after its replacement PR is opened.
