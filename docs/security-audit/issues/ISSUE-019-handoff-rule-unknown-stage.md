@@ -1,7 +1,7 @@
 # ISSUE-019 — Handoff rules can pass against unknown workflow stages
 
 **Type:** confirmed validation false-positive  
-**Status:** FIXED (PR validation pending)  
+**Status:** PASSED  
 **Component:** `scripts/handoff_contract.py`, `validate_handoff_chain()`
 
 ## Finding
@@ -18,10 +18,10 @@ A rule with a `stage` value that does not exist in the workflow was resolved thr
 ## Evidence and validation
 
 - Baseline main: `ecfbf611f194cd24ba27815db68da63db041dc1d`.
-- Reproduction: append an `is_empty` rule targeting an unknown stage; previous code resolves an empty object and accepts the missing value.
-- Branch: `fix/handoff-contract-reject-unknown-rule-stages`.
-- Changed files: `scripts/handoff_contract.py`, `TESTS/test_handoff_contract.py`, this issue card.
-- Focused and CI results: pending PR validation. Do not mark PASSED before successful required checks and post-merge CI.
+- Fix PR [#548](https://github.com/HOADF-Team/AI-Toolbox/pull/548) squash-merged.
+- Verified merge/main SHA: `64b422425c69405d19b718c0b8e66b139b0370c5`.
+- Regression tests cover unknown and explicitly empty rule stage references.
+- All 5 required PR checks passed; post-merge CI on exact main SHA: 5/5 success.
 
 ## Scope
 
