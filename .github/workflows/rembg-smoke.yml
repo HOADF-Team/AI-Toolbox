@@ -46,6 +46,7 @@ jobs:
           uv --version
           uv python install 3.13
           uv sync --project .github/smoke-tests/rembg --locked --no-dev --group audit
+          uv run --project .github/smoke-tests/rembg --no-sync python TESTS/smoke_pillow_imagemath_security.py
           uv run --project .github/smoke-tests/rembg --no-sync pip-audit
           uv run --project .github/smoke-tests/rembg --no-sync rembg --help
           uv run --project .github/smoke-tests/rembg --no-sync rembg i --help
