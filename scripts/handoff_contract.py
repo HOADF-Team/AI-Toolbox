@@ -83,6 +83,8 @@ def validate_handoff_chain(
     elif any(not isinstance(stage, dict) for stage in stages):
         check("stage_objects", False, "every contract stage must be an object")
         stages = [stage if isinstance(stage, dict) else {} for stage in stages]
+    if not stages:
+        check("stages_non_empty", False, "contract must declare at least one stage")
 
     expected_ids = [stage.get("id") for stage in stages]
     actual_ids = [artifact.get("stage") for artifact in artifacts]
