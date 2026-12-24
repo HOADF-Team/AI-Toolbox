@@ -6,14 +6,15 @@
 
 ## Finding
 
-The generic handoff validator accepted multiple rules with the same non-empty `id`. Each rule emitted a report check using that same identifier. A report could therefore contain indistinguishable check entries, and a failure could not be reliably attributed to one rule by its ID.
+The generic handoff validator accepted multiple rules with the same non-empty `id`. Each rule emitted a report check using that same identifier. In addition, a rule ID could collide with a generated stage-check ID (for example, `crypto-security.input_ref`). A report could therefore contain indistinguishable check entries across rule and stage namespaces.
 
 ## Fix
 
 - Count valid rule identifiers before evaluating rules.
-- Reject every occurrence of a duplicated identifier with an index-qualified check ID.
-- Skip evaluation of duplicate-ID rules so the report cannot present either as an unambiguous successful rule.
-- Add a regression test that confirms duplicate identifiers fail and emitted check identifiers remain unique for this case.
+- Reject every occurrence of a duplicated rule identifier with an index-qualified check ID.
+- Enforce uniqueness centrally for every emitted report check, including stage checks and rule checks.
+- When a generated check ID collides, fail that check and assign a collision-free diagnostic ID; reserve generated diagnostic IDs against caller-supplied IDs.
+- Add regression tests for duplicate rule IDs, stage/rule namespace collisions, and collisions with generated diagnostic IDs.
 
 ## Evidence and validation
 
@@ -21,7 +22,7 @@ The generic handoff validator accepted multiple rules with the same non-empty `i
 - Reproduction: append a second rule using the first rule's ID; prior validator emitted two checks with the same ID and did not reject the contract for identifier duplication.
 - Branch: `fix/handoff-contract-unique-rule-ids`.
 - Changed files: `scripts/handoff_contract.py`, `TESTS/test_handoff_contract.py`, this issue card.
-- Focused and CI results: pending PR validation. Do not mark PASSED before successful required checks and post-merge CI.
+- Focused and CI results: pending PR validation. The PR was extended to cover cross-namespace collisions; wait for the refreshed required checks. Do not mark PASSED before successful required checks and post-merge CI.
 
 ## Scope
 
