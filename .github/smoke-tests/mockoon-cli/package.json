@@ -1,0 +1,12 @@
+{
+  "name": "ai-toolbox-mockoon-smoke",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Isolated, reproducible Mockoon CLI security smoke environment",
+  "dependencies": {
+    "@mockoon/cli": "9.12.0"
+  },
+  "overrides": {
+    "@faker-js/faker": "10.5.0"
+  }
+}
