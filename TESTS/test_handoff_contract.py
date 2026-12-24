@@ -109,6 +109,29 @@ class GenericHandoffContractTests(unittest.TestCase):
         bad[1]["findings"].append("credential marker ghp_12345678901234567890")
         self.assertIn("secret_redaction", self.report(bad)["errors"])
 
+    def test_rules_cannot_reference_unknown_or_empty_stage_ids(self) -> None:
+        unknown = copy.deepcopy(self.contract)
+        unknown["rules"].append({
+            "id": "unknown_stage_must_not_pass",
+            "stage": "not-a-workflow-stage",
+            "path": "missing",
+            "type": "is_empty",
+        })
+        report = validate_handoff_chain(unknown, copy.deepcopy(self.artifacts), self.context)
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("unknown_stage_must_not_pass", report["errors"])
+
+        empty = copy.deepcopy(self.contract)
+        empty["rules"].append({
+            "id": "empty_stage_must_not_be_global",
+            "stage": "",
+            "path": "artifacts",
+            "type": "is_empty",
+        })
+        report = validate_handoff_chain(empty, copy.deepcopy(self.artifacts), self.context)
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("empty_stage_must_not_be_global", report["errors"])
+
     def test_incident_order_rule_fails(self) -> None:
         bad = copy.deepcopy(self.artifacts)
         bad[0]["incident_events"].reverse()

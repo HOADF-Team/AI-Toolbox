@@ -184,9 +184,13 @@ def validate_handoff_chain(
             check(rule_id, False, "rule path must be a non-empty string")
             continue
         stage_id = rule.get("stage")
-        if stage_id is not None and not isinstance(stage_id, str):
-            check(rule_id, False, "rule stage must be a string when provided")
-            continue
+        if "stage" in rule:
+            if not isinstance(stage_id, str) or not stage_id.strip():
+                check(rule_id, False, "rule stage must be a non-empty string when provided")
+                continue
+            if stage_id not in indexed:
+                check(rule_id, False, f"rule references unknown workflow stage {stage_id!r}")
+                continue
         item_field = rule.get("item_field")
         if item_field is not None and (
             not isinstance(item_field, str) or not item_field
