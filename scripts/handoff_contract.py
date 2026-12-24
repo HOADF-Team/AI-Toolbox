@@ -137,7 +137,12 @@ def validate_handoff_chain(
             check(f"stage_{index}.evidence_field", False,
                   "evidence_field must be a non-empty string")
             evidence_field = "evidence"
-        if stage_spec.get("require_evidence", True):
+        require_evidence = stage_spec.get("require_evidence", True)
+        if not isinstance(require_evidence, bool):
+            check(f"stage_{index}.require_evidence", False,
+                  "require_evidence must be a boolean")
+            require_evidence = True
+        if require_evidence:
             evidence = _get_path(artifact, evidence_field)
             valid_evidence = (
                 isinstance(evidence, list) and bool(evidence)
@@ -176,6 +181,17 @@ def validate_handoff_chain(
         stage_id = rule.get("stage")
         if stage_id is not None and not isinstance(stage_id, str):
             check(rule_id, False, "rule stage must be a string when provided")
+            continue
+        item_field = rule.get("item_field")
+        if item_field is not None and (
+            not isinstance(item_field, str) or not item_field
+        ):
+            check(rule_id, False, "rule item_field must be a non-empty string")
+            continue
+        if kind in {"ordered_values", "forbid_values"} and not isinstance(
+            rule.get("values", []), list
+        ):
+            check(rule_id, False, "rule values must be an array")
             continue
         source = indexed.get(stage_id, {}) if isinstance(stage_id, str) and stage_id else all_data
         value = _get_path(source, path)
