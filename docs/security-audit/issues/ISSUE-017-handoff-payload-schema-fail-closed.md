@@ -1,7 +1,7 @@
 # ISSUE-017 — Handoff payload validator can accept empty workflows
 
 **Type:** confirmed validation false-positive and malformed-input robustness defect  
-**Status:** FIXED (PR validation pending)  
+**Status:** PASSED  
 **Component:** `scripts/handoff_payload_schemas.py`, `validate_payload_schemas()`, `validate_stage_payloads()`
 
 ## Root cause
@@ -22,10 +22,10 @@ The schema-definition validator also performed set membership on the untrusted `
 ## Evidence and validation
 
 - Baseline main: `635ae13e0fd93613f9b6bd3bb8140b3187a70a52`.
-- Branch: `fix/handoff-payload-schema-fail-closed`.
-- Changed files: `scripts/handoff_payload_schemas.py`, `TESTS/test_handoff_payload_schemas.py`.
-- Focused and full test results: pending PR CI.
-- Status remains FIXED until required PR checks and post-merge CI pass.
+- Fix PR [#546](https://github.com/HOADF-Team/AI-Toolbox/pull/546) squash-merged.
+- Verified merge/main SHA: `b7c079d97236276628e509b490b86c132ca0b733`.
+- Regression tests cover empty workflow direct API/CLI, malformed schema types and records, and missing/duplicate/unexpected stage artifacts.
+- All 5 required PR checks passed; post-merge CI on exact main SHA: 5/5 success.
 
 ## Scope
 
