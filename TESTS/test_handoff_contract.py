@@ -90,12 +90,20 @@ class GenericHandoffContractTests(unittest.TestCase):
 
     def test_rule_id_cannot_collide_with_generated_stage_check_id(self) -> None:
         bad_contract = copy.deepcopy(self.contract)
-        bad_contract["rules"].append({
-            "id": "crypto-security.input_ref",
-            "stage": "crypto-security",
-            "path": "automatic_actions",
-            "type": "is_empty",
-        })
+        bad_contract["rules"].extend([
+            {
+                "id": "duplicate_check_id_1",
+                "stage": "crypto-security",
+                "path": "automatic_actions",
+                "type": "is_empty",
+            },
+            {
+                "id": "crypto-security.input_ref",
+                "stage": "crypto-security",
+                "path": "automatic_actions",
+                "type": "is_empty",
+            },
+        ])
 
         report = validate_handoff_chain(bad_contract, copy.deepcopy(self.artifacts), self.context)
 
@@ -103,7 +111,7 @@ class GenericHandoffContractTests(unittest.TestCase):
         self.assertEqual(len(check_ids), len(set(check_ids)))
         self.assertEqual(report["status"], "failed")
         self.assertTrue(any(
-            item["id"].startswith("duplicate_check_id_")
+            item["id"] == "duplicate_check_id_2"
             and "crypto-security.input_ref" in item["detail"]
             for item in report["checks"]
         ))
