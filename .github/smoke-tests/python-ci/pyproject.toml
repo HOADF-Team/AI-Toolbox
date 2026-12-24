@@ -1,0 +1,16 @@
+[project]
+name = "ai-toolbox-python-ci"
+version = "1.0.0"
+description = "Locked Python quality and security-audit tools for AI-Toolbox CI"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "cryptography==51.0.1",
+    "mypy==2.4.1",
+    "ruff==0.17.7",
+]
+audit = [
+    "pip-audit==2.10.1",
+]
