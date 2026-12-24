@@ -71,6 +71,51 @@ class GenericHandoffContractTests(unittest.TestCase):
         self.assertEqual(report["status"], "failed")
         self.assertIn("stage_1.id_unique", report["errors"])
 
+    def test_duplicate_rule_ids_are_rejected_without_ambiguous_report_checks(self) -> None:
+        bad_contract = copy.deepcopy(self.contract)
+        bad_contract["rules"].append({
+            "id": bad_contract["rules"][0]["id"],
+            "stage": "crypto-security",
+            "path": "automatic_actions",
+            "type": "is_empty",
+        })
+
+        report = validate_handoff_chain(bad_contract, copy.deepcopy(self.artifacts), self.context)
+
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("rule_0.id_unique", report["errors"])
+        self.assertIn("rule_8.id_unique", report["errors"])
+        check_ids = [item["id"] for item in report["checks"]]
+        self.assertEqual(len(check_ids), len(set(check_ids)))
+
+    def test_rule_id_cannot_collide_with_generated_stage_check_id(self) -> None:
+        bad_contract = copy.deepcopy(self.contract)
+        bad_contract["rules"].extend([
+            {
+                "id": "duplicate_check_id_1",
+                "stage": "crypto-security",
+                "path": "automatic_actions",
+                "type": "is_empty",
+            },
+            {
+                "id": "crypto-security.input_ref",
+                "stage": "crypto-security",
+                "path": "automatic_actions",
+                "type": "is_empty",
+            },
+        ])
+
+        report = validate_handoff_chain(bad_contract, copy.deepcopy(self.artifacts), self.context)
+
+        check_ids = [item["id"] for item in report["checks"]]
+        self.assertEqual(len(check_ids), len(set(check_ids)))
+        self.assertEqual(report["status"], "failed")
+        self.assertTrue(any(
+            item["id"] == "duplicate_check_id_2"
+            and "crypto-security.input_ref" in item["detail"]
+            for item in report["checks"]
+        ))
+
     def test_duplicate_stage_output_reference_fails(self) -> None:
         bad = copy.deepcopy(self.artifacts)
         bad[1]["output_ref"] = bad[0]["output_ref"]

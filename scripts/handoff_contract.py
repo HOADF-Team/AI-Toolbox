@@ -60,8 +60,25 @@ def validate_handoff_chain(
     """Validate an artifact chain against a declarative workflow contract."""
     checks: list[dict[str, Any]] = []
     errors: list[str] = []
+    seen_check_ids: set[str] = set()
+    duplicate_check_index = 0
 
     def check(check_id: str, passed: bool, detail: str) -> None:
+        nonlocal duplicate_check_index
+        if check_id in seen_check_ids:
+            original_id = check_id
+            while True:
+                duplicate_check_index += 1
+                diagnostic_id = f"duplicate_check_id_{duplicate_check_index}"
+                if diagnostic_id not in seen_check_ids:
+                    break
+            check_id = diagnostic_id
+            passed = False
+            detail = (
+                f"report check identifier {original_id!r} collides with an earlier check; "
+                f"assigned diagnostic id {check_id!r}. {detail}"
+            )
+        seen_check_ids.add(check_id)
         checks.append({"id": check_id, "passed": bool(passed), "detail": detail})
         if not passed:
             errors.append(check_id)
@@ -167,6 +184,12 @@ def validate_handoff_chain(
     if not isinstance(rules, list):
         check("rules_array", False, "contract rules must be an array")
         rules = []
+    rule_id_counts: dict[str, int] = {}
+    for candidate in rules:
+        if isinstance(candidate, dict):
+            candidate_id = candidate.get("id")
+            if isinstance(candidate_id, str) and candidate_id.strip():
+                rule_id_counts[candidate_id] = rule_id_counts.get(candidate_id, 0) + 1
     for index, rule in enumerate(rules):
         if not isinstance(rule, dict):
             check(f"rule_{index}.object", False, "every contract rule must be an object")
@@ -176,6 +199,10 @@ def validate_handoff_chain(
         kind = rule.get("type")
         if not isinstance(rule_id, str) or not rule_id.strip():
             check(f"rule_{index}.id", False, "rule id must be a non-empty string")
+            continue
+        if rule_id_counts.get(rule_id, 0) > 1:
+            check(f"rule_{index}.id_unique", False,
+                  f"rule id {rule_id!r} is duplicated; rule ids must be unique")
             continue
         if not isinstance(kind, str) or not kind:
             check(rule_id, False, "rule type must be a non-empty string")
