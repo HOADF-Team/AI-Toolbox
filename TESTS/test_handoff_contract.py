@@ -167,6 +167,9 @@ class GenericHandoffContractTests(unittest.TestCase):
                 "id": "bad_item_field", "path": "incident_events",
                 "type": "forbid_values", "item_field": [],
             }]}, "bad_item_field"),
+            ({**self.contract, "rules": [{
+                "id": "bad_type", "path": "incident_events", "type": [],
+            }]}, "bad_type"),
         )
         for contract, expected_error in malformed_contracts:
             with self.subTest(expected_error=expected_error):
