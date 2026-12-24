@@ -60,8 +60,21 @@ def validate_handoff_chain(
     """Validate an artifact chain against a declarative workflow contract."""
     checks: list[dict[str, Any]] = []
     errors: list[str] = []
+    seen_check_ids: set[str] = set()
+    duplicate_check_index = 0
 
     def check(check_id: str, passed: bool, detail: str) -> None:
+        nonlocal duplicate_check_index
+        if check_id in seen_check_ids:
+            duplicate_check_index += 1
+            original_id = check_id
+            check_id = f"duplicate_check_id_{duplicate_check_index}"
+            passed = False
+            detail = (
+                f"report check identifier {original_id!r} collides with an earlier check; "
+                f"assigned diagnostic id {check_id!r}. {detail}"
+            )
+        seen_check_ids.add(check_id)
         checks.append({"id": check_id, "passed": bool(passed), "detail": detail})
         if not passed:
             errors.append(check_id)
