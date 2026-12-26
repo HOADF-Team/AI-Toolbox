@@ -1,7 +1,7 @@
 # ISSUE-008 — CI supply-chain reproducibility observations
 
 **Тип:** hardening observation; уязвимость не подтверждена  
-**Статус:** OBSERVATION  
+**Статус:** FIXED  
 **Компонент:** GitHub Actions smoke workflows, apt packages, container image references
 
 ## Наблюдение
@@ -415,3 +415,15 @@ Evidence:
 - The upstream result is unchanged: Mockoon v9.12.0's `@mockoon/commons-server@9.12.0` still pins `@faker-js/faker@9.9.0`; the workflow remains on CLI 9.10.0. No forced override, unsafe version bump, or lockfile was added.
 - Result remains `OBSERVATION`. `npm audit`, resolved dependency-tree inspection, and local OpenAPI HTTP smoke remain deferred until a compatible Mockoon release updates Faker. No runtime/workflow code or tests changed in this documentation synchronization.
 - PR #537 is superseded by the fresh current-main documentation branch and should be closed after its replacement PR is opened.
+
+
+## Mockoon lockfile workflow reactivation — 2026-12-26
+
+- По отдельному решению владельца возобновлена ранее отложенная проверка Mockoon/Faker в PR #541.
+- В `.github/smoke-tests/mockoon-cli/` сохранены отдельный `package.json`, committed `package-lock.json` (lockfileVersion 3) и regression test для CVE-2026-73231. Lockfile фиксирует Mockoon CLI/commons-server 9.12.0, Faker 10.5.0 и integrity hashes.
+- `.github/workflows/mockoon-smoke.yml` переведён на `npm ci`; npm cache привязан к `.github/smoke-tests/mockoon-cli/package-lock.json`. Path filters включают весь `.github/smoke-tests/mockoon-cli/**`.
+- Workflow выполняет `npm ls`, `npm audit --audit-level=high`, `test:faker-security`, проверку версии CLI, inventory detection, OpenAPI import/validate и loopback HTTP smoke.
+- PR #541 синхронизирован с актуальным `main` SHA `bd893fcdfe6278146520a2cb58887eba54ac248f`. Новый head: `7ff7012fed4c712a178c2328f9c2a9379a5f97f5`.
+- GitHub создал 5 PR workflow runs: Mockoon smoke `51963616967`, Python quality `51963616966`, Security tools `51963616972`, SBOM/provenance `51963616993`, Skills compatibility `51963617023`. На момент записи все пять имели статус `queued`.
+- Результат пока `FIXED`, не `PASSED`: конфигурация и lockfile обновлены, но `npm ci`, audit, regression test и runtime smoke должны быть подтверждены CI. Не объединять PR до завершения обязательных проверок и проверки совместимости override.
+- Это hardening изолированной CI-среды; подтверждённая уязвимость AI-Toolbox runtime не заявляется.
