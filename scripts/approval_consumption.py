@@ -9,8 +9,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import sqlite3
+import threading
 from typing import Any, Protocol
 
 
@@ -99,25 +101,24 @@ class SQLiteApprovalConsumptionStore:
             )
             rows.append((approval_id, record_context_json, expires_at, consumed_at))
 
-        connection = self._connect()
-        try:
-            connection.execute("BEGIN IMMEDIATE")
+        with self._lock:
+            connection = self._connect()
             try:
-                connection.executemany(
-                    """
-                    INSERT INTO consumed_approvals
-                        (approval_id, context_json, expires_at, consumed_at)
-                    VALUES (?, ?, ?, ?)
-                    """,
-                    rows,
-                )
-            except sqlite3.IntegrityError as exc:
-                connection.rollback()
-                raise ApprovalReplayError("approval_already_consumed") from exc
-            connection.commit()
-        except Exception:
-            if connection.in_transaction:
-                connection.rollback()
-            raise
-        finally:
-            connection.close()
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    connection.executemany(
+                        """
+                        INSERT INTO consumed_approvals
+                            (approval_id, context_json, expires_at, consumed_at)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        rows,
+                    )
+                except sqlite3.IntegrityError as exc:
+                    connection.rollback()
+                    raise ApprovalReplayError("approval_already_consumed") from exc
+                connection.commit()
+            except Exception:
+                if connection.in_transaction:
+                    connection.rollback()
+                raise
