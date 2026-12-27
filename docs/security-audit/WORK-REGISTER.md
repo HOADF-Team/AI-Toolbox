@@ -2,7 +2,7 @@
 
 **Репозиторий:** `HOADF-Team/AI-Toolbox`  
 **Дата пересборки:** 2026-12-27
-**Последняя синхронизация:** `main` SHA `18caf00f89391b39682cafba72e2e040b2c671fd` (PR #541 merged; post-merge CI 6/6 success; документация ISSUE-008 ожидает синхронизации)  
+**Последняя синхронизация:** `main` SHA `2ca65f2e958781ef94bc92c450c9eca5b8fe7420` (PR #556 merged; документация ISSUE-008 синхронизирована; post-merge CI 5/5 success)  
 **Migration baseline SHA (не текущий main):** `2d645a466a17965fbcc11a756b501e1746173de5`
 
 ## Как продолжать аудит
