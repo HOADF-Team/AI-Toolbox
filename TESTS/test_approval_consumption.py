@@ -92,6 +92,22 @@ class SQLiteApprovalConsumptionTests(unittest.TestCase):
                 list(pool.map(lambda approval: store.consume_many([approval], context), approvals))
             store.close()
 
+    def test_store_rejects_use_from_another_process(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = SQLiteApprovalConsumptionStore(Path(temp_dir) / "forked-ledger.sqlite3")
+            owner_pid = store._owner_pid
+            store._owner_pid = owner_pid + 1
+            approval = {
+                "approval_id": "approval-after-fork",
+                "stage_id": "stage-a",
+                "action": "configure",
+                "expires_at": "2099-12-31T23:59:59Z",
+            }
+            with self.assertRaisesRegex(RuntimeError, "approval_store_cannot_be_reused_after_fork"):
+                store.consume_many([approval], {"run_id": "run-forked"})
+            store._owner_pid = owner_pid
+            store.close()
+
     def test_closed_store_rejects_further_consumption(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             store = SQLiteApprovalConsumptionStore(Path(temp_dir) / "closed-ledger.sqlite3")
