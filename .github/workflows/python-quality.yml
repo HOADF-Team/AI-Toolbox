@@ -38,6 +38,8 @@ jobs:
         run: uv run --project .github/smoke-tests/python-ci --no-sync ruff check scripts/
       - name: Run mypy
         run: uv run --project .github/smoke-tests/python-ci --no-sync mypy scripts/
+      - name: Run focused approval ledger regressions
+        run: uv run --project .github/smoke-tests/python-ci --no-sync python -m unittest TESTS.test_approval_consumption -v
       - name: Run full unit test suite
         run: uv run --project .github/smoke-tests/python-ci --no-sync python -m unittest discover -s TESTS -p "test_*.py" -v
 
