@@ -1,7 +1,7 @@
 # ISSUE-006 — Approval ledger path symlink race remediation
 
 **Тип:** подтверждённое поведение при условии угрозы; исправление ограничено сценарием post-initialization path replacement  
-**Статус:** FIXED (проверки CI ожидаются)  
+**Статус:** PASSED (PR CI 6/6 и post-merge CI 6/6 success)  
 **Компонент:** `scripts/approval_consumption.py::SQLiteApprovalConsumptionStore.__init__`, `_connect`, `consume_many`
 
 ## Суть и подтверждение
@@ -30,6 +30,7 @@
 - подмена database pathname symlink после инициализации не записывает approval в целевую БД;
 - одновременные вызовы через один store instance сериализуются;
 - закрытый store не принимает новые операции;
+- экземпляр отклоняет операции из другого PID до захвата thread lock, чтобы не зависать на унаследованной блокировке после fork;
 - существующие проверки конкурентного consumption разными экземплярами и atomic rollback сохранены.
 
 Новый symlink replacement test выполняется на POSIX; Windows не позволяет воспроизвести тот же rename открытого файла в идентичной форме, поэтому он помечен как platform-specific. Остальные тесты остаются переносимыми.
@@ -38,10 +39,12 @@
 
 - Baseline main: `6204ea67286e7d8615813a06566ed7985946e275`.
 - Локальный SQLite experiment: открытое соединение после замены pathname не перенаправило запись в symlink target; попытка записи завершилась `OperationalError: attempt to write a readonly database`.
-- Regression tests добавлены в `TESTS/test_approval_consumption.py`; их успешное выполнение пока не заявляется.
-- Ветка: `security/issue-006-persistent-sqlite-connection-2026-12-27`.
-- PR, обязательный CI и post-merge проверки: ожидаются.
+- Узкий набор `TESTS.test_approval_consumption` прошёл на PR и post-merge.
+- Ruff, mypy и полный unit suite прошли на PR и на post-merge main.
+- PR #558 [merged](https://github.com/HOADF-Team/AI-Toolbox/pull/558); head SHA `59f2fcf788c62e437f27257f8588e5e2d684fba8`; merge/main SHA `6968c95ede7c78c13303e3b429ae899df0aaf7a4`.
+- PR CI: 6/6 completed/success. Post-merge CI на точном main SHA: 6/6 completed/success.
+- PR branch: `security/issue-006-persistent-sqlite-connection-2026-12-27`.
 
 ## Следующий шаг
 
-Запустить узкий набор `TESTS.test_approval_consumption`, затем полный обязательный PR CI. Не объединять изменения до успешного завершения всех required checks; после merge проверить новый main SHA и post-merge CI.
+Не повторять закрытый сценарий без изменения кода, модели хранения или регрессии. Следующая непокрытая задача выбирается из текущего `WORK-REGISTER.md`.
