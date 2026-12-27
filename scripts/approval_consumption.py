@@ -69,6 +69,9 @@ class SQLiteApprovalConsumptionStore:
             )
             try:
                 connection.execute("PRAGMA busy_timeout = 15000")
+                journal_mode = connection.execute("PRAGMA journal_mode = DELETE").fetchone()
+                if journal_mode is None or str(journal_mode[0]).lower() != "delete":
+                    raise RuntimeError("approval_store_requires_delete_journal_mode")
             except Exception:
                 connection.close()
                 raise
