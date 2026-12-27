@@ -47,6 +47,8 @@ class SQLiteApprovalConsumptionTests(unittest.TestCase):
 
             with ThreadPoolExecutor(max_workers=2) as pool:
                 results = list(pool.map(consume, stores))
+            for store in stores:
+                store.close()
             self.assertCountEqual(results, ["consumed", "replay"])
 
     def test_batch_consumption_rolls_back_when_any_id_was_used(self) -> None:
@@ -71,6 +73,7 @@ class SQLiteApprovalConsumptionTests(unittest.TestCase):
                 store.consume_many([new_id, already_used], context)
             # The first insert in the failed batch must have rolled back.
             store.consume_many([new_id], context)
+            store.close()
 
     def test_same_store_serializes_concurrent_thread_calls(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -88,6 +91,19 @@ class SQLiteApprovalConsumptionTests(unittest.TestCase):
             with ThreadPoolExecutor(max_workers=4) as pool:
                 list(pool.map(lambda approval: store.consume_many([approval], context), approvals))
             store.close()
+
+    def test_closed_store_rejects_further_consumption(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = SQLiteApprovalConsumptionStore(Path(temp_dir) / "closed-ledger.sqlite3")
+            store.close()
+            approval = {
+                "approval_id": "approval-after-close",
+                "stage_id": "stage-a",
+                "action": "configure",
+                "expires_at": "2099-12-31T23:59:59Z",
+            }
+            with self.assertRaisesRegex(RuntimeError, "approval_store_closed"):
+                store.consume_many([approval], {"run_id": "run-closed"})
 
     @unittest.skipUnless(os.name == "posix", "POSIX permits replacing an open SQLite pathname")
     def test_replacing_database_path_with_symlink_does_not_redirect_store(self) -> None:
