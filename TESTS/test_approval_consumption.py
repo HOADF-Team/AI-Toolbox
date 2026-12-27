@@ -111,7 +111,20 @@ class SQLiteApprovalConsumptionTests(unittest.TestCase):
             database = Path(temp_dir) / "ledger.sqlite3"
             target = Path(temp_dir) / "attacker-target.sqlite3"
             original = Path(temp_dir) / "original-ledger.sqlite3"
+            connection = sqlite3.connect(database)
+            try:
+                initial_journal_mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()[0]
+            finally:
+                connection.close()
+            self.assertEqual(initial_journal_mode, "wal")
+
             store = SQLiteApprovalConsumptionStore(database)
+            connection = sqlite3.connect(database)
+            try:
+                journal_mode = connection.execute("PRAGMA journal_mode").fetchone()[0]
+            finally:
+                connection.close()
+            self.assertEqual(journal_mode, "delete")
 
             with sqlite3.connect(target) as connection:
                 connection.execute(
