@@ -53,9 +53,12 @@ class SQLiteApprovalConsumptionStore:
         self._closed = False
         self._initialize()
 
-    def _connect(self) -> sqlite3.Connection:
+    def _assert_owner_process(self) -> None:
         if os.getpid() != self._owner_pid:
             raise RuntimeError("approval_store_cannot_be_reused_after_fork")
+
+    def _connect(self) -> sqlite3.Connection:
+        self._assert_owner_process()
         if self._closed:
             raise RuntimeError("approval_store_closed")
         if self._connection is None:
@@ -97,6 +100,7 @@ class SQLiteApprovalConsumptionStore:
 
     def close(self) -> None:
         """Close the retained database connection; this store cannot be reopened."""
+        self._assert_owner_process()
         with self._lock:
             if self._connection is not None:
                 self._connection.close()
@@ -104,6 +108,7 @@ class SQLiteApprovalConsumptionStore:
             self._closed = True
 
     def __enter__(self) -> SQLiteApprovalConsumptionStore:
+        self._assert_owner_process()
         with self._lock:
             self._connect()
             return self
@@ -143,6 +148,7 @@ class SQLiteApprovalConsumptionStore:
             )
             rows.append((approval_id, record_context_json, expires_at, consumed_at))
 
+        self._assert_owner_process()
         with self._lock:
             connection = self._connect()
             try:
