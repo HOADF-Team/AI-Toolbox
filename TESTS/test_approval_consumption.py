@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
+import sqlite3
 import tempfile
 import threading
 import unittest
@@ -69,6 +71,69 @@ class SQLiteApprovalConsumptionTests(unittest.TestCase):
                 store.consume_many([new_id, already_used], context)
             # The first insert in the failed batch must have rolled back.
             store.consume_many([new_id], context)
+
+    def test_same_store_serializes_concurrent_thread_calls(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = SQLiteApprovalConsumptionStore(Path(temp_dir) / "threaded-ledger.sqlite3")
+            context = {"run_id": "run-threaded", "workflow_id": "workflow-a", "task_ref": "task-a"}
+            approvals = [
+                {
+                    "approval_id": f"approval-thread-{index}",
+                    "stage_id": "stage-a",
+                    "action": "configure",
+                    "expires_at": "2099-12-31T23:59:59Z",
+                }
+                for index in range(4)
+            ]
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                list(pool.map(lambda approval: store.consume_many([approval], context), approvals))
+            store.close()
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permits replacing an open SQLite pathname")
+    def test_replacing_database_path_with_symlink_does_not_redirect_store(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = Path(temp_dir) / "ledger.sqlite3"
+            target = Path(temp_dir) / "attacker-target.sqlite3"
+            original = Path(temp_dir) / "original-ledger.sqlite3"
+            store = SQLiteApprovalConsumptionStore(database)
+
+            with sqlite3.connect(target) as connection:
+                connection.execute(
+                    """
+                    CREATE TABLE consumed_approvals (
+                        approval_id TEXT PRIMARY KEY,
+                        context_json TEXT NOT NULL,
+                        expires_at TEXT NOT NULL,
+                        consumed_at TEXT NOT NULL
+                    )
+                    """
+                )
+
+            database.rename(original)
+            database.symlink_to(target)
+            approval = {
+                "approval_id": "approval-symlink-001",
+                "stage_id": "stage-a",
+                "action": "configure",
+                "expires_at": "2099-12-31T23:59:59Z",
+            }
+            context = {"run_id": "run-symlink", "workflow_id": "workflow-a", "task_ref": "task-a"}
+
+            with self.assertRaises(sqlite3.OperationalError):
+                store.consume_many([approval], context)
+            store.close()
+
+            with sqlite3.connect(target) as connection:
+                target_count = connection.execute(
+                    "SELECT COUNT(*) FROM consumed_approvals"
+                ).fetchone()[0]
+            with sqlite3.connect(original) as connection:
+                original_count = connection.execute(
+                    "SELECT COUNT(*) FROM consumed_approvals"
+                ).fetchone()[0]
+
+            self.assertEqual(target_count, 0)
+            self.assertEqual(original_count, 0)
 
     def test_memory_database_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "persistent_database"):
