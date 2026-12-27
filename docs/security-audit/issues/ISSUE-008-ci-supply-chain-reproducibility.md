@@ -1,7 +1,7 @@
 # ISSUE-008 — CI supply-chain reproducibility observations
 
 **Тип:** hardening observation; уязвимость не подтверждена  
-**Статус:** FIXED  
+**Статус:** PASSED  
 **Компонент:** GitHub Actions smoke workflows, apt packages, container image references
 
 ## Наблюдение
@@ -427,3 +427,19 @@ Evidence:
 - GitHub создал 5 PR workflow runs: Mockoon smoke `51963616967`, Python quality `51963616966`, Security tools `51963616972`, SBOM/provenance `51963616993`, Skills compatibility `51963617023`. На момент записи все пять имели статус `queued`.
 - Результат пока `FIXED`, не `PASSED`: конфигурация и lockfile обновлены, но `npm ci`, audit, regression test и runtime smoke должны быть подтверждены CI. Не объединять PR до завершения обязательных проверок и проверки совместимости override.
 - Это hardening изолированной CI-среды; подтверждённая уязвимость AI-Toolbox runtime не заявляется.
+
+
+## PR #541 — post-merge verification (2026-12-27)
+
+- PR #541: https://github.com/HOADF-Team/AI-Toolbox/pull/541 — squash merge выполнен; merge commit и подтверждённый `main` SHA: `18caf00f89391b39682cafba72e2e040b2c671fd`.
+- PR head `e9f3dceaccbd51c053da8477b5559555b0cc685b`: все 6 workflow завершились `success` до merge.
+- Post-merge CI на точном merge SHA также завершился 6/6 `completed/success`:
+  - Trading engines smoke tests — run `52057569950`.
+  - Python quality — run `52057569928`.
+  - SBOM and build provenance attestations — run `52057569984`.
+  - Mockoon CLI API mocking smoke test — run `52057570013`.
+  - Validate Personal-AI-Library compatibility — run `52057570011`.
+  - Security tools smoke tests — run `52057570002`.
+- Mockoon workflow фактически подтвердил установку через `npm ci`, `npm audit --audit-level=high` без уязвимостей, разрешённое дерево `@mockoon/cli@9.12.0` / `@mockoon/commons-server@9.12.0` / `@faker-js/faker@10.5.0`, regression test для CVE-2026-73231 (`PASS`), inventory detection (`PASS`), OpenAPI import/validation и loopback HTTP response (`PASS`).
+- Ветка и lockfile относятся к изолированному CI smoke fixture. Это не подтверждает наличие уязвимости в runtime AI-Toolbox и не устраняет автоматически все остальные ранее отмеченные mutable apt package/image references в иных workflows.
+- **Результат:** `PASSED` для выполненного Mockoon/Faker smoke workflow и связанных изменений PR #541. Не трактовать как утверждение, что вся supply chain репозитория полностью воспроизводима или безопасна.
