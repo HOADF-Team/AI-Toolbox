@@ -467,3 +467,14 @@ Evidence:
 - **Result:** no new defect found in this workflow. This is a scoped review only and does not establish full reproducibility of every workflow. ISSUE-008 remains a broader hardening observation; keep its existing status and do not infer repository-wide security from this result.
 
 **Next step:** do not repeat already assessed npm/apt workflows. Revisit ISSUE-008 only when a new workflow introduces a concrete mutable/unlocked dependency reference or when a compatible upstream Mockoon/Faker release warrants a targeted refresh.
+
+
+## PR #562 dependency update and final synchronization — 2026-12-28
+
+- PR [#562](https://github.com/HOADF-Team/AI-Toolbox/pull/562) обновил только `.github/workflows/mockoon-smoke.yml`: `actions/upload-artifact` с `v4.6.2` на `v7.0.2`, закреплённый полным commit SHA `cf430e030ddbb5b0abf93d22962f4752f3646cd9`.
+- Перед merge PR был синхронизирован с актуальным `main`; итоговый PR head: `fbee2451738fdac8ba63db754e1b8b83c851ce2c`. Все 5 PR workflow runs завершились `success`; проверка mergeability — `clean`.
+- PR squash-merged 2026-12-28. Merge commit и подтверждённый `main` SHA: `613d7c5c6e35b45e2ca9bcfe542c050e2352b754`.
+- Post-merge CI на точном SHA завершён: 5/5 workflows `success` — Python quality (`52284427976`), Security tools smoke tests (`52284428062`), Mockoon CLI API mocking smoke test (`52284427897`), Validate Personal-AI-Library compatibility (`52284427960`), SBOM and build provenance attestations (`52284427964`). Из check runs: Ruff and mypy, Windows bounded-process runtime, Validate external Skills mapping, Install and exercise security tools, Install Mockoon CLI smoke и Publish signed source SBOM attestations — все `success`; `Generate, attest and verify source SBOM` — `skipped` по условию workflow. Это ожидаемый skip, не провал.
+- Связанный документационный PR [#563](https://github.com/HOADF-Team/AI-Toolbox/pull/563) ранее был объединён в `e85380dae14e5848baf80b6de57d74afa1e1966b`; он содержит scoped статический review OpenSSH workflow. Его review остаётся ограниченным указанным workflow и не является доказательством полной воспроизводимости всей CI supply chain.
+- **Итог ISSUE-008:** `PASSED` для выполненных и перечисленных сценариев/изменений; широкое наблюдение о воспроизводимости CI supply chain не трактуется как устранённое во всём репозитории. Новая уязвимость не подтверждена. Не повторять проверенные сценарии без нового конкретного evidence.
+- **Следующий непокрытый шаг:** при появлении нового smoke workflow или изменении существующего точечно проверить его mutable action/image/package references и lockfile enforcement; не повторять уже проверенные Mockoon, Schemathesis и OpenSSH сценарии без изменения их конфигурации.
