@@ -478,3 +478,11 @@ Evidence:
 - Связанный документационный PR [#563](https://github.com/HOADF-Team/AI-Toolbox/pull/563) ранее был объединён в `e85380dae14e5848baf80b6de57d74afa1e1966b`; он содержит scoped статический review OpenSSH workflow. Его review остаётся ограниченным указанным workflow и не является доказательством полной воспроизводимости всей CI supply chain.
 - **Итог ISSUE-008:** `PASSED` для выполненных и перечисленных сценариев/изменений; широкое наблюдение о воспроизводимости CI supply chain не трактуется как устранённое во всём репозитории. Новая уязвимость не подтверждена. Не повторять проверенные сценарии без нового конкретного evidence.
 - **Следующий непокрытый шаг:** при появлении нового smoke workflow или изменении существующего точечно проверить его mutable action/image/package references и lockfile enforcement; не повторять уже проверенные Mockoon, Schemathesis и OpenSSH сценарии без изменения их конфигурации.
+
+
+## Documentation synchronization — PR #564 — 2026-12-28
+
+- PR [#564](https://github.com/HOADF-Team/AI-Toolbox/pull/564) updated this issue card and `docs/security-audit/WORK-REGISTER.md` to record the final ISSUE-008 evidence and current repository state.
+- PR head: `452bfff187b3424805b2d8b8d2ad50c71d95757b`; squash merge commit and confirmed `main` SHA: `a29f125980e886b40001a2a9efb2215c6c42ad6d`.
+- All five PR workflow runs and all five post-merge workflows on the exact merge SHA completed successfully. The post-merge workflows were Python quality, Personal-AI-Library compatibility, SBOM/build provenance, Security tools, and Trading engines.
+- No production code or tests changed in this documentation-only PR. The historical synchronization note for PR #562 is retained unchanged; the register's current-state header and ISSUE-008 evidence row now point to PR #564.
