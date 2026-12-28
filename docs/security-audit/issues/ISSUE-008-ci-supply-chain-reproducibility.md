@@ -486,3 +486,13 @@ Evidence:
 - PR head: `452bfff187b3424805b2d8b8d2ad50c71d95757b`; squash merge commit and confirmed `main` SHA: `a29f125980e886b40001a2a9efb2215c6c42ad6d`.
 - All five PR workflow runs and all five post-merge workflows on the exact merge SHA completed successfully. The post-merge workflows were Python quality, Personal-AI-Library compatibility, SBOM/build provenance, Security tools, and Trading engines.
 - No production code or tests changed in this documentation-only PR. The historical synchronization note for PR #562 is retained unchanged; the register's current-state header and ISSUE-008 evidence row now point to PR #564.
+
+
+## PR #565 — post-merge verification — 2026-12-28
+
+- PR [#565](https://github.com/HOADF-Team/AI-Toolbox/pull/565) updated `WORK-REGISTER.md` and this card to synchronize the recorded repository state and preserve the preceding evidence.
+- PR head SHA: `10a335fe6b647e2cec40d11c8739c5d87d228a7a`; all five PR workflow runs completed successfully before merge.
+- PR #565 was squash-merged. Merge commit and independently confirmed `main` SHA: `b89fa5dcbaf85558061d2b8bc3c89bafc0b110bb`. No open PRs.
+- All five push-triggered post-merge workflows on the exact merge SHA completed successfully: Python quality, Validate Personal-AI-Library compatibility, SBOM and build provenance attestations, Security tools smoke tests, and Trading engines smoke tests.
+- Exact-SHA check runs: 7 completed `success`; `Generate, attest and verify source SBOM` completed `skipped` under the workflow's conditional execution. This is an expected conditional skip, not a failure.
+- Documentation-only change: no runtime code or tests changed. The register header, ISSUE-008 row, and this card now record PR #565 and its post-merge evidence. Earlier records for PRs #562–#564 remain intact.
