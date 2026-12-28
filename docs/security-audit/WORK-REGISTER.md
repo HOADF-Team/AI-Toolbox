@@ -2,7 +2,7 @@
 
 **Репозиторий:** `HOADF-Team/AI-Toolbox`  
 **Дата пересборки:** 2026-12-28
-**Последняя синхронизация:** `main` SHA `b89fa5dcbaf85558061d2b8bc3c89bafc0b110bb` (последний merge PR #565; открытых PR нет; post-merge CI на точном SHA: 5/5 workflow runs — success; 7 check runs success, 1 условный SBOM check skipped).
+**Последняя синхронизация:** `main` SHA `43e9e040491367ad84293970a6c796386918bc8d` (последний merge PR #566; открытых PR нет; post-merge CI на точном SHA: 5/5 workflow runs — success: Python quality, Security tools smoke tests, Trading engines smoke tests, SBOM and build provenance attestations, Validate Personal-AI-Library compatibility).
 **Migration baseline SHA (не текущий main):** `2d645a466a17965fbcc11a756b501e1746173de5`
 
 ## Как продолжать аудит
