@@ -443,3 +443,16 @@ Evidence:
 - Mockoon workflow фактически подтвердил установку через `npm ci`, `npm audit --audit-level=high` без уязвимостей, разрешённое дерево `@mockoon/cli@9.12.0` / `@mockoon/commons-server@9.12.0` / `@faker-js/faker@10.5.0`, regression test для CVE-2026-73231 (`PASS`), inventory detection (`PASS`), OpenAPI import/validation и loopback HTTP response (`PASS`).
 - Ветка и lockfile относятся к изолированному CI smoke fixture. Это не подтверждает наличие уязвимости в runtime AI-Toolbox и не устраняет автоматически все остальные ранее отмеченные mutable apt package/image references в иных workflows.
 - **Результат:** `PASSED` для выполненного Mockoon/Faker smoke workflow и связанных изменений PR #541. Не трактовать как утверждение, что вся supply chain репозитория полностью воспроизводима или безопасна.
+
+
+## Targeted CI dependency review — Schemathesis workflow — 2026-12-28
+
+- Reviewed only `.github/workflows/schemathesis-smoke.yml` and its dedicated project files on current `main` SHA `baaee12e1df350e1ff24836e724902aa27de224e`.
+- Workflow pins `actions/checkout` and `astral-sh/setup-uv` to full commit SHAs, pins uv to `0.13.15`, and uses a committed `.github/smoke-tests/schemathesis/uv.lock` with `uv sync --locked`.
+- Direct Schemathesis dependency is exact-pinned (`schemathesis==4.33.1`). The lockfile contains 46 package records; all 45 external dependency records include artifact metadata (sdist and/or wheels with SHA-256 hashes). The single record without artifact metadata is the expected local virtual project root, not an external dependency.
+- The audit tool `pip-audit` is included in the dedicated locked `audit` dependency group and executed after installation. The workflow also runs the actual Schemathesis CLI against a loopback-only local OpenAPI fixture; no third-party service or remote API target is used.
+- Python is selected as the 3.13 minor line (`uv python install 3.13`, project constraint `>=3.13,<3.14`, lock requirement `==3.13.*`); the patch release is intentionally supplied by uv rather than frozen. No evidence here establishes a supply-chain vulnerability or a reason to delay Python security patch updates.
+- No workflow or runtime changes were justified. This was a static configuration/lockfile review; the workflow was not manually re-executed in this assessment.
+- **Result:** no new defect found in the Schemathesis dependency graph. Its external Python dependencies are lockfile-pinned with hashes and CI enforces the lock with `--locked`. ISSUE-008 remains a broader hardening observation only; this does not prove every workflow fully reproducible.
+
+**Next step:** select another workflow only if a concrete mutable or unlocked dependency reference remains after checking the current workflow inventory; do not repeat already assessed npm/apt workflows or create a mass pinning change.
