@@ -1,8 +1,8 @@
 # Реестр проблем и задач аудита AI-Toolbox
 
 **Репозиторий:** `HOADF-Team/AI-Toolbox`  
-**Дата пересборки:** 2026-12-27
-**Последняя синхронизация:** `main` SHA `6968c95ede7c78c13303e3b429ae899df0aaf7a4` (PR #558 merged; post-merge CI 6/6 success)  
+**Дата пересборки:** 2026-12-28
+**Последняя синхронизация:** `main` SHA `baaee12e1df350e1ff24836e724902aa27de224e` (PR #560 merged; post-merge CI 5/5 success)  
 **Migration baseline SHA (не текущий main):** `2d645a466a17965fbcc11a756b501e1746173de5`
 
 ## Как продолжать аудит
@@ -304,3 +304,6 @@
 
 
 - **ISSUE-005 library-side contract review (2026-12-27):** reviewed `execute_with_adapter`, `_strict_approval_context_errors`, approval consumption boundary and existing regression tests on main `680324cbccb1016508be1088c6cdc3b26723b9a7`. The library already exposes `approval_verifier`; strict runtime passes a deep-copied approval and accepts only literal `True`, failing closed before ledger consumption/adapter invocation. Correct host integration is a verifier closure bound to an immutable principal obtained from the host's trusted authentication/session boundary; it must verify approval authenticity and bind issuer/subject, operation, target, stage/action and execution context to that principal. A caller-supplied `user_id`, standalone principal dataclass, or fake provider inside this library cannot establish authentication. Existing lambda tests prove callback fail-closed behavior only, not real identity. No production code change or fake-auth test was added because no host application/provider exists and no library defect was confirmed. ISSUE-005 remains BLOCKED pending a real host integration and an integration test at that boundary.
+
+
+- **WORK-REGISTER synchronization (2026-12-28):** verified current `main` SHA `baaee12e1df350e1ff24836e724902aa27de224e` after PR #560. Five post-merge workflows on that exact SHA completed successfully: Python quality `52221479794`, Trading engines smoke tests `52221479750`, SBOM/provenance `52221479757`, Security tools smoke tests `52221479852`, Personal-AI-Library compatibility `52221479854`. Two open Dependabot PRs remain: #531 (mypy 2.5.0) and #532 (ruff 0.17.8); they are not merged and must be evaluated independently. Next focused CI supply-chain review remains under ISSUE-008; do not infer full reproducibility from the successful baseline CI.
