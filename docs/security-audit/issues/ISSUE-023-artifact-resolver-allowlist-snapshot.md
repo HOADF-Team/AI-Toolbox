@@ -43,3 +43,12 @@
 ## Итог и границы
 
 ISSUE-023 — PASSED: PR #568 объединён, обязательные PR checks и post-merge CI на точном SHA `main` успешны. Отдельный запуск только `TESTS.test_artifact_resolver` не выполнялся; целевые регрессионные тесты подтверждены в полном unit suite. `InMemoryArtifactResolver` остаётся тестовым/локальным resolver: безопасность production host storage и live handoff integration этой задачей не подтверждаются.
+
+
+## Documentation synchronization after PR #569
+
+- Documentation PR #569: https://github.com/HOADF-Team/AI-Toolbox/pull/569; squash-merged.
+- Exact merge commit / current `main` SHA: `98440ff3ae4c4c4a5908ed687cc2c51e4446e28e` (parent `bb9f8e9793e04fb662a4e71783bae38fc15f60d8`, which contains the ISSUE-023 implementation from PR #568).
+- PR #569 checks: 5/5 workflows completed successfully before merge.
+- Post-merge CI on exact `main` SHA: 5/5 workflows completed successfully — SBOM/build provenance (`52370953020`), Personal-AI-Library compatibility (`52370953055`), Security tools smoke tests (`52370953108`), Python quality (`52370953026`), Trading engines smoke tests (`52370953062`).
+- PR #569 changed documentation only; no runtime code or tests changed. This records the documentation merge verification and does not expand ISSUE-023's technical scope.
