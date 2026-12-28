@@ -159,6 +159,37 @@ class InMemoryArtifactResolverTests(unittest.TestCase):
                 media_type="text/plain", storage_version="generation-1",
             )
 
+    def test_ref_prefix_allowlist_is_snapshotted(self) -> None:
+        prefixes = ["artifact:"]
+        resolver = InMemoryArtifactResolver(allowed_ref_prefixes=prefixes)  # type: ignore[arg-type]
+        prefixes.append("https://")
+        with self.assertRaisesRegex(ArtifactResolutionError, "allowlist"):
+            resolver.resolve("https://example.invalid/object")
+
+    def test_media_type_allowlist_is_snapshotted(self) -> None:
+        media_types = {"text/plain"}
+        resolver = InMemoryArtifactResolver(
+            allowed_ref_prefixes=("artifact:",),
+            allowed_media_types=media_types,  # type: ignore[arg-type]
+        )
+        media_types.add("text/html")
+        with self.assertRaisesRegex(ArtifactResolutionError, "media_type_not_allowed"):
+            resolver.put(
+                "artifact:html", b"<script>",
+                media_type="text/html", storage_version="generation-1",
+            )
+
+    def test_rejects_string_as_ref_prefix_container(self) -> None:
+        with self.assertRaisesRegex(ArtifactResolutionError, "allowlist_required"):
+            InMemoryArtifactResolver(allowed_ref_prefixes="artifact:")  # type: ignore[arg-type]
+
+    def test_rejects_string_as_media_type_container(self) -> None:
+        with self.assertRaisesRegex(ArtifactResolutionError, "invalid_media_type_allowlist"):
+            InMemoryArtifactResolver(
+                allowed_ref_prefixes=("artifact:",),
+                allowed_media_types="text/plain",  # type: ignore[arg-type]
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

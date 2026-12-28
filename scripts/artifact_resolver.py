@@ -97,16 +97,38 @@ class InMemoryArtifactResolver:
         max_size_bytes: int = 1_048_576,
         allowed_media_types: frozenset[str] | None = None,
     ) -> None:
+        if isinstance(allowed_ref_prefixes, (str, bytes)):
+            raise ArtifactResolutionError("resolver_allowlist_required")
+        try:
+            ref_prefixes = tuple(allowed_ref_prefixes)
+        except TypeError as exc:
+            raise ArtifactResolutionError("resolver_allowlist_required") from exc
         if (
-            not allowed_ref_prefixes
-            or any(not isinstance(prefix, str) or not prefix for prefix in allowed_ref_prefixes)
+            not ref_prefixes
+            or any(not isinstance(prefix, str) or not prefix for prefix in ref_prefixes)
         ):
             raise ArtifactResolutionError("resolver_allowlist_required")
+
         if type(max_size_bytes) is not int or max_size_bytes < 0:
             raise ArtifactResolutionError("invalid_resolver_size_limit")
-        self._allowed_ref_prefixes = allowed_ref_prefixes
+
+        if allowed_media_types is None:
+            media_types = None
+        else:
+            if isinstance(allowed_media_types, (str, bytes)):
+                raise ArtifactResolutionError("invalid_media_type_allowlist")
+            try:
+                media_types = frozenset(allowed_media_types)
+            except TypeError as exc:
+                raise ArtifactResolutionError("invalid_media_type_allowlist") from exc
+            if any(not isinstance(media_type, str) for media_type in media_types):
+                raise ArtifactResolutionError("invalid_media_type_allowlist")
+
+        # Snapshot caller-owned configuration so later mutation cannot widen
+        # this resolver's reference or media-type policy.
+        self._allowed_ref_prefixes = ref_prefixes
         self._max_size_bytes = max_size_bytes
-        self._allowed_media_types = allowed_media_types
+        self._allowed_media_types = media_types
         self._objects: dict[str, ResolvedArtifact] = {}
 
     def _check_ref(self, ref: str) -> None:
