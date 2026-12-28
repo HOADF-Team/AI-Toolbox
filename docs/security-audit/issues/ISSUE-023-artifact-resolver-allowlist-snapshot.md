@@ -1,7 +1,7 @@
 # ISSUE-023 — Artifact resolver allowlist configuration aliasing
 
 **Тип:** подтверждённый configuration-integrity hardening defect; удалённая эксплуатация не установлена  
-**Статус:** FIXED — ожидает узкий тест, обязательный PR CI и post-merge CI  
+**Статус:** PASSED — исправление и PR/post-merge CI подтверждены  
 **Компонент:** `scripts/artifact_resolver.py`, `InMemoryArtifactResolver`
 
 ## Наблюдение и первопричина
@@ -35,8 +35,11 @@
 
 - Базовый `main`: `d2a413e48955ad82c3fbdf9d9cf8c36eed644e4d`.
 - Исходные файлы: `scripts/artifact_resolver.py` и `TESTS/test_artifact_resolver.py`.
-- Узкий тест / PR CI / merge / post-merge CI: pending.
+- PR #568: https://github.com/HOADF-Team/AI-Toolbox/pull/568; squash merge.
+- Merge commit / exact `main` SHA: `bb9f8e9793e04fb662a4e71783bae38fc15f60d8`.
+- PR CI: 6/6 workflows success; full unit suite `Ran 825 tests`, `OK (skipped=3)`; all four new resolver regression tests explicitly passed in the full suite.
+- Post-merge CI on exact `main` SHA: 6/6 workflows completed successfully (run IDs `52366181872`, `52366181942`, `52366181797`, `52366181859`, `52366181804`, `52366181964`). Conditional SBOM publication check on PR was skipped as designed, not failed.
 
-## Следующий шаг
+## Итог и границы
 
-Запустить `python -m unittest TESTS.test_artifact_resolver -v`, затем обязательные PR workflows. Не переводить в PASSED до успешного CI на PR head и post-merge exact main SHA.
+ISSUE-023 — PASSED: PR #568 объединён, обязательные PR checks и post-merge CI на точном SHA `main` успешны. Отдельный запуск только `TESTS.test_artifact_resolver` не выполнялся; целевые регрессионные тесты подтверждены в полном unit suite. `InMemoryArtifactResolver` остаётся тестовым/локальным resolver: безопасность production host storage и live handoff integration этой задачей не подтверждаются.
