@@ -455,4 +455,15 @@ Evidence:
 - No workflow or runtime changes were justified. This was a static configuration/lockfile review; the workflow was not manually re-executed in this assessment.
 - **Result:** no new defect found in the Schemathesis dependency graph. Its external Python dependencies are lockfile-pinned with hashes and CI enforces the lock with `--locked`. ISSUE-008 remains a broader hardening observation only; this does not prove every workflow fully reproducible.
 
-**Next step:** select another workflow only if a concrete mutable or unlocked dependency reference remains after checking the current workflow inventory; do not repeat already assessed npm/apt workflows or create a mass pinning change.
+
+## Targeted CI dependency review — OpenSSH smoke workflow — 2026-12-28
+
+- Reviewed only `.github/workflows/openssh-smoke.yml` on current `main` SHA `30c8783567a0eb983d2ff08d62e555303c11554f`.
+- The workflow uses `ubuntu-latest`, pins `actions/checkout` to full commit SHA `3d3c42e5aac5ba805825da76410c181273ba90b1`, disables persisted checkout credentials, and grants only `contents: read`.
+- It installs `openssh-client` and `openssh-server` from the runner's current Ubuntu apt repository without exact package pins. It records both resolved Debian package versions using `dpkg-query` and records `ssh -V` in the job summary.
+- The runtime smoke creates an ephemeral loopback-only sshd instance and ephemeral Ed25519 keys; it verifies public-key login with strict host-key checking and separately asserts that a deliberately incorrect known-hosts key is rejected. Password auth, forwarding, root login, and TTY are disabled in the disposable server configuration.
+- Decision: do not pin apt package versions here. Pinning only these packages while both `ubuntu-latest` and the apt repository snapshot remain mutable would not make the environment reproducible, could make package resolution brittle, and could delay security updates. The workflow records the exact installed versions and exercises the security-relevant local SSH behavior.
+- This was a static workflow review; no new runtime execution was triggered for this assessment. No vulnerability or supply-chain compromise was demonstrated. No workflow or runtime changes were justified.
+- **Result:** no new defect found in this workflow. This is a scoped review only and does not establish full reproducibility of every workflow. ISSUE-008 remains a broader hardening observation; keep its existing status and do not infer repository-wide security from this result.
+
+**Next step:** do not repeat already assessed npm/apt workflows. Revisit ISSUE-008 only when a new workflow introduces a concrete mutable/unlocked dependency reference or when a compatible upstream Mockoon/Faker release warrants a targeted refresh.
