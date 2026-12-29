@@ -86,7 +86,7 @@ podman info
 - **Installation:** Ubuntu repository package installed successfully; the package reported `podman version 5.7.0`. The latest upstream release reviewed separately is 6.2.0.
 - **Inventory:** `scripts/inventory.py` detected the `podman` executable.
 - **Rootless verification:** `podman info` reported `Host.Security.Rootless=true`.
-- **Runtime test:** pulled `docker.io/library/alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f` and ran a disposable container with `--network=none`; container printed the expected marker and exited successfully.
+- **Runtime test:** the historical run `45856734424` pulled `docker.io/library/alpine:3.22` and ran a disposable container with `--network=none`; container printed the expected marker and exited successfully. This historical runtime result used a mutable tag; the current CI workflow separately pins its image by digest.
 - **Result:** installation, inventory detection, rootless-mode check, and isolated container execution passed. Workflow run: https://github.com/HOADF-Team/AI-Toolbox/actions/runs/45856734424
 - **Version scope:** the test confirms Ubuntu's packaged Podman 5.7.0, not upstream 6.2.0. Distribution packages may lag upstream and should be checked for security updates before use.
 - **Status:** `tested`; verified on this Ubuntu CI runner only.
