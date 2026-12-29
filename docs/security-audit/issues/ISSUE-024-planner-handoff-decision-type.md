@@ -1,6 +1,6 @@
 # ISSUE-024 — Planner → Handoff Bridge: malformed decision type
 
-**Статус:** FIXED (исправление и два регрессионных теста добавлены; проверки ожидаются)  
+**Статус:** PASSED (исправление объединено; PR CI и post-merge CI успешно завершены)  
 **Приоритет:** низкий; robustness / input validation  
 **Компоненты:** `scripts/planner_handoff_bridge.py`, `TESTS/test_planner_handoff_bridge.py`  
 **Обнаружено:** 2026-12-29  
@@ -53,8 +53,11 @@ if not isinstance(decision, str) or decision not in {"select", "abstain", "clari
 - Исправление: перед проверкой членства добавлен `isinstance(decision, str)`; список и словарь теперь приводятся к `PlannerHandoffBridgeError("invalid planner decision")`.
 - Регрессионные тесты: `test_list_decision_is_rejected_with_bridge_error` и `test_dict_decision_is_rejected_with_bridge_error` добавлены.
 - Ветка: `fix/issue-024-planner-decision-type-2026-12-29`; основана на main `91230b9a03cf6851460fda4e6a3fac987670454f`.
-- Узкие тесты и CI: **ожидают запуска/завершения; PASSED не выставлен**.
+- PR #572: https://github.com/HOADF-Team/AI-Toolbox/pull/572; squash merge SHA `0ef627ade9d8f82be58812df0dae49b23d253939`.
+- PR CI: полный unit test suite, Ruff, mypy и обязательные workflow проверки завершились успешно; два новых регрессионных теста входят в полный набор.
+- Post-merge CI на точном `main` SHA `0ef627ade9d8f82be58812df0dae49b23d253939`: 6/6 workflow runs `completed/success`; check runs — 8 `success`, 1 условный SBOM generation check `skipped` (неблокирующий).
+- Итог: **PASSED** в границах проверки контролируемой обработки нестроковых/нехешируемых значений `decision`. Удалённая эксплуатация или выполнение кода не установлены.
 
 ## Следующий шаг
 
-Запустить два новых теста, затем весь `TESTS/test_planner_handoff_bridge.py`, связанный набор и обязательный CI. После успешного merge проверить новый `main` SHA и post-merge CI.
+Не повторять проверку без изменения planner decision validation или появления нового malformed-input сценария.
