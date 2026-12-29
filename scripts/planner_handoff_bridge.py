@@ -38,7 +38,7 @@ def prepare_workflow_from_planner(
     selected = planner_result.get("selected_skills")
     rationale = planner_result.get("rationale")
     run = planner_result.get("run")
-    if decision not in {"select", "abstain", "clarify"}:
+    if not isinstance(decision, str) or decision not in {"select", "abstain", "clarify"}:
         raise PlannerHandoffBridgeError("invalid planner decision")
     if not isinstance(selected, list) or any(not isinstance(item, str) for item in selected):
         raise PlannerHandoffBridgeError("selected_skills must be an array of Skill IDs")
