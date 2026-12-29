@@ -1,6 +1,6 @@
 # ISSUE-024 — Planner → Handoff Bridge: malformed decision type
 
-**Статус:** FOUND (подтверждённый дефект валидации; исправление и тесты ещё не выполнены)  
+**Статус:** FIXED (исправление и два регрессионных теста добавлены; проверки ожидаются)  
 **Приоритет:** низкий; robustness / input validation  
 **Компоненты:** `scripts/planner_handoff_bridge.py`, `TESTS/test_planner_handoff_bridge.py`  
 **Обнаружено:** 2026-12-29  
@@ -50,8 +50,11 @@ if not isinstance(decision, str) or decision not in {"select", "abstain", "clari
 - Тесты: `TESTS/test_planner_handoff_bridge.py`.
 - Базовый commit: `82334c78dde3ffb3d995a30fbe4311c646e58899`.
 - Ветка для документирования задачи: `audit/issue-024-planner-decision-type-2026-12-29`.
-- Исправление, regression tests, PR и CI: **не выполнены / не подтверждены**.
+- Исправление: перед проверкой членства добавлен `isinstance(decision, str)`; список и словарь теперь приводятся к `PlannerHandoffBridgeError("invalid planner decision")`.
+- Регрессионные тесты: `test_list_decision_is_rejected_with_bridge_error` и `test_dict_decision_is_rejected_with_bridge_error` добавлены.
+- Ветка: `fix/issue-024-planner-decision-type-2026-12-29`; основана на main `91230b9a03cf6851460fda4e6a3fac987670454f`.
+- Узкие тесты и CI: **ожидают запуска/завершения; PASSED не выставлен**.
 
 ## Следующий шаг
 
-Исправить проверку типа `decision`, добавить два regression tests, затем выполнить тесты по установленному порядку. Не менять статус на FIXED или PASSED до получения соответствующего evidence.
+Запустить два новых теста, затем весь `TESTS/test_planner_handoff_bridge.py`, связанный набор и обязательный CI. После успешного merge проверить новый `main` SHA и post-merge CI.

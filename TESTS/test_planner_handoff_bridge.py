@@ -89,6 +89,18 @@ class PlannerHandoffBridgeTests(unittest.TestCase):
         self.assertEqual(result["status"], "clarify")
         self.assertEqual(result["plan"], [])
 
+    def test_list_decision_is_rejected_with_bridge_error(self) -> None:
+        result = self.planner_result()
+        result["decision"] = []
+        with self.assertRaisesRegex(PlannerHandoffBridgeError, "invalid planner decision"):
+            self.prepare(result)
+
+    def test_dict_decision_is_rejected_with_bridge_error(self) -> None:
+        result = self.planner_result()
+        result["decision"] = {}
+        with self.assertRaisesRegex(PlannerHandoffBridgeError, "invalid planner decision"):
+            self.prepare(result)
+
     def test_revision_mismatch_is_rejected(self) -> None:
         result = self.planner_result()
         result["run"]["skills_revision"] = "b" * 40
