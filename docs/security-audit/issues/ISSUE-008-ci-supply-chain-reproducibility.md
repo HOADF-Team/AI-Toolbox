@@ -496,3 +496,18 @@ Evidence:
 - All five push-triggered post-merge workflows on the exact merge SHA completed successfully: Python quality, Validate Personal-AI-Library compatibility, SBOM and build provenance attestations, Security tools smoke tests, and Trading engines smoke tests.
 - Exact-SHA check runs: 7 completed `success`; `Generate, attest and verify source SBOM` completed `skipped` under the workflow's conditional execution. This is an expected conditional skip, not a failure.
 - Documentation-only change: no runtime code or tests changed. The register header, ISSUE-008 row, and this card now record PR #565 and its post-merge evidence. Earlier records for PRs #562–#564 remain intact.
+
+
+## Targeted CI dependency review — Podman smoke workflow — 2026-12-29
+
+- Reviewed `.github/workflows/podman-smoke.yml` and `TOOLS/container-runtime/podman/TOOL.md` on current `main` SHA `52ca0009c99e728b8dbdc1c8beac62e688a4b551`.
+- The workflow installs Podman with `apt-get install --yes podman` from the current Ubuntu runner repository and does not pin the distro package version. It records the installed Podman version during the smoke test. This is an intentional moving security-update source; pinning only the package while `ubuntu-latest` and the apt repository remain mutable would not make the full runner reproducible and could delay security updates. No package pin was introduced.
+- The workflow's Alpine test image is pinned to the multi-platform OCI manifest digest `sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f`, and the container runs with `--network=none`. The user-facing Podman tool card still showed the mutable `alpine:3.22` tag in its example; this documentation inconsistency is corrected in this PR to use the same digest.
+- This was a scoped static review of one workflow and its tool card. No runtime vulnerability or supply-chain compromise was demonstrated. No workflow/runtime change was justified; documentation only.
+- **Result:** no new defect found in the reviewed Podman workflow. This does not establish full reproducibility of every CI workflow. ISSUE-008 remains a broader hardening observation.
+
+## PR #573 documentation synchronization — 2026-12-29
+
+- PR #573 synchronized the ISSUE-024 evidence and register. It was squash-merged as `52ca0009c99e728b8dbdc1c8beac62e688a4b551`.
+- Exact-SHA post-merge push workflows: Python quality, Trading engines, Personal-AI-Library compatibility, SBOM/build provenance, and Security tools — all 5/5 completed successfully. No open PRs were present at verification.
+- This record does not convert the broader ISSUE-008 supply-chain observation into a repository-wide pass.
