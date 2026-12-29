@@ -511,3 +511,12 @@ Evidence:
 - PR #573 synchronized the ISSUE-024 evidence and register. It was squash-merged as `52ca0009c99e728b8dbdc1c8beac62e688a4b551`.
 - Exact-SHA post-merge push workflows: Python quality, Trading engines, Personal-AI-Library compatibility, SBOM/build provenance, and Security tools — all 5/5 completed successfully. No open PRs were present at verification.
 - This record does not convert the broader ISSUE-008 supply-chain observation into a repository-wide pass.
+
+
+## PR #574 — post-merge verification — 2026-12-29
+
+- PR [#574](https://github.com/HOADF-Team/AI-Toolbox/pull/574) was squash-merged after all required PR checks completed successfully on its exact head SHA `5c083b140e3d2ad16366aedb7b367bf1566ee87e`. The four required checks (Ruff and mypy; isolated security tools; external Skills mapping; source SBOM generation/verification) all completed successfully. Other PR workflow checks also completed; the signed-attestation publication job was conditionally skipped as expected for a pull request.
+- Confirmed merge commit and current `main` SHA: `9eefb504516dd27fad8da0ad61fe55bce984b44e`; no open PRs at verification time.
+- All seven push-triggered post-merge workflows on that exact SHA completed `completed/success`: SBOM/build provenance (`52482898704`), Security tools smoke tests (`52482898629`), Podman rootless container smoke test (`52482898702`), Validate catalog (`52482898705`), Trading engines smoke tests (`52482898643`), Python quality (`52482898762`), and Personal-AI-Library compatibility (`52482898553`).
+- The PR changed documentation and the Podman tool-card example only; no runtime code or tests changed. The example now uses the same verified multi-platform Alpine OCI manifest digest as the workflow. Podman remains installed from the current Ubuntu apt repository without a hard version pin for the previously documented runner/security-update reasons.
+- **Result:** post-merge CI is confirmed 7/7 successful for this exact `main` SHA. ISSUE-008 remains a scoped hardening observation; this evidence does not establish full reproducibility of every workflow or a repository-wide security pass.
