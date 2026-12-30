@@ -468,6 +468,56 @@ class ArtifactSigningTests(unittest.TestCase):
             )
 
 
+    def test_signing_key_is_not_read_before_evidence_validation(self) -> None:
+        missing_evidence_root = self.root / "missing-evidence"
+        with patch("artifact_signing._read_signing_private_key") as read_key:
+            with self.assertRaisesRegex(
+                IntegrityVerificationError, "evidence_root_unavailable_or_unsafe"
+            ):
+                self.sign(evidence_root=missing_evidence_root)
+        read_key.assert_not_called()
+
+    def test_signing_key_buffer_is_zeroed_after_snapshot_and_signing(self) -> None:
+        import artifact_signing
+
+        captured_buffers: list[bytearray] = []
+        real_write = artifact_signing._write_private_key_snapshot
+
+        def capture_buffer(path: Path, key_bytes: bytes | bytearray) -> None:
+            self.assertIsInstance(key_bytes, bytearray)
+            captured_buffers.append(key_bytes)
+            real_write(path, key_bytes)
+
+        with patch(
+            "artifact_signing._write_private_key_snapshot", side_effect=capture_buffer
+        ):
+            self.sign()
+
+        self.assertEqual(len(captured_buffers), 1)
+        self.assertEqual(captured_buffers[0], bytearray(len(captured_buffers[0])))
+
+    def test_signing_key_buffer_is_zeroed_when_openssl_validation_is_interrupted(self) -> None:
+        import artifact_signing
+
+        captured_buffers: list[bytearray] = []
+        real_write = artifact_signing._write_private_key_snapshot
+
+        def capture_buffer(path: Path, key_bytes: bytes | bytearray) -> None:
+            self.assertIsInstance(key_bytes, bytearray)
+            captured_buffers.append(key_bytes)
+            real_write(path, key_bytes)
+
+        with patch(
+            "artifact_signing._write_private_key_snapshot", side_effect=capture_buffer
+        ), patch(
+            "artifact_signing._private_key_matches_registry", side_effect=KeyboardInterrupt
+        ):
+            with self.assertRaises(KeyboardInterrupt):
+                self.sign()
+
+        self.assertEqual(len(captured_buffers), 1)
+        self.assertEqual(captured_buffers[0], bytearray(len(captured_buffers[0])))
+
     def _assert_temporary_key_directory_removed(self, failure, expected_error=None) -> None:
         import artifact_signing
 
