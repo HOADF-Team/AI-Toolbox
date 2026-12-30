@@ -61,3 +61,10 @@ if not isinstance(decision, str) or decision not in {"select", "abstain", "clari
 ## Следующий шаг
 
 Не повторять проверку без изменения planner decision validation или появления нового malformed-input сценария.
+
+
+## Repository main synchronization — 2026-12-30
+
+- PR #575 (documentation synchronization for ISSUE-008) is merged. Current repository `main` SHA: `5b13d98a956ed7fd19969c1b22419548cc73713b`.
+- Exact-SHA push-triggered post-merge CI on that commit: 5/5 workflow runs completed successfully (Personal-AI-Library compatibility, SBOM/build provenance, Python quality, Trading engines, Security tools).
+- This is a repository-state pointer update only. ISSUE-024 code, regression tests, and PASSED scope are unchanged; the implementation evidence remains PR #572 and its exact-SHA post-merge verification.
