@@ -1,39 +1,38 @@
-# ISSUE-026 — Temporary private-key cleanup regression coverage
+# ISSUE-026 — Private-key temporary-file and in-process buffer lifecycle
 
-**Status:** FIXED (validation pending)  
+**Status:** FIXED (targeted tests and required CI pending)  
 **Baseline main SHA:** `4497c78ef9cf0f2a6fb067c8b87d83f1d909a2ef`  
 **Branch:** `test/artifact-signing-temp-key-cleanup-2026-12-30`  
+**PR:** #578  
 **Components:** `scripts/artifact_signing.py`, `TESTS/test_artifact_signing.py`
 
 ## Finding
 
-The signing helper creates a private-key snapshot under a `tempfile.TemporaryDirectory` context manager. The directory is configured to be removed when the context exits, including normal Python exception unwinding and `KeyboardInterrupt`. OpenSSL is invoked through `run_bounded_process`, which bounds execution time and terminates the child process tree on timeout on supported platforms.
+Static review found no confirmed failure to remove the temporary private-key directory: it is scoped by `tempfile.TemporaryDirectory`. The previous implementation did, however, read the private key into an immutable `bytes` object before validating evidence files and retained that reference throughout signing. Python cannot reliably overwrite immutable bytes.
 
-The existing signing tests covered private-key permissions, key mismatch, path/symlink safety and signature correctness, but did not directly assert that the temporary key directory disappears after:
-- failure during OpenSSL private-key validation;
-- failure during OpenSSL signing;
-- interruption of the Python operation with `KeyboardInterrupt`.
-
-Static review did not establish a cleanup defect. This is a regression-coverage gap, not a confirmed key leak or exploitable vulnerability.
+This was a key-lifetime hardening gap, not evidence of remote exploitation, key disclosure, or a confirmed vulnerability.
 
 ## Remediation
 
-- Add tests that capture the actual temporary directory created by `create_integrity_bundle()`.
-- Assert that the directory no longer exists after OpenSSL validation failure.
-- Assert that the directory no longer exists after OpenSSL signing failure.
-- Assert that the directory no longer exists when `KeyboardInterrupt` unwinds the context manager.
-- Do not claim secure physical erasure: `TemporaryDirectory` removes filesystem entries but cannot guarantee forensic sanitization of SSD blocks, filesystem journals, snapshots or backups.
+- Move private-key reading until after envelope, evidence and execution-context validation.
+- Convert the returned key material into a mutable `bytearray` working buffer.
+- Write the protected `0600` temporary snapshot, then overwrite the mutable buffer before launching OpenSSL.
+- Overwrite the buffer again in `finally`, covering snapshot-write errors, OpenSSL failures and Python interruption.
+- Add regression tests proving the key is not read before evidence validation and that the mutable buffer contains only zero bytes after success and interruption.
+- Retain the existing temporary-directory cleanup regressions for OpenSSL validation failure, signing failure and `KeyboardInterrupt`.
 
 ## Validation
 
-- Static source review on baseline `4497c78ef9cf0f2a6fb067c8b87d83f1d909a2ef`.
-- Regression tests added; targeted execution and required CI pending.
-- Status remains FIXED until the targeted tests and required PR checks pass.
+- Baseline static review: `4497c78ef9cf0f2a6fb067c8b87d83f1d909a2ef`.
+- Implementation and regression tests committed to the PR branch.
+- Targeted test execution and required PR CI are pending; do not mark PASSED until successful evidence is available.
 
 ## Scope and limitations
 
-This work validates process-level temporary-directory cleanup under ordinary Python exception unwinding and OpenSSL failures. It does not guarantee cleanup after uncatchable termination such as `SIGKILL`, abrupt power loss, kernel crash, or storage-layer retention. It also does not zeroize immutable Python `bytes` copies from process memory.
+The change shortens the lifetime of the Python-owned mutable working buffer and explicitly overwrites that buffer. It does **not** prove complete zeroization of all process memory: `read_regular_file()` returns immutable bytes before conversion, Python allocators/interpreters may retain copies, and OpenSSL maintains its own key material. Nor does it protect against process-memory dumps, swap, debugger access, full process compromise, `SIGKILL`, power loss, filesystem snapshots/journals or forensic recovery of storage blocks.
+
+For stronger custody guarantees, a future host integration may use an HSM or operating-system key provider so raw private-key bytes are not exported into this Python process.
 
 ## Next step
 
-Run the three focused cleanup regressions, then the required PR CI and exact-SHA post-merge CI.
+Run the focused signing tests, then all required PR checks. After merge, verify all workflows on the exact new `main` SHA and synchronize the register.
