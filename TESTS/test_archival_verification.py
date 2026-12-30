@@ -722,5 +722,19 @@ class ArchivalVerificationTests(unittest.TestCase):
             self.verify(bundle=bundle)
 
 
+
+    def test_invalid_provenance_envelope_is_not_archived_verified(self) -> None:
+        malformed_envelope = {
+            "created_at": "2026-06-01T12:00:00Z",
+            "artifact_type": "security.review",
+            "producer": {"id": "crypto-security"},
+            "evidence": ["evidence:scan"],
+        }
+        bundle = self.sign(envelope=malformed_envelope)
+        with self.assertRaisesRegex(
+            IntegrityVerificationError, "archived_provenance_envelope_invalid"
+        ):
+            self.verify(envelope=malformed_envelope, bundle=bundle)
+
 if __name__ == "__main__":
     unittest.main()
