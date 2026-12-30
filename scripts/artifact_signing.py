@@ -70,7 +70,7 @@ def _read_signing_private_key(path: Path) -> bytes:
         ) from exc
 
 
-def _write_private_key_snapshot(path: Path, key_bytes: bytes) -> None:
+def _write_private_key_snapshot(path: Path, key_bytes: bytes | bytearray) -> None:
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     descriptor = os.open(path, flags, 0o600)
     try:
@@ -144,7 +144,6 @@ def create_integrity_bundle(
     if not isinstance(evidence_paths, dict) or set(evidence_paths) != set(refs):
         raise IntegrityVerificationError("evidence_paths_must_match_envelope_refs_exactly")
 
-    private_key_bytes = _read_signing_private_key(private_key)
     try:
         root = evidence_root.resolve(strict=True)
         evidence_root_fd = _open_root_directory(
@@ -195,27 +194,38 @@ def create_integrity_bundle(
             "issued_at": issued.isoformat().replace("+00:00", "Z"),
             "expires_at": expires.isoformat().replace("+00:00", "Z"),
         }
-    with tempfile.TemporaryDirectory(prefix="artifact-signing-") as temp_dir:
-        private_key_snapshot = Path(temp_dir) / "signing-key.pem"
-        statement_path = Path(temp_dir) / "statement.json"
-        signature_path = Path(temp_dir) / "statement.sig"
-        _write_private_key_snapshot(private_key_snapshot, private_key_bytes)
-        _private_key_matches_registry(
-            private_key_snapshot, trusted_public_key, expected_public_key_sha256
-        )
-        statement_path.write_bytes(canonical_json_bytes(statement))
-        try:
-            run_bounded_process(
-                [
-                    "openssl", "pkeyutl", "-sign", "-inkey", str(private_key_snapshot),
-                    "-rawin", "-in", str(statement_path), "-out", str(signature_path),
-                ],
-                check=True, capture_output=True, timeout=15,
+    # Read the secret only after all envelope, evidence and execution-context
+    # validation has completed. Keep a mutable working copy so it can be
+    # overwritten deterministically when this function releases it.
+    private_key_buffer = bytearray(_read_signing_private_key(private_key))
+    try:
+        with tempfile.TemporaryDirectory(prefix="artifact-signing-") as temp_dir:
+            private_key_snapshot = Path(temp_dir) / "signing-key.pem"
+            statement_path = Path(temp_dir) / "statement.json"
+            signature_path = Path(temp_dir) / "statement.sig"
+            _write_private_key_snapshot(private_key_snapshot, private_key_buffer)
+            # OpenSSL uses the protected file snapshot; the Python buffer is
+            # no longer needed and is cleared before launching the subprocess.
+            private_key_buffer[:] = b"\\x00" * len(private_key_buffer)
+            _private_key_matches_registry(
+                private_key_snapshot, trusted_public_key, expected_public_key_sha256
             )
-        except (OSError, subprocess.SubprocessError, ProcessOutputLimitError) as exc:
-            raise IntegrityVerificationError("openssl_signing_unavailable_or_failed") from exc
-        signature_bytes = _read_ed25519_signature(signature_path)
-        signature = base64.b64encode(signature_bytes).decode("ascii")
+            statement_path.write_bytes(canonical_json_bytes(statement))
+            try:
+                run_bounded_process(
+                    [
+                        "openssl", "pkeyutl", "-sign", "-inkey", str(private_key_snapshot),
+                        "-rawin", "-in", str(statement_path), "-out", str(signature_path),
+                    ],
+                    check=True, capture_output=True, timeout=15,
+                )
+            except (OSError, subprocess.SubprocessError, ProcessOutputLimitError) as exc:
+                raise IntegrityVerificationError("openssl_signing_unavailable_or_failed") from exc
+            signature_bytes = _read_ed25519_signature(signature_path)
+            signature = base64.b64encode(signature_bytes).decode("ascii")
+    finally:
+        # Also cover snapshot-write failures, OpenSSL failures and interruption.
+        private_key_buffer[:] = b"\\x00" * len(private_key_buffer)
 
     return {
         "bundle_version": "1.0",
