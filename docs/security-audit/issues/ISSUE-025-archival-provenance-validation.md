@@ -1,6 +1,6 @@
 # ISSUE-025 — Archival verifier accepted structurally invalid provenance envelopes
 
-**Status:** FIXED (validation pending)  
+**Status:** PASSED  
 **Baseline main SHA:** `472740b42b6b010f8c20f8a57a691f18d5489c78`  
 **Branch:** `security/issue-025-archival-provenance-schema-2026-12-30`  
 **Components:** `scripts/archival_verification.py`, `scripts/artifact_provenance.py`, `TESTS/test_archival_verification.py`
@@ -24,7 +24,8 @@ The higher-level runtime archive verifier already validates provenance before in
 
 - Initial code-path review: confirmed on baseline `472740b42b6b010f8c20f8a57a691f18d5489c78`.
 - Regression test added: `ArchivalVerificationTests.test_invalid_provenance_envelope_is_not_archived_verified`.
-- Test/CI status: pending; do not mark PASSED until the targeted test and required PR checks succeed.
+- PR #577 merged; implementation commit `4497c78ef9cf0f2a6fb067c8b87d83f1d909a2ef` is current `main`.
+- Post-merge CI on that exact SHA: 6/6 workflows completed successfully (Python quality, Security tools, SBOM/provenance, Personal-AI-Library compatibility, Trading engines, Validate catalog). SBOM publication was conditionally skipped; SBOM generation/verification succeeded.
 
 ## Scope and limitations
 
@@ -32,4 +33,4 @@ This finding concerns structural provenance validation in the standalone archiva
 
 ## Next step
 
-Run the targeted archival verification test, then the full required CI. Record PR, merge SHA, and exact-SHA post-merge CI before closing this issue.
+No further action is required unless the provenance schema or archival verifier changes.
