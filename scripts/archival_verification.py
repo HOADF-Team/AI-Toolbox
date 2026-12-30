@@ -14,6 +14,7 @@ from artifact_integrity import (
     validate_trusted_timestamp_context,
     verify_integrity_bundle,
 )
+from artifact_provenance import validate_provenance_envelope
 from trust_registry import resolve_trusted_key
 from trust_registry_history import (
     RFC3161TrustSnapshot,
@@ -47,6 +48,9 @@ def verify_archived_bundle(
     """Verify an archived signature using the key's signed-time validity and retirement record."""
     if not isinstance(envelope, dict) or not isinstance(bundle, dict):
         raise IntegrityVerificationError("envelope_and_bundle_must_be_objects")
+    provenance_report = validate_provenance_envelope(envelope)
+    if provenance_report.get("status") != "passed":
+        raise IntegrityVerificationError("archived_provenance_envelope_invalid")
     statement = bundle.get("statement")
     if not isinstance(statement, dict):
         raise IntegrityVerificationError("integrity_statement_required")
