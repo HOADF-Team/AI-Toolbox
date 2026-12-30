@@ -206,7 +206,7 @@ def create_integrity_bundle(
             _write_private_key_snapshot(private_key_snapshot, private_key_buffer)
             # OpenSSL uses the protected file snapshot; the Python buffer is
             # no longer needed and is cleared before launching the subprocess.
-            private_key_buffer[:] = b"\\x00" * len(private_key_buffer)
+            private_key_buffer[:] = b"\x00" * len(private_key_buffer)
             _private_key_matches_registry(
                 private_key_snapshot, trusted_public_key, expected_public_key_sha256
             )
@@ -225,7 +225,7 @@ def create_integrity_bundle(
             signature = base64.b64encode(signature_bytes).decode("ascii")
     finally:
         # Also cover snapshot-write failures, OpenSSL failures and interruption.
-        private_key_buffer[:] = b"\\x00" * len(private_key_buffer)
+        private_key_buffer[:] = b"\x00" * len(private_key_buffer)
 
     return {
         "bundle_version": "1.0",
