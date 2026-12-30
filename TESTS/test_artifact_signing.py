@@ -468,5 +468,116 @@ class ArtifactSigningTests(unittest.TestCase):
             )
 
 
+    def test_signing_key_is_not_read_before_evidence_validation(self) -> None:
+        missing_evidence_root = self.root / "missing-evidence"
+        with patch("artifact_signing._read_signing_private_key") as read_key:
+            with self.assertRaisesRegex(
+                IntegrityVerificationError, "evidence_root_unavailable_or_unsafe"
+            ):
+                self.sign(evidence_root=missing_evidence_root)
+        read_key.assert_not_called()
+
+    def test_signing_key_buffer_is_zeroed_after_snapshot_and_signing(self) -> None:
+        import artifact_signing
+
+        captured_buffers: list[bytearray] = []
+        real_write = artifact_signing._write_private_key_snapshot
+
+        def capture_buffer(path: Path, key_bytes: bytes | bytearray) -> None:
+            self.assertIsInstance(key_bytes, bytearray)
+            captured_buffers.append(key_bytes)
+            real_write(path, key_bytes)
+
+        with patch(
+            "artifact_signing._write_private_key_snapshot", side_effect=capture_buffer
+        ):
+            self.sign()
+
+        self.assertEqual(len(captured_buffers), 1)
+        self.assertEqual(captured_buffers[0], bytearray(len(captured_buffers[0])))
+
+    def test_signing_key_buffer_is_zeroed_when_openssl_validation_is_interrupted(self) -> None:
+        import artifact_signing
+
+        captured_buffers: list[bytearray] = []
+        real_write = artifact_signing._write_private_key_snapshot
+
+        def capture_buffer(path: Path, key_bytes: bytes | bytearray) -> None:
+            self.assertIsInstance(key_bytes, bytearray)
+            captured_buffers.append(key_bytes)
+            real_write(path, key_bytes)
+
+        with patch(
+            "artifact_signing._write_private_key_snapshot", side_effect=capture_buffer
+        ), patch(
+            "artifact_signing._private_key_matches_registry", side_effect=KeyboardInterrupt
+        ):
+            with self.assertRaises(KeyboardInterrupt):
+                self.sign()
+
+        self.assertEqual(len(captured_buffers), 1)
+        self.assertEqual(captured_buffers[0], bytearray(len(captured_buffers[0])))
+
+    def _assert_temporary_key_directory_removed(self, failure, expected_error=None) -> None:
+        import artifact_signing
+
+        real_temporary_directory = artifact_signing.tempfile.TemporaryDirectory
+        created_directories: list[Path] = []
+
+        def track_temporary_directory(*args, **kwargs):
+            temporary_directory = real_temporary_directory(*args, **kwargs)
+            created_directories.append(Path(temporary_directory.name))
+            return temporary_directory
+
+        with patch(
+            "artifact_signing.tempfile.TemporaryDirectory",
+            side_effect=track_temporary_directory,
+        ), patch("artifact_signing._private_key_matches_registry", return_value=None), patch(
+            "artifact_signing.run_bounded_process", side_effect=failure
+        ):
+            if expected_error is None:
+                with self.assertRaises(KeyboardInterrupt):
+                    self.sign()
+            else:
+                with self.assertRaisesRegex(IntegrityVerificationError, expected_error):
+                    self.sign()
+
+        self.assertEqual(len(created_directories), 1)
+        self.assertFalse(created_directories[0].exists())
+
+    def test_temporary_private_key_is_removed_when_openssl_validation_fails(self) -> None:
+        import artifact_signing
+
+        failure = subprocess.CalledProcessError(1, ["openssl", "pkey"])
+        real_temporary_directory = artifact_signing.tempfile.TemporaryDirectory
+        created_directories: list[Path] = []
+
+        def track_temporary_directory(*args, **kwargs):
+            temporary_directory = real_temporary_directory(*args, **kwargs)
+            created_directories.append(Path(temporary_directory.name))
+            return temporary_directory
+
+        with patch(
+            "artifact_signing.tempfile.TemporaryDirectory",
+            side_effect=track_temporary_directory,
+        ), patch("artifact_signing.run_bounded_process", side_effect=failure):
+            with self.assertRaisesRegex(
+                IntegrityVerificationError, "signing_key_validation_unavailable"
+            ):
+                self.sign()
+
+        self.assertEqual(len(created_directories), 1)
+        self.assertFalse(created_directories[0].exists())
+
+    def test_temporary_private_key_is_removed_when_openssl_signing_fails(self) -> None:
+        failure = subprocess.CalledProcessError(1, ["openssl", "pkeyutl"])
+        self._assert_temporary_key_directory_removed(
+            failure, "openssl_signing_unavailable_or_failed"
+        )
+
+    def test_temporary_private_key_is_removed_when_operation_is_interrupted(self) -> None:
+        self._assert_temporary_key_directory_removed(KeyboardInterrupt())
+
+
 if __name__ == "__main__":
     unittest.main()
