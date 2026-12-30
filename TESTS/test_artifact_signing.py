@@ -498,7 +498,6 @@ class ArtifactSigningTests(unittest.TestCase):
     def test_temporary_private_key_is_removed_when_openssl_validation_fails(self) -> None:
         import artifact_signing
 
-        real_match = artifact_signing._private_key_matches_registry
         failure = subprocess.CalledProcessError(1, ["openssl", "pkey"])
         real_temporary_directory = artifact_signing.tempfile.TemporaryDirectory
         created_directories: list[Path] = []
