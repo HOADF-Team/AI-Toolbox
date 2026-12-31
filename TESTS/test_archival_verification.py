@@ -216,7 +216,11 @@ class ArchivalVerificationTests(unittest.TestCase):
             "skill_id": "crypto-security",
             "input_ref": "fixture:input",
         }
-        bundle = self.sign(execution_context=context)
+        # Keep the signed issue time before the fixture key's fixed retirement instant.
+        signing_time = datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc)
+        with patch("artifact_signing.datetime") as clock:
+            clock.now.return_value = signing_time
+            bundle = self.sign(execution_context=context)
         report = self.verify(bundle=bundle)
         self.assertEqual(report["status"], "archived_verified")
 
