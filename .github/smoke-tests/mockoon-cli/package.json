@@ -8,9 +8,10 @@
   },
   "overrides": {
     "@faker-js/faker": "10.5.0",
-    "minimatch": "11.0.10"
+    "minimatch": "11.0.25"
   },
   "scripts": {
-    "test:faker-security": "node test-faker-security.mjs"
+    "test:faker-security": "node test-faker-security.mjs",
+    "test:dependency-lock": "node test-dependency-lock.mjs"
   }
 }
