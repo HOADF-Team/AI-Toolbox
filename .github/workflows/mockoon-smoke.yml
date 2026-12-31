@@ -46,6 +46,7 @@ jobs:
           npm ls @mockoon/cli @mockoon/commons-server @faker-js/faker
           npm audit --audit-level=high
           npm run test:faker-security
+          npm run test:dependency-lock
           ./node_modules/.bin/mockoon-cli --version
           node --version
           cd ../../..
