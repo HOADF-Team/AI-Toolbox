@@ -146,7 +146,12 @@ class ArchivalVerificationTests(unittest.TestCase):
         return records, build_history_checkpoint(records), snapshots
 
     def test_retired_key_verifies_artifact_signed_before_retirement(self) -> None:
-        report = self.verify()
+        # Keep the signature time deterministic and before the fixture retirement date.
+        signing_time = datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc)
+        with patch("artifact_signing.datetime") as clock:
+            clock.now.return_value = signing_time
+            bundle = self.sign()
+        report = self.verify(bundle=bundle)
         self.assertEqual(report["status"], "archived_verified")
         self.assertEqual(report["trust_resolution"]["status"], "retired")
         self.assertEqual(report["trust_resolution"]["verification_mode"], "historical")
@@ -175,7 +180,12 @@ class ArchivalVerificationTests(unittest.TestCase):
             "skill_id": "crypto-security",
             "input_ref": "fixture:input",
         }
-        bundle = self.sign(execution_context=context, ttl_seconds=1200)
+        # The archive fixture retires this key on 2026-12-31; pin the
+        # signing instant to the historical period rather than wall-clock time.
+        signing_time = datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc)
+        with patch("artifact_signing.datetime") as clock:
+            clock.now.return_value = signing_time
+            bundle = self.sign(execution_context=context, ttl_seconds=1200)
         execution_context = bundle["statement"]["execution_context"]
         issued_at = datetime.fromisoformat(
             execution_context["issued_at"].replace("Z", "+00:00")
