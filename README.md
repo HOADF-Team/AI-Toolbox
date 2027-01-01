@@ -46,6 +46,11 @@ AI-Toolbox/
 │       ├── TOOL.md
 │       └── references/
 ├── REQUESTS/
+├── INTEGRATION/
+├── docs/
+│   ├── README.md
+│   ├── security/
+│   └── security-audit/
 ├── TESTS/
 │   ├── ENVIRONMENT-DISCOVERY.md
 │   └── README.md
