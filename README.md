@@ -79,6 +79,10 @@ AI agents may research and prepare contributions. Every new or changed record mu
 
 A Skill may tell an agent *when* to use a class of tools or *how* to complete a workflow. A Tool record tells an agent *which concrete tool* is suitable and how to obtain, configure, test, and invoke it. The repositories should link to each other rather than duplicate their contents.
 
+## Documentation
+
+Start with the [documentation index](docs/README.md). It links the catalog, test procedures, security guidance and audit records. AI agents should follow [AGENTS.md](AGENTS.md); for security-audit work, use the [audit work register](docs/security-audit/WORK-REGISTER.md) as the entry point and open only the selected issue card.
+
 ## License
 
 Repository-authored metadata, documentation, and helper material are provided under the MIT License unless a file states otherwise. Third-party tools and assets retain their own licenses and terms. See [LICENSE](LICENSE).
