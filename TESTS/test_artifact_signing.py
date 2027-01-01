@@ -128,7 +128,7 @@ class ArtifactSigningTests(unittest.TestCase):
         )
         resolved = resolve_trusted_key(
             registry_path, key_root, "test-signing-key", "test-producer", "test.result",
-            now=datetime.now(timezone.utc),
+            now=datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc),
         )
         pinned_key_bytes = base64.b64decode(
             resolved["trusted_public_key_base64"], validate=True
