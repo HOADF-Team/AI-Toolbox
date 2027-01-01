@@ -1,6 +1,6 @@
 # ISSUE-026 — Private-key temporary-file and in-process buffer lifecycle
 
-**Status:** FIXED (targeted tests and required CI pending)  
+**Status:** PASSED  
 **Baseline main SHA:** `4497c78ef9cf0f2a6fb067c8b87d83f1d909a2ef`  
 **Branch:** `test/artifact-signing-temp-key-cleanup-2026-12-30`  
 **PR:** #578  
@@ -24,8 +24,10 @@ This was a key-lifetime hardening gap, not evidence of remote exploitation, key 
 ## Validation
 
 - Baseline static review: `4497c78ef9cf0f2a6fb067c8b87d83f1d909a2ef`.
-- Implementation and regression tests committed to the PR branch.
-- Targeted test execution and required PR CI are pending; do not mark PASSED until successful evidence is available.
+- PR #578 was squash-merged at `07d91db6ca3044bdffed0d41cd2c0410e4a8a621`.
+- PR-head CI completed 6/6 workflows successfully.
+- The Security tools workflow on the merge commit reported the then-unfixed Mockoon `minimatch` CVE-2026-162207, which is tracked separately as ISSUE-027. This was not a failure of the key-lifecycle tests.
+- After ISSUE-027 remediation in PRs #579 and #580, post-merge CI on current `main` SHA `b5d928c0944244bdffed0d41cd2c0410e4a8a621` completed 5/5 workflows successfully; Security tools, Python quality, Windows bounded-process, Skills compatibility, SBOM/provenance and Trading engines checks are successful. SBOM generation was conditionally skipped while signed SBOM publication succeeded.
 
 ## Scope and limitations
 
@@ -33,6 +35,6 @@ The change shortens the lifetime of the Python-owned mutable working buffer and 
 
 For stronger custody guarantees, a future host integration may use an HSM or operating-system key provider so raw private-key bytes are not exported into this Python process.
 
-## Next step
+## Final status
 
-Run the focused signing tests, then all required PR checks. After merge, verify all workflows on the exact new `main` SHA and synchronize the register.
+PASSED for the stated key-lifecycle hardening scope. This does not establish complete process-memory zeroization or eliminate the documented host/process/storage limitations.
