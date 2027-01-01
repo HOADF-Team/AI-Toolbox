@@ -422,7 +422,7 @@ class RuntimeAdapterProtocolTests(unittest.TestCase):
                 "public_key_sha256": fingerprint,
                 "status": "active",
                 "not_before": "2026-01-01T00:00:00Z",
-                "not_after": "2027-01-01T00:00:00Z",
+                "not_after": "2099-12-31T23:59:59Z",
                 "allowed_producers": [
                     "crypto-security", "code-audit", "python-development", "devops-vps"
                 ],
