@@ -1,7 +1,8 @@
 # ISSUE-028 — Documentation quality, navigation and audit-state consistency
 
-**Status:** FIXED (documentation changes submitted; PR validation pending)  
+**Status:** PASSED (targeted documentation navigation and audit-state consistency checks completed)  
 **Baseline main SHA:** `b5d928c0944244bdffed0d41cd2c0410e4a8a621`  
+**Verified main SHA after PR #582:** `258e5db1c6860eac8e5b8b02579255507bd6cc1c`  
 **Branch:** `docs/audit-documentation-quality-2027-01-01`  
 **Components:** `README.md`, `docs/README.md`, `docs/security-audit/WORK-REGISTER.md`, `docs/security-audit/issues/ISSUE-026-artifact-signing-temp-key-cleanup.md`
 
@@ -31,7 +32,10 @@ No new code vulnerability is claimed by this documentation task.
 - Baseline and current GitHub state were checked on 2027-01-01.
 - PR #578 metadata confirms merged state and merge SHA `07d91db6ca3044bdffed0d41cd2c0410e4a8a621`; its PR-head workflows completed 6/6 successfully.
 - Exact current-main SHA `b5d928c0944244bdffed0d41cd2c0410e4a8a621` has 5/5 push-triggered workflows successful; 7 check runs succeeded and source-SBOM generation was conditionally skipped while signed SBOM publication succeeded.
-- Documentation PR validation is pending. Do not mark this issue PASSED until required PR CI and exact-SHA post-merge CI have completed successfully.
+- PR #582 was squash-merged; merge commit and verified `main` SHA: `258e5db1c6860eac8e5b8b02579255507bd6cc1c`.
+- Exact-SHA post-merge CI completed: all 5/5 workflows succeeded (Personal-AI-Library compatibility, Security tools, SBOM/provenance, Python quality, Trading engines).
+- Eight check runs: 7 `success`; source-SBOM generation was conditionally `skipped`; signed SBOM publication succeeded.
+- The documentation change is PASSED within the targeted scope described above.
 
 ## Limitations and follow-up
 
