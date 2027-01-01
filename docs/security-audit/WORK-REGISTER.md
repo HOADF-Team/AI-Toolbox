@@ -1,8 +1,8 @@
 # Реестр проблем и задач аудита AI-Toolbox
 
 **Репозиторий:** `HOADF-Team/AI-Toolbox`  
-**Дата пересборки:** 2026-12-31
-**Последняя синхронизация:** `main` SHA `07d91db6ca3040e35004efd8632429d9b7c211e7` (PR #578 merged; 5/6 exact-SHA push workflows successful; Security tools failed on confirmed Mockoon `minimatch` CVE; no open PRs at baseline).
+**Дата пересборки:** 2027-01-01
+**Последняя синхронизация:** `main` SHA `b338da6d7dbc02a8013f6c6a8c362cb0a6a2472d` (PR #579 merged; 5/6 post-merge workflows successful; Python quality failed on expired test trust-key fixtures; no open PRs).
 **Migration baseline SHA (не текущий main):** `2d645a466a17965fbcc11a756b501e1746173de5`
 
 ## Как продолжать аудит
@@ -358,3 +358,6 @@
 
 
 - **ISSUE-027 CI correction (2026-12-31):** PR #579 выявил ошибочную SHA-512 checksum для `minimatch@11.0.25` (исправлено в `b50f21f79568b8d09f15b0456e47e8066a6d8850`) и тесты с зависимостью от wall-clock даты: ключ в фикстуре считался retired с `2026-12-31T00:00:00Z`, а тесты подписывали артефакты текущим временем. Первоначальные падавшие тесты и дополнительный run-context fixture теперь задают исторический момент подписания `2026-06-01T12:00:00Z` (`508ddcdc35ec0e5c8b63f08996446d0f3af0ce50`, `0dfb4f1a0dfcac7a1de866e350db41c0ee0228e3`). На baseline main Python workflow прошёл 2026-12-30 до наступления границы retirement. Проверки актуального PR head ожидают завершения; статус остаётся IN_PROGRESS.
+
+
+- **ISSUE-027 post-merge CI follow-up (2027-01-01):** PR #579 merged to main `b338da6d7dbc02a8013f6c6a8c362cb0a6a2472d`; all post-merge workflows succeeded except Python quality (`53100020669`). The full suite ran 834 tests and reported 8 failures/1 error. Inspection confirmed two remaining test fixtures used a registry key expiring at `2027-01-01T00:00:00Z`: one passed wall-clock `datetime.now()`, and the shared runtime fixture had the same `not_after`. `resolve_trusted_key()` correctly rejected the expired key; no production defect was found. Follow-up branch `fix/test-trust-key-validity-fixtures-2027-01-01` pins the artifact-signing test's resolution time to `2026-06-01T12:00:00Z` and extends only the runtime test fixture's key expiry to `2099-12-31T23:59:59Z`. Production code is unchanged. Focused tests and CI remain pending; ISSUE-027 remains IN_PROGRESS.
